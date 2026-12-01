@@ -9,6 +9,7 @@ import type { Requirement } from "@/platform/access/catalog"
 import { contactScope, enquiryScope, opportunityScope } from "@/modules/crm/policy"
 import { participantRoleLabels, type ParticipantRole } from "@/platform/participants/validation"
 import { recordOfficeLabel } from "@/platform/companies/record-office-label"
+import { listStateKey } from "@/lib/list-navigation"
 import { contactRelatedKinds, type ContactRelatedKind, type ContactRelatedRow, type ContactRelatedResult } from "@/types/contact-related"
 
 const querySchema = z.object({
@@ -37,7 +38,7 @@ function savedRole(snapshot: Prisma.JsonValue, id: string) {
 function acceptedCustomer(contactId: string): Prisma.SalesOrderWhereInput {
   return { snapshot: personMatch(contactId) }
 }
-const orderHref = (id: string, tab?: string) => `/sales-orders/${id}${tab ? `?record-view.tab=${encodeURIComponent(JSON.stringify(tab))}` : ""}`
+const orderHref = (id: string, tab?: string) => `/sales-orders/${id}${tab ? `?${listStateKey("record-view", "tab")}=${encodeURIComponent(JSON.stringify(tab))}` : ""}`
 
 export function createContactRelatedService(db: PrismaClient, identity: Pick<BusinessActor, "tenantId" | "userId" | "requestId">) {
   return {

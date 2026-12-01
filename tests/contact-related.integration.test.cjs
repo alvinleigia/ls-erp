@@ -60,6 +60,7 @@ test('additional customers are related to opportunities and saved commercial ide
  assert.equal((await related.list(extra.id,{kind:'opportunities'})).items[0].relationship,'Additional customer')
  for(const kind of ['quotations','orders','receivables','payments']){
   const result=await related.list(extra.id,{kind});assert.equal(result.total,1,kind);assert.equal(result.items[0].relationship,'Additional customer',kind)
+  if(['receivables','payments'].includes(kind))assert.equal(JSON.parse(new URL(result.items[0].href,'http://localhost').searchParams.get('l.record-view.tab')),'payments')
  }
  const duplicate=await root.crmContact.create({data:{tenantId:tenant,name:contact.name,ownerUserId:staff.id}})
  for(const kind of ['enquiries','opportunities','quotations','orders','receivables','payments'])assert.equal((await related.list(duplicate.id,{kind})).total,0,kind)
@@ -92,7 +93,7 @@ test('issued document navigation returns safe metadata and does not modify the a
  const before=await root.salesOrder.findUnique({where:{tenantId_id:{tenantId:tenant,id:order.id}}})
  const result=await related.list(extra.id,{kind:'documents',sourceId:order.id})
  assert.equal(result.total,1);assert.equal(result.items[0].id,issued.id);assert.equal(result.items[0].title,issued.reference);assert.equal(result.items[0].status,'Current issued version')
- assert.equal(result.items[0].context,'Order acknowledgement');assert.match(result.items[0].href,/record-view.tab=/)
+ assert.equal(result.items[0].context,'Order acknowledgement');assert.equal(JSON.parse(new URL(result.items[0].href,'http://localhost').searchParams.get('l.record-view.tab')),'documents')
  for(const key of ['archive','snapshot','path','sha256','url'])assert.equal(key in result.items[0],false,key)
  assert.deepEqual(await root.salesOrder.findUnique({where:{tenantId_id:{tenantId:tenant,id:order.id}}}),before)
  assert.deepEqual((await root.salesOrderDocument.findUnique({where:{tenantId_id:{tenantId:tenant,id:issued.id}}})).archive,issued.archive)
