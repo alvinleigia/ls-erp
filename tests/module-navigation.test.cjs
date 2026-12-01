@@ -46,6 +46,14 @@ test('shared navigation groups do not require optional modules', () => {
  assert.match(moduleChangeProblem([...flags(['crm']), {key:'paymentPlans',allowed:true,enabled:false}], 'paymentPlans', true), /Sales Documents/)
 })
 
+test('daily call reporting needs activity/report reads without sales-source permissions',()=>{
+ const active=flags(['crm']),permissions=['reports.read','activities.read']
+ assert.ok(businessNavigation(active,permissions).find(group=>group.key==='activities').items.some(item=>item.href==='/crm/call-report'))
+ assert.equal(businessNavigation(active,['reports.read']).flatMap(group=>group.items).some(item=>item.href==='/crm/call-report'),false)
+ const {applicationRouteAccess}=require('../application/access-routes.ts')
+ assert.deepEqual(applicationRouteAccess.linkRequirement('/crm/call-report'),permissions)
+})
+
 test('each current and legacy destination activates exactly its owning section', () => {
  const groups=businessNavigation(flags(['crm','salesDocuments','paymentPlans','realEstate']))
  for (const [route, owner] of [['/crm/opportunities/deal','crm'],['/crm/contacts/person','contacts'],['/crm/tasks/task','activities'],['/crm/activity-types/type','activities'],['/crm/quotations/quote','salesDocuments'],['/crm/configuration/quotation-templates/template','salesDocuments'],['/crm/configuration/real-estate/projectStatuses','realEstate'],['/crm/projects/project','realEstate'],['/crm/configuration','crm']]) {

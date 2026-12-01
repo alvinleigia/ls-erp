@@ -1,6 +1,7 @@
 import { recordOfficeLabel } from "@/platform/companies/record-office-label"
 import { createCrmPartyTaxService } from "./party-tax-service"
 import { createAssignmentService } from "./assignment-service"
+import { enquiryDatasetWhere } from "./record-dataset"
 import { prepareEnquiryHandoff } from "./reassignment"
 import { createCrmPartyAddressService } from "./party-address-service"
 import { introductionForCreate, introductionBoundaryError } from "@/platform/collaborators/attribution"
@@ -50,7 +51,7 @@ import { noCrmExtensions, type CrmExtensions } from "./extensions"
 import { CrmError, contactScope, accountScope, enquiryScope, type CrmActor } from "./policy"
 import {
   crmContactSchema, crmContactUpdateSchema, crmEnquiryCreateSchema,
-  crmEnquiryUpdateSchema, crmListSchema, crmNoteSchema, crmTaskSchema,
+  crmEnquiryUpdateSchema, crmListSchema, enquiryListSchema, crmNoteSchema, crmTaskSchema,
   crmAccountSchema, crmAccountUpdateSchema, crmAccountLinkSchema,
 } from "./validation"
 
@@ -358,11 +359,11 @@ export function createCrmService<Fields extends object = object, Metadata extend
     },
     listEnquiries(input: unknown, exporting = false) {
       const split = extensions.splitQuery(input)
-      const query = crmListSchema.strict().parse(split.core)
+      const query = enquiryListSchema.strict().parse(split.core)
       return run(exporting ? ["enquiries.read", "enquiries.export"] : "enquiries.read", async (tx, actor) => {
         const extensionFilter = await extensions.filters(tx, actor, split.extension)
         const phoneQuery = query.q.replace(/[\s().-]/g, "")
-        const where: Prisma.CrmEnquiryWhereInput = { AND: [enquiryScope(actor), {
+        const where: Prisma.CrmEnquiryWhereInput = { AND: [enquiryScope(actor), await enquiryDatasetWhere(tx, actor, query.dataset), {
           ...(query.status ? { status: query.status } : {}),
           sourceId: query.sourceId, assignedUserId: query.assignedUserId, lostReasonId: query.lostReasonId, salesTeamId: query.salesTeamId,
           ...extensionFilter.enquiry,

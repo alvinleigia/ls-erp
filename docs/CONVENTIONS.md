@@ -1,5 +1,28 @@
 # Base Conventions
 
+## Daily call reporting (P13S)
+
+- Reuse the shared call outcome registry for completion validation, counters and
+  native list filters. Answered includes Connected and Not interested; keep No
+  answer, other outcomes, distinct contacts and saved next steps distinct.
+- Derive counters from the canonical scoped completed-call set and business-local
+  completion dates. Count attempts, not scheduled retries; preserve assignment
+  credit, current permissions, office/RLS and source-team semantics.
+- Route count links to the existing Activities list with explicit conditions.
+  Personal reporting needs Activities/Reports Read, without sales-source Read.
+  See `CALL_REPORT_P13S.md`.
+
+## Dashboard list navigation (P13S)
+
+- Use `platform/reporting/record-dataset` to route metrics to native module lists
+  with a strict typed selection. Reuse the shared selection banner and existing
+  list controls; preserve metric date/attribution meaning and current access.
+- Treat fresh navigation as explicit. Restore per-path list state only for Back
+  and save-return; do not merge remembered filters into a widget's URL.
+- Reconcile widget counts and record identities against the native paged list.
+  Instalment metrics need instalment rows, not one row per parent quotation.
+  See `DASHBOARD_LIST_NAVIGATION_P13S.md`.
+
 ## Bulk record assignment (P13S)
 
 - Reuse `platform/assignments` and `components/erp/bulk-assignment.tsx`; modules
@@ -731,8 +754,10 @@ isolated navigation, lazy loading, module/access, confirmation and mobile checks
   shapes; nullable/dynamic shapes need a stable explicit validator. Date-only UI
   selections retain their calendar date across timezones. Invalid values fall back
   to the initial control value. Keep API validation and authorization in place.
-- `PageHeader`, `AccessPageHeader`, `FormActions` and `useListRouter` restore the
-  last matching internal destination. Use `ListBackLink` for plain Back links or
+- `PageHeader`, `AccessPageHeader` and `FormActions` restore the last matching
+  internal return destination. `useListRouter` restores only query-free returns
+  to the current/ancestor list, never fresh cross-view or query-bearing navigation.
+  Use `ListBackLink` for plain Back links or
   `restoreList` on an existing access-aware link. Ordinary sidebar/record links keep
   their explicit destination. An explicit query constraint never restores a
   conflicting saved view. Do not use a caller-provided external return URL.

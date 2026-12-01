@@ -22,7 +22,7 @@ export function documentDashboardSets(actor:BusinessActor,flags:ModuleFlag[],per
   const plans=quotes && moduleEnabled(flags,"paymentPlans") ? Prisma.sql`SELECT d.*,r.snapshot->'calculation'->'instalments' AS schedule
     FROM (${documents}) d JOIN "CrmQuotationRevision" r ON r."tenantId"=d."tenantId" AND r."quotationId"=d.id AND r.number=d.version
     WHERE jsonb_array_length(COALESCE(r.snapshot->'calculation'->'instalments','[]'::jsonb))>0` : null
-  const instalments=plans ? Prisma.sql`SELECT d.id||':'||i.ordinality::text AS id,d.id AS "documentId",d.title,d.owner,d.currency,d."createdAt",d.partner,d.evidence,
+  const instalments=plans ? Prisma.sql`SELECT d.id||':'||i.ordinality::text AS id,d.id AS "documentId",d."opportunityId",d.title,d.owner,d.currency,d."createdAt",d.partner,d.evidence,
     i.value->>'label' AS label,i.value->>'dueDate' AS "dueDate",i.value->>'amount' AS amount,i.ordinality AS position
     FROM (${plans}) d CROSS JOIN LATERAL jsonb_array_elements(d.schedule) WITH ORDINALITY i(value,ordinality)` : null
   return {

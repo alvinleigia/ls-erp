@@ -1,5 +1,6 @@
 import { documentAppearanceSchema } from "@/platform/documents/appearance"
 import { z } from "zod"
+import { datasetField } from "@/platform/reporting/record-dataset"
 import { documentLayoutSchema,validateDocumentLayout } from "@/platform/documents/layout"
 import { quotationLayoutCatalog } from "./quotation-layout-catalog"
 import { itemChargesSchema } from "@/platform/pricing/item-charges"
@@ -49,6 +50,7 @@ export const emptyQuotationContent: QuotationContent = {
 
 // Documents support bounded paging/search and template archive selection only.
 export const quotationListSchema = z.object({
+  dataset: datasetField,
   page: z.coerce.number().int().min(1).max(100000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   q: z.string().trim().max(200).default(""),

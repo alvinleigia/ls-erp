@@ -8,8 +8,8 @@ import type { WorkType } from "@/types/crm-work"
 
 type Choice = { id: string; name: string; baseType: WorkType; defaultInstructions: string; archived?: boolean }
 export const activityTypeFilter = (value: string): Record<string, string> => !value ? {} : workTypes.includes(value as WorkType) ? { type: value } : { activityTypeId: value }
-export function ActivityTypeSelect({ id, value, selectedName, onChange, filter = false }: {
-  id: string; value: string; selectedName?: string | null; onChange: (value: string, choice?: Choice) => void; filter?: boolean
+export function ActivityTypeSelect({ id, value, selectedName, onChange, filter = false, disabled = false }: {
+  id: string; value: string; selectedName?: string | null; onChange: (value: string, choice?: Choice) => void; filter?: boolean; disabled?: boolean
 }) {
   const term = useTerminology()
   const [q, setQ] = React.useState("")
@@ -39,7 +39,7 @@ export function ActivityTypeSelect({ id, value, selectedName, onChange, filter =
   const builtins = workTypes.map(type => ({ value: type, label: enumLabel(type) + (filter ? " (all types with this behaviour)" : "") })).filter(option => option.label.toLowerCase().includes(q.toLowerCase()))
   const options = [...(filter && !q ? [{ value: "", label: "All types" }] : []), ...builtins, ...rows.map(row => ({ value: row.id, label: (row.id === value && selectedName ? selectedName : row.name) + (row.archived ? " (archived)" : "") }))]
   const retained = options.find(option => option.value === value) || (value ? { value, label: picked?.id === value ? picked.name : selectedName || term("crm.activity.singular", "Selected activity type", "Selected {label} type") } : undefined)
-  return <SearchableSelect id={id} value={value} selectedOption={retained} options={options} placeholder={filter ? "All types" : term("crm.activity.singular", "Choose activity type", "Choose {label} type")} emptyLabel={message}
+  return <SearchableSelect disabled={disabled} id={id} value={value} selectedOption={retained} options={options} placeholder={filter ? "All types" : term("crm.activity.singular", "Choose activity type", "Choose {label} type")} emptyLabel={message}
     onSearchChange={next => { if (next === q) return; const current = rows.find(row => row.id === value); if (current) setPicked(current); setRows([]); setQ(next) }}
     onChange={next => { const choice = rows.find(row => row.id === next); setPicked(choice); onChange(next, choice) }} />
 }

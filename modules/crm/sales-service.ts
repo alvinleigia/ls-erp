@@ -1,4 +1,5 @@
 import { recordOfficeLabel } from "@/platform/companies/record-office-label"
+import { opportunityDatasetWhere } from "./record-dataset"
 import { initializeParticipantInformation, pruneParticipantInformation } from "@/platform/participants/source-information"
 import { contactInformationDefaults } from "./participant-defaults"
 import { crmSourceParticipants } from "./participant-source"
@@ -138,7 +139,7 @@ export function createSalesService<Fields extends object, Metadata extends objec
       const query = opportunityListSchema.strict().parse(split.core)
       return run(exporting ? ["opportunities.read", "opportunities.export"] : "opportunities.read", async (tx, actor) => {
         const extensionFilter = await extensions.filters(tx, actor, split.extension)
-        const where: Prisma.CrmOpportunityWhereInput = { AND: [scope(actor), {
+        const where: Prisma.CrmOpportunityWhereInput = { AND: [scope(actor), await opportunityDatasetWhere(tx, actor, query.dataset), {
           salesTeamId: query.salesTeamId, pipelineId: query.pipelineId, stageId: query.stageId, assignedUserId: query.assignedUserId, sourceId: query.sourceId, lostReasonId: query.lostReasonId,
           ...extensionFilter.opportunity,
           ...await customFieldFilter(tx, actor, opportunityFields, query),

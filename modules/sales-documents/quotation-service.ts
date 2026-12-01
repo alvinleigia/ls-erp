@@ -1,4 +1,5 @@
 import { documentAppearanceSchema } from "@/platform/documents/appearance"
+import { listQuotationDataset } from "./quotation-dataset"
 import { officeDocumentDefaults } from "@/platform/companies/document-settings"
 import { recordActionAccess } from "@/platform/access/record-actions"
 import { documentLayoutSchema } from "@/platform/documents/layout"
@@ -82,7 +83,7 @@ export function createQuotationService({ run: checkedRun, audit, opportunityScop
       })
     },
     listQuotationTemplates(input: unknown) {
-      const q = quotationListSchema.parse(input)
+      const q = quotationListSchema.omit({ dataset: true }).strict().parse(input)
       return run("quotationTemplates.read", async (tx, actor, paymentPlans) => {
         const where = { tenantId: actor.tenantId, archived: q.archived === "true", ...(activeTemplatesOnly(actor) ? { AND: [{ archived: false }] } : {}), name: { contains: q.q, mode: "insensitive" as const } }
         const [items, total] = await Promise.all([tx.crmQuotationTemplate.findMany({ where, select: { id: true, name: true, archived: true, version: true }, orderBy: [{ name: "asc" }, { id: "asc" }], skip: (q.page - 1) * q.pageSize, take: q.pageSize }), tx.crmQuotationTemplate.count({ where })])
@@ -120,6 +121,8 @@ export function createQuotationService({ run: checkedRun, audit, opportunityScop
       const q = quotationListSchema.parse(input)
       return run("quotations.read", async (tx, actor, paymentPlans) => {
         if (opportunityId) await opportunity(tx, actor, opportunityId)
+        const dataset = await listQuotationDataset(tx, actor, q, opportunityId)
+        if (dataset) return { ...dataset, paymentPlansEnabled: paymentPlans }
         const where = { tenantId: actor.tenantId, ...(opportunityId ? { opportunityId } : {}), ...quotationRecordScope(actor), title: { contains: q.q, mode: "insensitive" as const } }
         const [items, total] = await Promise.all([tx.crmQuotation.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "asc" }], skip: (q.page - 1) * q.pageSize, take: q.pageSize }), tx.crmQuotation.count({ where })])
         return { ...page(items, total, q), paymentPlansEnabled: paymentPlans }

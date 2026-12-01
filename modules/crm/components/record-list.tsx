@@ -1,5 +1,6 @@
 "use client"
 import { enquiryStatusLabel } from "@/modules/crm/display-labels"
+import { RecordDatasetFilter, useRecordDataset } from "@/components/erp/record-dataset"
 import { assignmentSelectionColumn, BulkAssignment, useAssignmentSelection } from "@/components/erp/bulk-assignment"
 import { useBusinessModules } from "@/platform/module-provider"
 import { useListState } from "@/components/erp/list-navigation"
@@ -36,6 +37,7 @@ export function RecordList({ kind, enquiryId, accountId, extensionReferences, he
   kind: "contacts" | "accounts" | "enquiries" | "tasks"; extensionReferences?: CrmViewReferences; enquiryId?: string; accountId?: string; help?: React.ReactNode; refresh?: number; onChanged?: () => void;
 }) {
   const term = useTerminology()
+  const dataset = useRecordDataset("enquiries")
   const recordKey = { contacts: "crm.contact", accounts: "crm.account", enquiries: "crm.enquiry", tasks: "crm.activity" }[kind]
   const { formatDate } = useDateFormatter()
   const [items, setItems] = React.useState<Row[]>([])
@@ -67,6 +69,7 @@ export function RecordList({ kind, enquiryId, accountId, extensionReferences, he
     if (assignedUserId) params.set("assignedUserId", assignedUserId)
   }
   if (kind === "enquiries" && customFilter.customFieldId && customFilter.customFieldValue !== "") Object.entries(customFilter).forEach(([key, value]) => params.set(key, value))
+  if (kind === "enquiries" && dataset.raw) params.set("dataset", dataset.raw)
   const queryString = params.toString()
   const { can } = useBusinessModules()
   const mayAssign = kind === "enquiries" && can(["enquiries.edit", "enquiries.assign", "assignmentTargets.read"])
@@ -132,6 +135,7 @@ export function RecordList({ kind, enquiryId, accountId, extensionReferences, he
   })
   const title = kind === "tasks" ? "Follow-ups" : term(`${recordKey}.plural`, kind === "accounts" ? "Business accounts" : kind === "contacts" ? "Contacts" : "Enquiries")
   const content = <>
+    {kind === "enquiries" && <RecordDatasetFilter resource="enquiries" />}
     <TableToolbar table={table} searchPlaceholder={kind === "enquiries" ? "Search title, customer, phone or company…" : `Search ${title.toLowerCase()}…`} showColumnToggle={false}>
       <Select aria-label={`${title} filter`} className={selectClass} value={filter} onValueChange={event => { setFilter(event); setPagination(previous => ({ ...previous, pageIndex: 0 })) }}>
         {kind === "contacts" || kind === "accounts" ? <><option value="">{term(`${recordKey}.plural`, `Active ${kind}`, "Active {label}")}</option><option value="true">{term(`${recordKey}.plural`, `Archived ${kind}`, "Archived {label}")}</option></> : kind === "tasks" ? <><option value="">Open follow-ups</option><option value="overdue">Overdue</option><option value="completed">Completed</option></> : <><option value="">All statuses</option>{enquiryStatuses.map(status => <option key={status} value={status}>{enquiryStatusLabel(status)}</option>)}</>}

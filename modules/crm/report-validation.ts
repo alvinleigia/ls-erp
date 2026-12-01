@@ -20,3 +20,12 @@ export const activityReportPageSchema = activityReportSchema.safeExtend({
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 })
 export type ActivityReportInput = z.infer<typeof activityReportSchema>
+
+export const callReportSchema = z.object({
+  ...attributionFilterShape,
+  date: z.iso.date().optional(), scope: z.enum(["mine", "team"]).default("mine"),
+  assignedUserId: z.string().trim().min(1).max(100).optional(),
+  salesTeamId: z.string().trim().min(1).max(100).optional(),
+  callDirection: z.enum(["INBOUND", "OUTBOUND"]).optional(),
+}).strict().superRefine(validateAttributionFilters)
+export type CallReportInput = z.infer<typeof callReportSchema>

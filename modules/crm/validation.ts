@@ -3,6 +3,7 @@ import { introducingCollaboratorId } from "@/platform/collaborators/attribution"
 import { termText } from "@/platform/terminology/message"
 import { customFilterShape } from "@/platform/custom-fields/validation"
 import { z } from "zod"
+import { datasetField } from "@/platform/reporting/record-dataset"
 import { COUNTRY_OPTIONS } from "@/lib/constants/countries"
 
 const id = z.string().trim().min(1).max(100)
@@ -72,6 +73,7 @@ export const crmListSchema = z.object({
   sort: z.enum(["createdAt", "updatedAt", "name", "title", "dueOn"]).default("updatedAt"),
   order: z.enum(["asc", "desc"]).default("desc"),
 })
+export const enquiryListSchema = crmListSchema.extend({ dataset: datasetField })
 export const crmLeadSourceSchema = z.object({ name: z.string().trim().min(1).max(100).transform(value => value.replace(/\s+/g, " ")) }).strict()
 export const crmLeadSourceListSchema = crmListSchema.extend({ includeArchived: z.enum(["true", "false"]).default("false") })
 export const crmLeadSourceUpdateSchema = crmLeadSourceSchema.extend({ archived: z.boolean(), version: z.number().int().positive() })

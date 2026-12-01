@@ -26,7 +26,7 @@ const routes: [string, Resource][] = [
   ["/crm/configuration/custom-fields", "customFields"], ["/crm/configuration/sales-teams", "teams"], ["/crm/configuration/presets", "configurationPresets"],
   ["/crm/contacts", "contacts"], ["/crm/accounts", "accounts"], ["/crm/enquiries", "enquiries"], ["/crm/opportunities", "opportunities"],
   ["/crm/activities", "activities"], ["/crm/tasks", "activities"], ["/crm/calendar", "activities"],
-  ["/crm/overview", "reports"], ["/crm/sales", "reports"], ["/crm/pipelines", "pipelines"], ["/crm/lead-sources", "leadSources"],
+  ["/crm/call-report", "reports"], ["/crm/overview", "reports"], ["/crm/sales", "reports"], ["/crm/pipelines", "pipelines"], ["/crm/lead-sources", "leadSources"],
   ["/crm/lost-reasons", "lostReasons"], ["/crm/activity-types", "activityTypes"], ["/crm/activity-plans", "activityPlans"], ["/crm/follow-up-rules", "followUpRules"],
   ["/crm/projects", "projects"], ["/crm/quotations", "quotations"],
 ]
@@ -45,6 +45,7 @@ export const applicationRouteAccess = createRouteAccess({
     "/settings": "businessSettings.read",
     "/reports/coupon-usage": ["appointmentCoupons.read", "appointments.read"],
     "/crm/overview": ["reports.read", "activities.read", "opportunities.read"],
+    "/crm/call-report": ["reports.read", "activities.read"],
     "/crm/configuration": configurationRequirement(0),
     "/crm/activity-configuration": configurationRequirement(1),
   },

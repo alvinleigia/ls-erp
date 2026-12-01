@@ -1,4 +1,6 @@
 import { workScope } from "./work-scope"
+import { activityDatasetWhere } from "./record-dataset"
+import { callOutcomeWhere } from "./call-outcomes"
 import { workAttributionWhere } from "./attribution-scope"
 import { checkExportLimit, CRM_EXPORT_LIMIT, crmCsv } from "./csv"
 import { requirePermission } from "@/platform/access/policy"
@@ -163,7 +165,7 @@ export function createWorkService({ run, audit, checkAssignee }: Context, extens
           ...(query.state === "open" ? { status: { in: [...openStatuses] } } : query.state === "completed" ? { status: "COMPLETED" } : query.state === "cancelled" ? { status: "CANCELLED" } : {}),
         }
         if (exporting) requirePermission(actor, "activities.export")
-        const clauses: Prisma.CrmTaskWhereInput[] = [workScope(actor), filter, workAttributionWhere(actor, query)]
+        const clauses: Prisma.CrmTaskWhereInput[] = [workScope(actor), filter, callOutcomeWhere(query.outcome), { callDirection: query.callDirection }, workAttributionWhere(actor, query), await activityDatasetWhere(tx, actor, query.dataset)]
         if (exporting) clauses.push(workScope(actor, "export"))
         await requireSalesTeamFilter(tx, actor, query.salesTeamId)
         if (query.salesTeamId) clauses.push(activityTeamFilter(query.salesTeamId))

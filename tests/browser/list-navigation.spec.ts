@@ -72,6 +72,9 @@ test("bounds change only after successful loading; errors keep the requested pag
   await page.goto('/navigation-fixture')
   await page.getByRole('button', { name: 'Page 5', exact: true }).click()
   await page.getByRole('button', { name: 'Fail request', exact: true }).click()
+  // Wait for the simulated failed response before starting another request.
+  // Otherwise its timer can resolve during the following successful response.
+  await expect(page.getByRole('navigation', { name: 'Pagination', exact: true })).toHaveCount(0)
   await expect(page.getByLabel('current page')).toHaveText('5')
   await page.getByRole('button', { name: 'Load fewer records', exact: true }).click()
   await expect(page.getByLabel('current page')).toHaveText('3')

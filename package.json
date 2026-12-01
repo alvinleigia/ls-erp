@@ -31,6 +31,8 @@
     "test:crm:scopes:integration": "node --require ./tests/register.cjs --test --test-force-exit tests/crm-record-scopes.integration.test.cjs tests/crm-record-scope-migration.test.cjs",
     "test:crm:teams:integration": "node --require ./tests/register.cjs --test tests/crm-teams.integration.test.cjs",
     "test:contact-related": "node scripts/test-sales-orders.cjs --contact-related --browser",
+    "test:call-report": "node scripts/test-sales-orders.cjs --call-report --browser",
+    "test:dashboard-navigation": "node scripts/test-sales-orders.cjs --dashboard-navigation --browser",
     "test:bulk-assignment": "node scripts/test-sales-orders.cjs --bulk-assignment --browser",
     "test:crm:team-intake": "node scripts/test-sales-orders.cjs --teams",
     "test:crm:fields:integration": "node --require ./tests/register.cjs --test tests/custom-fields.integration.test.cjs",

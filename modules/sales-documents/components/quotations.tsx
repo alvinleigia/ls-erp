@@ -1,4 +1,7 @@
 "use client"
+import { RecordDatasetFilter, useRecordDataset } from "@/components/erp/record-dataset"
+import { datasetLabels } from "@/platform/reporting/record-dataset"
+import { useDateFormatter } from "@/hooks/use-date-formatter"
 import { DocumentAppearanceControls } from "@/platform/documents/appearance-controls"
 
 import { useListState } from "@/components/erp/list-navigation"
@@ -42,12 +45,14 @@ function useQuotationSettings() {
 const editableQuotation = (content: QuotationContent): QuotationContent => content.layout ? { ...content, layout: editableDocumentLayout(content.layout, quotationLayoutCatalog, content.appearance?.titleAlign) } : content
 const templateBase = "/crm/configuration/quotation-templates"
 async function request<T>(url: string, init?: RequestInit): Promise<T> { const response = await fetch(url, { cache: "no-store", ...init }), data = await response.json(); if (!response.ok) throw Object.assign(new Error(data.error || "Unable to load the document."), { response: data }); return data }
-type Item = { id: string; name?: string; title?: string; version: number; currency?: string; consideration?: string }
+type Item = { id: string; name?: string; title?: string; version?: number; currency?: string; consideration?: string; documentId?: string; instalmentLabel?: string; plannedOn?: string | null; plannedAmount?: string }
 export function OpportunityDocuments({ opportunityId }: { opportunityId: string }) {
   const { enabled } = useBusinessModules()
   return enabled("salesDocuments") ? <QuotationList opportunityId={opportunityId} /> : null
 }
 export function QuotationList({ opportunityId, all = false }: { opportunityId?: string; all?: boolean }) {
+  const dataset = useRecordDataset("quotations"), instalments = !!dataset.value?.kind.endsWith("Instalments")
+  const { formatDateOnly } = useDateFormatter()
   const term = useTerminology()
   const template = !opportunityId && !all, settings = useQuotationSettings()
   const [query, setQuery] = useListState(`quotation-${template ? "templates" : "documents"}`, "query", { pageIndex: 0, pageSize: 10 }), [search, setSearch] = useListState(`quotation-${template ? "templates" : "documents"}`, "search", "", { resetPages: true }), [archived, setArchived] = useListState(`quotation-${template ? "templates" : "documents"}`, "archived", "false", { resetPages: true })
@@ -57,19 +62,23 @@ export function QuotationList({ opportunityId, all = false }: { opportunityId?: 
     const timer = setTimeout(() => {
       setLoading(true); setError("")
       const base = opportunityId ? `/api/crm/opportunities/${opportunityId}/quotations` : all ? "/api/crm/quotations" : "/api/crm/quotation-templates"
-      request<typeof data>(`${base}?${new URLSearchParams({ page: String(query.pageIndex + 1), pageSize: String(query.pageSize), q: search, archived })}`, { signal: controller.signal }).then(setData).catch(error => { if (!controller.signal.aborted) { setError(error.message); setData({ items: [], total: 0 }) } }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
+      request<typeof data>(`${base}?${new URLSearchParams({ page: String(query.pageIndex + 1), pageSize: String(query.pageSize), q: search, archived, ...(all && dataset.raw ? { dataset: dataset.raw } : {}) })}`, { signal: controller.signal }).then(setData).catch(error => { if (!controller.signal.aborted) { setError(error.message); setData({ items: [], total: 0 }) } }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     }, 150)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [opportunityId, all, query, search, archived])
+  }, [opportunityId, all, query, search, archived, dataset.raw])
   const columns = React.useMemo<ColumnDef<Item>[]>(() => [
-    { id: "title", header: template ? "Template" : term("salesDocuments.quotation.singular", "Document"), cell: ({ row }) => <Link className="font-medium underline" href={template ? `${templateBase}/${row.original.id}` : `/crm/quotations/${row.original.id}`}>{row.original.name || row.original.title}</Link> },
-    { accessorKey: "version", header: "Version" },
-    ...(!template ? [{ id: "amount", header: "Consideration", cell: ({ row }: { row: { original: Item } }) => formatDecimalCurrency(row.original.consideration || "0", row.original.currency || "USD", settings) }] : []),
-  ], [template, settings, term])
+    { id: "title", header: template ? "Template" : term("salesDocuments.quotation.singular", "Document"), cell: ({ row }) => <Link className="font-medium underline" href={template ? `${templateBase}/${row.original.id}` : `/crm/quotations/${row.original.documentId || row.original.id}`}>{row.original.name || row.original.title}</Link> },
+    ...(instalments ? [
+      { accessorKey: "instalmentLabel", header: "Instalment" },
+      { id: "plannedOn", header: "Planned date", cell: ({ row }: { row: { original: Item } }) => row.original.plannedOn ? formatDateOnly(row.original.plannedOn) : "Undated" },
+      { id: "plannedAmount", header: "Planned amount", cell: ({ row }: { row: { original: Item } }) => formatDecimalCurrency(row.original.plannedAmount || "0", row.original.currency || "USD", settings) },
+    ] : [{ accessorKey: "version", header: "Version" }]),
+    ...(!template && !instalments ? [{ id: "amount", header: "Consideration", cell: ({ row }: { row: { original: Item } }) => formatDecimalCurrency(row.original.consideration || "0", row.original.currency || "USD", settings) }] : []),
+  ], [template, settings, term, instalments, formatDateOnly])
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({ data: data.items, columns, state: { pagination: query }, onPaginationChange: update => setQuery(previous => { const next = typeof update === "function" ? update(previous) : update; return next.pageSize !== previous.pageSize ? { ...next, pageIndex: 0 } : next }), manualPagination: true, pageCount: Math.max(1, Math.ceil(data.total / query.pageSize)), getCoreRowModel: getCoreRowModel() })
-  const content = <>{error && <p role="alert" className="text-destructive">{error}</p>}{(template || all) && <div className="flex flex-wrap gap-3"><Input aria-label={template ? "Search templates" : term("salesDocuments.quotation.plural", "Search quotations", "Search {label}")} placeholder={template ? "Search templates..." : term("salesDocuments.quotation.plural", "Search quotations...", "Search {label}...")} className="max-w-sm" value={search} onChange={event => { setSearch(event.target.value); setQuery(q => ({ ...q, pageIndex: 0 })) }} />{template && <Select aria-label="Template status" value={archived} onValueChange={value => { setArchived(value); setQuery(q => ({ ...q, pageIndex: 0 })) }}><option value="false">Active templates</option><option value="true">Archived templates</option></Select>}</div>}<DataTable table={table} emptyMessage={loading ? "Loading…" : template ? "No templates found." : `No ${term("salesDocuments.quotation.plural", "quotations")} or ${term("paymentPlans.paymentPlan.plural", "payment plans")} yet.`} /><TablePagination table={table} totalRows={data.total} loading={loading} /></>
-  return template ? <div className={pageClass}><AccessPageHeader title={term("salesDocuments.quotation.singular", "Quotation templates", "{label} templates")} backHref="/crm/quotations" actions={data.canManage && <Button asChild><Link href={`${templateBase}/new`}>New template</Link></Button>} /><Surface>{content}</Surface></div> : all ? <div className={pageClass}><AccessPageHeader title={term("salesDocuments.quotation.plural", "Quotations")} description={term("crm.opportunity.plural", "Saved sales documents for the opportunities you can access.", "Saved sales documents for the {label} you can access.")} actions={<Button asChild><Link href="/crm/opportunities">{term("crm.opportunity.plural", "Open opportunities", "Open {label}")}</Link></Button>} /><Surface>{content}</Surface></div> : <Section title="Sales documents" actions={<Button asChild><Link href={`/crm/quotations/new?opportunityId=${opportunityId}`}>{term("salesDocuments.quotation.singular", "New document", "New {label}")}</Link></Button>}>{content}</Section>
+  const content = <>{all && <RecordDatasetFilter resource="quotations" />}{error && <p role="alert" className="text-destructive">{error}</p>}{(template || all) && <div className="flex flex-wrap gap-3"><Input aria-label={template ? "Search templates" : term("salesDocuments.quotation.plural", "Search quotations", "Search {label}")} placeholder={template ? "Search templates..." : term("salesDocuments.quotation.plural", "Search quotations...", "Search {label}...")} className="max-w-sm" value={search} onChange={event => { setSearch(event.target.value); setQuery(q => ({ ...q, pageIndex: 0 })) }} />{template && <Select aria-label="Template status" value={archived} onValueChange={value => { setArchived(value); setQuery(q => ({ ...q, pageIndex: 0 })) }}><option value="false">Active templates</option><option value="true">Archived templates</option></Select>}</div>}<DataTable table={table} emptyMessage={loading ? "Loading…" : template ? "No templates found." : `No ${term("salesDocuments.quotation.plural", "quotations")} or ${term("paymentPlans.paymentPlan.plural", "payment plans")} yet.`} /><TablePagination table={table} totalRows={data.total} loading={loading} /></>
+  return template ? <div className={pageClass}><AccessPageHeader title={term("salesDocuments.quotation.singular", "Quotation templates", "{label} templates")} backHref="/crm/quotations" actions={data.canManage && <Button asChild><Link href={`${templateBase}/new`}>New template</Link></Button>} /><Surface>{content}</Surface></div> : all ? <div className={pageClass}><AccessPageHeader title={instalments && dataset.value ? datasetLabels[dataset.value.kind] : term("salesDocuments.quotation.plural", "Quotations")} description={term("crm.opportunity.plural", "Saved sales documents for the opportunities you can access.", "Saved sales documents for the {label} you can access.")} actions={<Button asChild><Link href="/crm/opportunities">{term("crm.opportunity.plural", "Open opportunities", "Open {label}")}</Link></Button>} /><Surface>{content}</Surface></div> : <Section title="Sales documents" actions={<Button asChild><Link href={`/crm/quotations/new?opportunityId=${opportunityId}`}>{term("salesDocuments.quotation.singular", "New document", "New {label}")}</Link></Button>}>{content}</Section>
 }
 
 type Document = { recordAccess?: import("@/platform/access/record-actions").RecordAccess; archivedPdf: { issuedAt: string } | null; id: string; opportunityId: string; title: string; version: number; revision: number; snapshot: QuotationSnapshot; paymentPlansEnabled: boolean }

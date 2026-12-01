@@ -1,5 +1,6 @@
 import { introducingCollaboratorId } from "@/platform/collaborators/attribution"
 import { z } from "zod"
+import { datasetField } from "@/platform/reporting/record-dataset"
 import { crmListSchema } from "./validation"
 
 const id = z.string().trim().min(1).max(100)
@@ -39,6 +40,7 @@ export const opportunitySchema = z.object({
 export const opportunityUpdateSchema = opportunitySchema.omit({ enquiryId: true, enquiryVersion: true, introducedByCollaboratorId: true }).extend({ version: z.number().int().positive(), accountId: text(100), expectedCloseOn: z.iso.date() })
 export const opportunityMoveSchema = z.object({ pipelineId: id, stageId: id, version: z.number().int().positive(), lossReason: text(2000), lostReasonId: z.string().trim().max(100).optional() }).strict()
 export const opportunityListSchema = crmListSchema.omit({ status: true, due: true, archived: true, sort: true }).extend({
+  dataset: datasetField,
   pipelineId: id.optional(), stageId: id.optional(), assignedUserId: id.optional(), kind: z.enum(stageKinds).optional(),
   sort: z.enum(["updatedAt", "title", "expectedCloseOn"]).default("updatedAt"),
 })

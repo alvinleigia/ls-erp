@@ -17,6 +17,8 @@ import { activityReportSchema, activityReportPageSchema, type ActivityReportInpu
 import { businessDate, startOfBusinessDate } from "./work-time"
 import { workScope, workScopeSql } from "./work-scope"
 import { workTypes } from "./work-validation"
+import { callReportSchema } from "./report-validation"
+import { readCallReport } from "./call-report"
 
 type Tx = Prisma.TransactionClient
 type Context = { run: PermissionRun }
@@ -43,6 +45,10 @@ export function createReportService({ run }: Context) {
     return { base, completed, overdue, dueToday, gaps, owner, metadata: { from, through, today, timeZone, scope: query.scope, canManage, canFilterOrigin: permits(actor, "enquiries.read") && permits(actor, "opportunities.read"), generatedAt: now.toISOString() } }
   }
   return {
+    callReport(input: unknown) {
+      const query = callReportSchema.parse(input)
+      return run(["reports.read", "activities.read"], (tx, actor) => readCallReport(tx, actor, query))
+    },
     activityAttributionChoices(input: unknown) {
       const { choice, q: search, selectedId, ...filters } = (input && typeof input === "object" && !Array.isArray(input) ? input : {}) as Record<string, unknown>
       const query = attributionChoiceSchema.parse({ choice, q: search, selectedId }), q = activityReportPageSchema.parse(filters)

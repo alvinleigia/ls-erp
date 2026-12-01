@@ -1,3 +1,42 @@
+## P13S daily call report - locally verified (2026-12-02)
+
+Activities now includes Daily call report, with shortcuts from the dashboard,
+Sales reports and Activity overview. Staff default to today's own completed/logged
+calls in the business time zone. Counts show attempts, answered, no answer, other
+outcomes, unique contacts and calls with a readable saved next follow-up. Manual
+and rule-created next steps remain separate from completed call attempts.
+The shared outcome registry drives completion validation, report classification
+and native list filters; count links open filtered Activities. Manager team and
+staff filters retain current report/action/record/office limits. Personal access
+needs Activities/Reports Read and no sales-source permissions.
+
+Fifty-two targeted server/navigation checks and six real-browser flows passed,
+including the dashboard navigation regressions. TypeScript, targeted lint and the
+optimized build passed. Desktop/mobile screenshots were reviewed. No migration,
+hosted tenant-data edit or permission grant is required. This work is local and
+has not been pushed or deployed. See [CALL_REPORT_P13S.md](CALL_REPORT_P13S.md).
+
+## P13S dashboard links to native lists - locally verified (2026-12-02)
+
+Dashboard metrics now open Enquiries, Opportunities, Activities or Quotations
+with explicit typed widget conditions and the module's normal list controls.
+The shared selection banner explains the cohort and clears to a fresh normal
+list. Opportunity widgets start in List across all pipelines; instalment widgets
+show instalment rows linked to their source quotation. Dates, attribution,
+current revisions, record scopes, office/RLS and module gates are preserved.
+Fresh navigation no longer implicitly restores another visit's filters; Back and
+save-return retain the owning list's filters and page. No migration or client-data
+change is required; production has not been updated by this local verification.
+
+Thirty-six targeted dataset/dashboard/CRM/access checks and five real-browser
+flows passed, including bulk assignment regression, permission loss, multiple
+pipelines, instalments, search, page return, reload and mobile layout. TypeScript,
+targeted lint and the optimized build passed. Updated desktop/mobile screenshots
+were inspected. Six shared-navigation browser regressions also passed, including
+save-return, identity isolation, blocked storage, page bounds and other module
+lists. The disposable database was removed. See
+[DASHBOARD_LIST_NAVIGATION_P13S.md](DASHBOARD_LIST_NAVIGATION_P13S.md).
+
 ## P13S shared bulk assignment - locally verified (2026-12-01)
 
 Enquiries and the opportunity List view now share explicit record selection,

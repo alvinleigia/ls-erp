@@ -1,4 +1,5 @@
 import { addDaysToDateKey } from "@/lib/business-time"
+import { datasetHref } from "@/platform/reporting/record-dataset"
 import { Prisma, type PrismaClient } from "@prisma/client"
 import { authorizeBusinessOperation } from "@/platform/access/operation"
 import { permits } from "@/platform/access/policy"
@@ -34,8 +35,7 @@ export function createDashboardSalesService(db:PrismaClient,identity:Identity) {
       if(moduleEnabled(flags,"crm")&&permits(actor,"reports.read")&&permits(actor,"activities.read")&&!sets.openActivities)omitted.push("Activity widgets need read access to their sales sources for origin filtering.")
       if(moduleEnabled(flags,"salesDocuments")&&permits(actor,"quotations.read")&&!sets.quotations)omitted.push("Document widgets need opportunity Read for origin filtering.")
     }
-    const selection={...attributionQuery(q),range:"custom",startDate:from,endDate:through}
-    const links=Object.fromEntries(Object.entries(sets).filter(([,sql])=>sql!==null).map(([kind])=>[kind,`/dashboard/sales-records?${new URLSearchParams({...selection,kind})}`])) as Partial<Record<DashboardKind,string>>
+    const links=Object.fromEntries(Object.entries(sets).filter(([,sql])=>sql!==null).map(([kind])=>[kind,datasetHref({ ...attributionQuery(q), kind: kind as DashboardKind, from, through })])) as Partial<Record<DashboardKind,string>>
     return {flags,period,sets,metadata:{from,through,timeZone,canFilterOrigin,omitted,links}}
   }
   return {

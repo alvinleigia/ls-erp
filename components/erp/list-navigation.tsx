@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useCallback, useState, useSyncExternalStore, type ReactNode, type Dispatch, type SetStateAction } from "react"
 import { usePathname, useSearchParams, useRouter } from "next/navigation"
 import Link from "next/link"
-import { cleanListLocation, internalListUrl, listStateKey, readListValue, writeListValue, resetListPages, rememberedListHref, readListLocations, type ListStateOptions, type ListLocations } from "@/lib/list-navigation"
+import { cleanListLocation, internalListUrl, isListReturnNavigation, listStateKey, readListValue, writeListValue, resetListPages, rememberedListHref, readListLocations, type ListStateOptions, type ListLocations } from "@/lib/list-navigation"
 
 type Registry = { identity: string; memory: Map<string, string> }
 const Context = createContext<Registry | null>(null)
@@ -59,8 +59,11 @@ export function useListReturnHref(fallback: string | undefined) {
   return fallback && hydrated ? restore(registry, fallback) : fallback
 }
 export function useListRouter() {
-  const router = useRouter(), registry = useContext(Context)
-  return useMemo(() => ({ ...router, push: (href: string, options?: Parameters<typeof router.push>[1]) => router.push(restore(registry, href), options), replace: (href: string, options?: Parameters<typeof router.replace>[1]) => router.replace(restore(registry, href), options) }), [router, registry])
+  const router = useRouter(), registry = useContext(Context), pathname = usePathname()
+  return useMemo(() => {
+    const destination = (href: string) => isListReturnNavigation(pathname, href) ? restore(registry, href) : href
+    return { ...router, push: (href: string, options?: Parameters<typeof router.push>[1]) => router.push(destination(href), options), replace: (href: string, options?: Parameters<typeof router.replace>[1]) => router.replace(destination(href), options) }
+  }, [router, registry, pathname])
 }
 export function ListBackLink(props: React.ComponentProps<typeof Link>) {
   const href = useListReturnHref(typeof props.href === "string" ? props.href : undefined)

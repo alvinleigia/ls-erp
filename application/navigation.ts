@@ -49,7 +49,7 @@ export function businessNavigation(flags: ModuleFlag[], permissions?: Permission
     { key: "contacts", title: term("crm.contact.plural", "Contacts"), icon: UsersIcon, items: [entry(term("crm.contact.plural", "People"), "/crm/contacts", UsersIcon), entry(term("crm.account.plural", "Business accounts"), "/crm/accounts", Building2Icon), ...(moduleEnabled(flags,"customerVerification") ? [entry("Verification review", "/crm/verification", FileTextIcon)] : [])] },
     { key: "activities", title: term("crm.activity.plural", "Activities"), icon: CalendarClockIcon, items: [
       entry("Overview", "/crm/overview", BarChart3Icon), entry("My Work", "/crm/activities", CalendarClockIcon, current => matches("/crm/activities", current) || matches("/crm/tasks", current)),
-      entry("Calendar", "/crm/calendar", CalendarClockIcon),
+      entry("Daily call report", "/crm/call-report", BarChart3Icon), entry("Calendar", "/crm/calendar", CalendarClockIcon),
       entry("Configuration", "/crm/activity-configuration", SettingsIcon, current => current === "/crm/activity-configuration" || configMatches(crmConfigurationGroups[1], current)),
     ] },
   ]

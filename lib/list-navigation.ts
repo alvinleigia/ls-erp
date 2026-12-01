@@ -87,10 +87,11 @@ export function resetListPages(params: URLSearchParams, scopes: readonly string[
 }
 
 const contextKeys = new Set([
+  "dataset",
   "view", "tab", "parentId", "projectId", "subprojectId", "enquiryId", "opportunityId", "contactId", "revision", "template", "all", "batch",
   // Existing dashboard/report links initialize the activity list through these
   // route parameters, before any namespaced control has been changed.
-  "responsibleType", "introduction", "introducedByCollaboratorId", "introductionSupervisorId", "planLaunchId", "scope", "due", "state", "type", "activityTypeId", "assignedUserId", "salesTeamId", "completedFrom", "completedThrough",
+  "outcome", "callDirection", "responsibleType", "introduction", "introducedByCollaboratorId", "introductionSupervisorId", "planLaunchId", "scope", "due", "state", "type", "activityTypeId", "assignedUserId", "salesTeamId", "completedFrom", "completedThrough",
 ])
 export function internalListUrl(href: string): URL | null {
   if (!href.startsWith("/") || href.startsWith("//") || /[\\\u0000-\u0020]/.test(href)) return null
@@ -113,6 +114,10 @@ export function rememberedListHref(fallback: string, saved: string | undefined):
   if (target.hash && target.hash !== previous.hash) return fallback
   for (const [key, value] of target.searchParams) if (previous.searchParams.get(key) !== value) return fallback
   return cleanListLocation(saved!) || fallback
+}
+export function isListReturnNavigation(from: string, href: string) {
+  const target = internalListUrl(href)
+  return !!target && !target.search && target.pathname !== "/" && (from === target.pathname || from.startsWith(`${target.pathname}/`))
 }
 export type ListLocations = { path: string; href: string }[]
 export function readListLocations(raw: string | null): ListLocations {
