@@ -1,5 +1,16 @@
 # Base Conventions
 
+## Contact related records (P13S)
+
+- Compose related sales/collection navigation in `application/crm/contact-related`.
+  Contact visibility never grants access to its related records or their counts;
+  reuse current resource scopes, module gates, sharing and native office/RLS.
+- Match saved commercial participants by PERSON reference in the selected
+  immutable snapshot. Do not infer identity from names or later contact changes.
+  Load only the selected page/type. Delegate document listing/downloads to their
+  existing source services; keep archive/storage metadata out of navigation.
+  See `CONTACT_RELATED_RECORDS_P13S.md`.
+
 ## Company quotation designs (P13S)
 
 - Register Quotation in the shared company document-template registry. Resolve

@@ -1,0 +1,50 @@
+import { test, expect } from "@playwright/test"
+import { seed, login, json } from "./fixtures"
+
+test("contact related records load on demand, preserve navigation, and fit desktop/mobile", async ({ browser }) => {
+  test.setTimeout(180_000)
+  const f = await seed(), { page, context } = await login(browser, f.origin, f.users.admin.email)
+  try {
+    const company = await json(context, "/api/companies", 201, "POST", { name: "Related company", code: "RELATED" })
+    const office = await json(context, "/api/offices", 201, "POST", { companyId: company.id, name: "Main office", code: "RELATED" })
+    const memberships = await json(context, `/api/access/users/${f.users.admin.id}/offices`)
+    await json(context, `/api/access/users/${f.users.admin.id}/offices`, 200, "PATCH", { version: memberships.version, officeIds: [office.id], companies: [], creationOfficeId: office.id })
+    const person = await json(context, "/api/crm/contacts", 201, "POST", { name: "Related records customer" })
+    for (let i = 1; i <= 13; i++) await f.db.query('INSERT INTO "CrmEnquiry" (id,"tenantId","contactId",title,"assignedUserId","officeId","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,now())', [`${f.slug}-enquiry-${i}`, f.slug, person.id, `Related enquiry ${String(i).padStart(2,"0")}`, f.users.admin.id, office.id])
+    const requests: string[] = []
+    page.on("request", request => { if (request.url().includes(`/contacts/${person.id}/related`)) requests.push(request.url()) })
+    await page.goto(`/crm/contacts/${person.id}`)
+    await expect(page.getByRole("heading", { name: person.name, exact: true })).toBeVisible()
+    expect(requests).toHaveLength(0)
+    await page.getByRole("tab", { name: "Related records", exact: true }).click()
+    await expect(page.getByRole("link", { name: "Related enquiry 13", exact: true })).toBeVisible()
+    await expect(page.getByText("Showing", { exact: false }).first()).toContainText("of 13")
+    await page.getByRole("button", { name: "Next page", exact: true }).click()
+    await expect(page.getByRole("link", { name: "Related enquiry 01", exact: true })).toBeVisible()
+    await expect(page.getByRole("link", { name: "Related enquiry 13", exact: true })).toHaveCount(0)
+    const returnUrl = page.url()
+    await page.getByRole("link", { name: "Related enquiry 01", exact: true }).click()
+    await expect(page.getByRole("heading", { name: "Related enquiry 01", exact: true })).toBeVisible()
+    await page.goBack()
+    await expect(page).toHaveURL(returnUrl)
+    await expect(page.getByRole("link", { name: "Related enquiry 01", exact: true })).toBeVisible()
+    await page.getByRole("button", { name: "Related record type", exact: true }).click()
+    await page.getByRole("menuitemradio", { name: "Opportunities", exact: true }).click()
+    await expect(page.getByText("No accessible related records found.", { exact: true })).toBeVisible()
+    await expect.poll(() => requests.some(url => new URL(url).searchParams.get("kind") === "opportunities")).toBe(true)
+    expect(requests.some(url => ["payments", "receivables", "receipts"].includes(new URL(url).searchParams.get("kind") || ""))).toBe(false)
+    await page.getByRole("button", { name: "Related record type", exact: true }).click()
+    await page.getByRole("menuitemradio", { name: "Enquiries", exact: true }).click()
+    await expect(page.getByRole("link", { name: "Related enquiry 13", exact: true })).toBeVisible()
+    await page.screenshot({ path: test.info().outputPath("contact-related-desktop.png"), fullPage: true })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.getByRole("button", { name: "Related record type", exact: true })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+    expect((await page.getByRole("row").nth(1).boundingBox())!.height).toBeLessThan(70)
+    await page.screenshot({ path: test.info().outputPath("contact-related-mobile.png"), fullPage: true })
+    // The API never trusts a foreign contact/source ID, even for an administrator.
+    const other = await login(browser, `http://${f.otherSlug}.localhost:3108`, f.users.other.email)
+    try { await json(other.context, `/api/crm/contacts/${person.id}/related?kind=enquiries`, 404) } finally { await other.context.close() }
+    await json(context, `/api/crm/contacts/${person.id}/related?kind=users`, 400)
+  } finally { await context.close(); await f.db.end() }
+})

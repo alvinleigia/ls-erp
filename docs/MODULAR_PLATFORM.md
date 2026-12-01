@@ -1,3 +1,15 @@
+## P13S contact related records (2026-12-01)
+
+Contacts now have a Related records tab for scoped sales, collections and issued
+document navigation. Lists load one selected page at a time; saved quotation and
+order participants are matched by immutable PERSON references. Document discovery
+delegates to the owning source service. Eight integration checks and the
+desktop/mobile browser flow passed, including Restricted sharing, explicit grants,
+native office boundaries, historical participants and safe issued metadata. The
+optimized build, TypeScript and targeted lint passed; screenshots were reviewed.
+No migration, assignment, permission or business-data change is involved. See
+[CONTACT_RELATED_RECORDS_P13S.md](CONTACT_RELATED_RECORDS_P13S.md).
+
 ## P13S company quotation designs (2026-11-28)
 
 Quotation uses the shared company document-template registry, editor, dynamic

@@ -20,6 +20,7 @@ import type { CrmContactRow } from "@/types/crm"
 import { ContactAccounts } from "./contact-accounts"
 import { WorkList } from "./work-list"
 import { ContactInteractions } from "./contact-interactions"
+import { ContactRelated } from "./contact-related"
 import { DropdownSelect } from "@/components/ui/dropdown-select"
 import { Section } from "@/components/erp/section"
 
@@ -74,7 +75,7 @@ function ContactEditorBody({ id }: { id?: string }) {
     {(!id || contact) && <div>
       <AccessRecordForm id="contact-details" onSubmit={save} saving={saving} error={error} disabled={!canEdit} fingerprint={values} initialSection="Contact details"
         overview={contact && <AccessSummarySection sectionKey="Contact details" title={term("crm.contact.singular", "Contact details", "{label} details")} canEdit={canEdit} fields={[{ label: "Name", value: contact.name }, { label: "Email", value: contact.email }, { label: "Phone", value: contact.phone }, { label: "Alternate phone", value: contact.alternatePhone }, { label: "WhatsApp", value: contact.whatsappPhone }, { label: "Address", value: [contact.addressLine1, contact.addressLine2, contact.city, contact.region, contact.postalCode, contact.country].filter(Boolean).join(", ") }, { label: "Status", value: contact.archived ? "Archived" : "Active" }]} />}
-        tabs={contact ? [...(enabled("customerVerification") ? [{ value: "verification", permission: "customerVerification.read" as const, label: "Verification", content: <VerificationCollection kind="PERSON" id={contact.id} /> }] : []),{ value: "addresses", permission: "contacts.read" as const, label: "Addresses", content: <PartyAddresses endpoint={`/api/crm/contacts/${contact.id}/addresses`} /> },{ value: "tax", permission: "contacts.read" as const, label: "Tax details", content: <PartyTaxIdentities endpoint={`/api/crm/contacts/${contact.id}/tax-identities`} /> },
+        tabs={contact ? [{ value: "related", permission: "contacts.read" as const, label: "Related records", content: <ContactRelated key={contact.id} contactId={contact.id} /> }, ...(enabled("customerVerification") ? [{ value: "verification", permission: "customerVerification.read" as const, label: "Verification", content: <VerificationCollection kind="PERSON" id={contact.id} /> }] : []),{ value: "addresses", permission: "contacts.read" as const, label: "Addresses", content: <PartyAddresses endpoint={`/api/crm/contacts/${contact.id}/addresses`} /> },{ value: "tax", permission: "contacts.read" as const, label: "Tax details", content: <PartyTaxIdentities endpoint={`/api/crm/contacts/${contact.id}/tax-identities`} /> },
           { value: "accounts", permission: "accounts.read" as const, label: term("crm.account.plural", "Business accounts"), content: <ContactAccounts contactId={contact.id} canEdit={!!contact.canEdit} archived={contact.archived} /> },
           { value: "activities", permission: "activities.read" as const, label: term("crm.activity.plural", "Activities"), content: <WorkList contactId={contact.id} /> },
           { value: "history", permission: "activities.read" as const, label: "Interactions", content: <ContactInteractions contactId={contact.id} /> },
