@@ -1,3 +1,23 @@
+## P13S shared bulk assignment - locally verified (2026-12-01)
+
+Enquiries and the opportunity List view now share explicit record selection,
+staff confirmation, bounded batches, progress and per-record outcomes. Selection
+is confined to the current page and clears on page/page-size/filter changes;
+confirmation lists the selected records and target staff. Existing Edit and
+Assign scopes, team membership, native office boundaries, optimistic versions
+and strict audit apply to each atomic handoff. Enquiries reuse individual-edit
+rules for inherited open follow-ups; completed and independently assigned work
+retain their staff. Opportunity assignment preserves enquiry/activity owners
+and saved commercial facts. No migration or permission change is required.
+
+Thirteen shared/runtime-role checks and the desktop/mobile browser flow passed,
+including stale rows, cross-tenant/office denial, Restricted work, audit rollback,
+single-record handoff regression, page selection resets and 20-record requests.
+The broader CRM/access regression run passed 26 checks; TypeScript, targeted lint
+and the optimized build passed. Screenshots were reviewed. Isolated local test
+databases were removed; these checks made no hosted business-data changes.
+See [BULK_ASSIGNMENT_P13S.md](BULK_ASSIGNMENT_P13S.md).
+
 ## P13S contact related records (2026-12-01)
 
 Contacts now have a Related records tab for scoped sales, collections and issued

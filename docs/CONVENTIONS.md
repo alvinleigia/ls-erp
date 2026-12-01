@@ -1,5 +1,18 @@
 # Base Conventions
 
+## Bulk record assignment (P13S)
+
+- Reuse `platform/assignments` and `components/erp/bulk-assignment.tsx`; modules
+  supply scoped adapters. Accept explicit IDs and versions in bounded batches,
+  retain current team/office, and reauthorize each atomic audited reassignment.
+- Bind selection to the current page and page size as well as filters/refresh.
+  Clear on navigation; review the selected records and target before confirming.
+- Keep row conflicts distinct from unexpected failures: skip explained conflicts,
+  stop on infrastructure/audit failure, and report unprocessed rows. Preserve
+  completed work and immutable commercial facts. CRM enquiry writes share the
+  same inherited-open-work handoff policy in individual and bulk assignment.
+  See `BULK_ASSIGNMENT_P13S.md`.
+
 ## Contact related records (P13S)
 
 - Compose related sales/collection navigation in `application/crm/contact-related`.

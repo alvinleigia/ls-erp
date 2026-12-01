@@ -1,5 +1,7 @@
 "use client"
 import { enquiryStatusLabel } from "@/modules/crm/display-labels"
+import { assignmentSelectionColumn, BulkAssignment, useAssignmentSelection } from "@/components/erp/bulk-assignment"
+import { useBusinessModules } from "@/platform/module-provider"
 import { useListState } from "@/components/erp/list-navigation"
 import { useTerminology } from "@/platform/terminology/provider"
 import { SalesTeamSelect } from "@/platform/teams/controls"
@@ -39,6 +41,7 @@ export function RecordList({ kind, enquiryId, accountId, extensionReferences, he
   const [items, setItems] = React.useState<Row[]>([])
   const [total, setTotal] = React.useState(0)
   const [loading, setLoading] = React.useState(true)
+  const [loadedQuery, setLoadedQuery] = React.useState("")
   const [error, setError] = React.useState("")
   const [customFilter, setCustomFilter] = useListState(`crm-${kind}-${accountId || enquiryId || extensionReferences?.primaryId || "all"}`, "customFilter", emptyCustomFilter, { resetPages: true })
   const [search, setSearch] = useListState(`crm-${kind}-${accountId || enquiryId || extensionReferences?.primaryId || "all"}`, "search", "", { resetPages: true })
@@ -65,6 +68,10 @@ export function RecordList({ kind, enquiryId, accountId, extensionReferences, he
   }
   if (kind === "enquiries" && customFilter.customFieldId && customFilter.customFieldValue !== "") Object.entries(customFilter).forEach(([key, value]) => params.set(key, value))
   const queryString = params.toString()
+  const { can } = useBusinessModules()
+  const mayAssign = kind === "enquiries" && can(["enquiries.edit", "enquiries.assign", "assignmentTargets.read"])
+  const selectionParams = new URLSearchParams(params); selectionParams.delete("page"); selectionParams.delete("pageSize")
+  const selection = useAssignmentSelection(`${endpoint}?${selectionParams}:${revision}:${refresh}:${mayAssign}`, pagination)
   React.useEffect(() => {
     const controller = new AbortController()
     const timer = setTimeout(async () => {
@@ -74,7 +81,7 @@ export function RecordList({ kind, enquiryId, accountId, extensionReferences, he
         const data = await response.json()
         if (!response.ok) throw new Error(data.error || "Unable to load records.")
         const result = data as ListResponse<Row>
-        setItems(result.items); setTotal(result.total)
+        setItems(result.items); setTotal(result.total); setLoadedQuery(queryString)
       } catch (error) {
         if (!controller.signal.aborted) { setError((error as Error).message); setItems([]); setTotal(0) }
       } finally { if (!controller.signal.aborted) setLoading(false) }
@@ -115,7 +122,7 @@ export function RecordList({ kind, enquiryId, accountId, extensionReferences, he
     ]
   }, [kind, formatDate, completing, complete, term])
   const table = useReactTable({
-    data: items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, manualFiltering: true,
+    data: items, columns: mayAssign ? [assignmentSelectionColumn<Row>(selection, row => row.version ? { id: row.id, version: row.version, label: row.title || "Enquiry" } : null, loading || loadedQuery !== queryString), ...columns] : columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, manualFiltering: true,
     rowCount: total, state: { pagination, globalFilter: search },
     onPaginationChange: updater => setPagination(previous => {
       const next = typeof updater === "function" ? updater(previous) : updater
@@ -140,6 +147,7 @@ export function RecordList({ kind, enquiryId, accountId, extensionReferences, he
       {kind === "enquiries" && <ExportButton requirement="enquiries.export" href={`/api/crm/enquiries/export?${queryString}`} filename="enquiries.csv" disabled={loading || !!error || !total} />}
     </TableToolbar>
     {error && <p className="text-destructive" role="alert">{error} <Button variant="link" onClick={() => setRevision(value => value + 1)}>Retry</Button></p>}
+    {mayAssign && <BulkAssignment selection={selection} endpoint="/api/crm/enquiries/assign" assigneeEndpoint="/api/crm/assignees" label={title} onChanged={() => { setRevision(value => value + 1); onChanged?.() }} help="Inherited open follow-ups move with their enquiry. Independently assigned activities, completed calls and linked opportunities keep their existing staff. Customer, project and commercial details are unchanged." />}
     <DataTable table={table} loading={loading} emptyMessage={`No ${title.toLowerCase()} found.`} />
     <TablePagination resolved={!error} table={table} totalRows={total} loading={loading} />
   </>

@@ -1,0 +1,64 @@
+# Bulk assignment — P13S
+
+Enquiries and the opportunity List view support selecting specific records,
+choosing one staff member, reviewing the count and confirming reassignment.
+Selection is limited to the current page (with a 100-record safety cap) and
+clears when changing pages, page size, search/filters or refreshing. The toolbar
+states the page scope; confirmation lists the selected records and target staff.
+No implicit “all matching” write is performed. The list keeps its existing
+pagination after completion. Old rows cannot be selected while a new page loads.
+
+## Shared contracts
+
+- `components/erp/bulk-assignment.tsx` owns selection checkboxes, the confirmation
+  dialog, progress and per-record results. Resource adapters supply the endpoint,
+  staff selector and explanation. No industry-specific model is imported.
+- `platform/assignments` validates explicit IDs, optimistic versions and a staff
+  ID; requests contain at most 20 distinct records. Each adapter reauthorizes and
+  commits one record atomically. Expected access/conflict errors skip that row;
+  an unexpected failure stops processing and reports remaining rows as unprocessed.
+- New modules must supply their own current scopes, target eligibility, native
+  boundaries, side effects and mandatory audit. A shared UI is not an access grant.
+
+## CRM behavior
+
+Both Edit and Assign permissions and both corresponding record scopes are
+required, together with readable source records. Every transaction loads current
+profiles, module flags and membership. Target staff must be active and permitted
+by the existing staff directory policy, existing sales team and native office
+checks. The chosen staff member does not change a record's sales team or office.
+
+The assignment endpoints update only salesperson, version and update timestamp.
+They preserve customer, partner, project, stage, status, custom fields and saved
+commercial facts. An already assigned record is a no-op, including a retry after
+a lost response. A different owner with a stale version is skipped.
+
+Enquiry assignment reuses the same handoff policy as individual editing. Only
+open activities with inherited ownership move; restricted or inaccessible
+inherited work blocks that record's reassignment. The native trigger performs
+the transfer, and history is recorded in the same transaction. Completed work
+and independently assigned activities retain their staff. Linked opportunities
+retain their owner and must be selected separately when reassignment is intended.
+
+Opportunity assignment preserves its enquiry and activity owners. Existing
+quotation/order/collection access continues to derive from the opportunity
+under the current access policies; immutable commercial evidence is unchanged.
+
+Every changed record has its own timeline and strict before/after audit entry.
+Failed transactions leave neither changed ownership nor a successful history
+entry. No new permission, migration or existing-data backfill is required.
+
+## Verification
+
+After `npm.cmd run build`, `npm.cmd run test:bulk-assignment` creates an isolated local PostgreSQL database,
+runs the shared contract and native runtime-role integration checks, then runs
+the desktop/mobile browser flow. Hosted tenant data and credentials are not used.
+The browser flow covers both lists, cancellation, page/page-size selection resets,
+record review, filter resets, stale records, bounded batches and permission denial.
+
+Local verification passed 13 shared/runtime-role checks, the desktop/mobile
+browser flow and the broader 26-check CRM/access regression run (which includes
+the four shared assignment tests). TypeScript, targeted lint and the optimized
+build passed. Screenshots were reviewed and disposable test databases removed.
+Hosted rollout is verified separately against the released commit and aliases;
+these automated checks do not modify hosted business records.

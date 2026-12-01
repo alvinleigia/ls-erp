@@ -1,5 +1,7 @@
 "use client"
 import { enumLabel } from "@/lib/enum-label"
+import { assignmentSelectionColumn, BulkAssignment, useAssignmentSelection } from "@/components/erp/bulk-assignment"
+import { useBusinessModules } from "@/platform/module-provider"
 import { useListState } from "@/components/erp/list-navigation"
 import { InfoHelp } from "@/components/erp/info-help"
 import { useTerminology, useTerminologyReader } from "@/platform/terminology/provider"
@@ -34,6 +36,7 @@ function useOpportunityPage(params: string, revision: number) {
   const readTerm = useTerminologyReader()
   const [data, setData] = React.useState<ListResponse<CrmOpportunityRow> | null>(null)
   const [loading, setLoading] = React.useState(true)
+  const [loadedParams, setLoadedParams] = React.useState("")
   const [error, setError] = React.useState("")
   React.useEffect(() => {
     const controller = new AbortController()
@@ -43,13 +46,13 @@ function useOpportunityPage(params: string, revision: number) {
         const response = await fetch(`/api/crm/opportunities?${params}`, { signal: controller.signal, cache: "no-store" })
         const result = await response.json()
         if (!response.ok) throw new Error(result.error || readTerm("crm.opportunity.plural", "Unable to load opportunities.", "Unable to load {label}."))
-        setData(result)
+        setData(result); setLoadedParams(params)
       } catch (error) { if (!controller.signal.aborted) setError((error as Error).message) }
       finally { if (!controller.signal.aborted) setLoading(false) }
     }, 150)
     return () => { clearTimeout(timer); controller.abort() }
   }, [readTerm, params, revision])
-  return { data, loading, error }
+  return { data, loading, error, current: loadedParams === params }
 }
 type Moves = { stages: CrmStageRow[]; busy: boolean; move: (record: CrmOpportunityRow, stage: CrmStageRow) => void }
 type Money = { formatMoney: (amount: string, currency: string) => string }
@@ -81,12 +84,15 @@ function BoardColumn({ stage, params, revision, onDrag, onDrop, formatMoney, ...
     </div>
   </section>
 }
-function OpportunityTable({ params, revision, formatMoney, ...moves }: Moves & Money & { params: string; revision: number }) {
+function OpportunityTable({ params, revision, formatMoney, onAssigned, ...moves }: Moves & Money & { params: string; revision: number; onAssigned: () => void }) {
   const term = useTerminology()
   const [pagination, setPagination] = useListState("opportunity-table", "pagination", { pageIndex: 0, pageSize: 20 })
-  const { data, loading, error } = useOpportunityPage(`${params}&page=${pagination.pageIndex + 1}&pageSize=${pagination.pageSize}`, revision)
+  const { data, loading, error, current } = useOpportunityPage(`${params}&page=${pagination.pageIndex + 1}&pageSize=${pagination.pageSize}`, revision)
   const { formatDate } = useDateFormatter()
   const { stages, busy, move } = moves
+  const { can } = useBusinessModules()
+  const mayAssign = can(["opportunities.edit", "opportunities.assign", "assignmentTargets.read"])
+  const selection = useAssignmentSelection(`${params}:${revision}:${mayAssign}`, pagination)
   const columns = React.useMemo<ColumnDef<CrmOpportunityRow>[]>(() => [
     { accessorKey: "title", header: term("crm.opportunity.singular", "Opportunity"), cell: ({ row }) => <><Link className="underline" href={`/crm/opportunities/${row.original.id}`}>{row.original.title}</Link><CrmExtensionCaption record={row.original} /></> },
     { id: "contact", header: term("crm.contact.singular", "Contact"), cell: ({ row }) => row.original.contact.name },
@@ -99,10 +105,10 @@ function OpportunityTable({ params, revision, formatMoney, ...moves }: Moves & M
     { id: "stage", header: "Stage", cell: ({ row }) => <StageSelect record={row.original} stages={stages} busy={busy} move={move} /> },
   ], [formatDate, formatMoney, stages, busy, move, term])
   // eslint-disable-next-line react-hooks/incompatible-library
-  const table = useReactTable({ data: data?.items ?? [], columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data?.total ?? 0, state: { pagination },
+  const table = useReactTable({ data: data?.items ?? [], columns: mayAssign ? [assignmentSelectionColumn<CrmOpportunityRow>(selection, row => ({ id: row.id, version: row.version, label: row.title }), loading || busy || !current), ...columns] : columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data?.total ?? 0, state: { pagination },
     onPaginationChange: updater => setPagination(previous => { const next = typeof updater === "function" ? updater(previous) : updater; return next.pageSize !== previous.pageSize ? { ...next, pageIndex: 0 } : next }),
   })
-  return <div className="space-y-4">{error && <p role="alert" className="text-destructive">{error}</p>}<DataTable table={table} loading={loading} emptyMessage={term("crm.opportunity.plural", "No opportunities match these filters.", "No {label} match these filters.")} /><TablePagination resolved={!error} table={table} totalRows={data?.total ?? 0} loading={loading} /></div>
+  return <div className="space-y-4">{error && <p role="alert" className="text-destructive">{error}</p>}{mayAssign && <BulkAssignment selection={selection} endpoint="/api/crm/opportunities/assign" assigneeEndpoint="/api/crm/assignees" label={term("crm.opportunity.plural", "Opportunities")} onChanged={onAssigned} help="Only the selected opportunities change salesperson. Their enquiries, activities and sales teams keep their current assignments. Linked documents and financial records continue to use the existing access rules; saved amounts and issued PDFs are unchanged." />}<DataTable table={table} loading={loading} emptyMessage={term("crm.opportunity.plural", "No opportunities match these filters.", "No {label} match these filters.")} /><TablePagination resolved={!error} table={table} totalRows={data?.total ?? 0} loading={loading} /></div>
 }
 
 export function OpportunityViews() {
@@ -179,7 +185,7 @@ export function OpportunityViews() {
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {!pipelineId && <p>Select a pipeline, or ask a manager to create one under <Link className="underline" href="/crm/pipelines">Pipelines</Link>.</p>}
     {pipelineId && !ready && <p>Loading pipeline…</p>}
-    {ready && pipeline && <>{pipeline.archived && <p className="text-sm">{term("crm.opportunity.singular", "Archived pipeline. Open an opportunity to move it to an active pipeline.", "Archived pipeline. Open a {label} to move it to an active pipeline.")}</p>}{view === "board" ? <><div className="flex gap-4 overflow-x-auto pb-4">{pipeline.stages.filter(stage => !kind || stage.kind === kind).map(stage => <BoardColumn key={`${stage.id}:${params}:${revision}`} stage={stage} params={params} revision={revision} stages={pipeline.stages} busy={busy || pipeline.archived || !mayEdit} move={move} formatMoney={formatMoney} onDrag={setDrag} onDrop={stage => { if (drag && !pipeline.archived) move(drag, stage); setDrag(null) }} />)}</div></> : <Surface><OpportunityTable key={params} params={params} revision={revision} stages={pipeline.stages} busy={busy || pipeline.archived || !mayEdit} move={move} formatMoney={formatMoney} /></Surface>}</>}
+    {ready && pipeline && <>{pipeline.archived && <p className="text-sm">{term("crm.opportunity.singular", "Archived pipeline. Open an opportunity to move it to an active pipeline.", "Archived pipeline. Open a {label} to move it to an active pipeline.")}</p>}{view === "board" ? <><div className="flex gap-4 overflow-x-auto pb-4">{pipeline.stages.filter(stage => !kind || stage.kind === kind).map(stage => <BoardColumn key={`${stage.id}:${params}:${revision}`} stage={stage} params={params} revision={revision} stages={pipeline.stages} busy={busy || pipeline.archived || !mayEdit} move={move} formatMoney={formatMoney} onDrag={setDrag} onDrop={stage => { if (drag && !pipeline.archived) move(drag, stage); setDrag(null) }} />)}</div></> : <Surface><OpportunityTable key={params} params={params} revision={revision} stages={pipeline.stages} busy={busy || pipeline.archived || !mayEdit} move={move} formatMoney={formatMoney} onAssigned={() => setRevision(value => value + 1)} /></Surface>}</>}
     <Dialog open={!!pending} onOpenChange={open => { if (!open && !busy) setPending(null) }}><DialogContent><DialogHeader><DialogTitle>Close as lost</DialogTitle><DialogDescription>Record why {pending?.record.title} was lost. It will remain available in the pipeline and history.</DialogDescription></DialogHeader><form onSubmit={event => { event.preventDefault(); if (pending) void persistMove(pending.record, pending.stage, lossReason, lostReasonId) }} className="space-y-4"><LostReasonFields value={lostReasonId} name={pending?.record.lostReasonName} note={lossReason} onReasonChange={setLostReasonId} onNoteChange={setLossReason} /><DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={() => setPending(null)}>Cancel</Button><Button type="submit" loading={busy} disabled={!lostReasonId}>Close as lost</Button></DialogFooter></form></DialogContent></Dialog>
   </section>
 }

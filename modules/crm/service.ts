@@ -1,5 +1,7 @@
 import { recordOfficeLabel } from "@/platform/companies/record-office-label"
 import { createCrmPartyTaxService } from "./party-tax-service"
+import { createAssignmentService } from "./assignment-service"
+import { prepareEnquiryHandoff } from "./reassignment"
 import { createCrmPartyAddressService } from "./party-address-service"
 import { introductionForCreate, introductionBoundaryError } from "@/platform/collaborators/attribution"
 import { officeBoundaryError } from "@/platform/companies/record-office"
@@ -193,6 +195,7 @@ export function createCrmService<Fields extends object = object, Metadata extend
     ...(install ? install({ run, audit }) : {} as Addons),
     listExtensionChoices(key: string, input: unknown) { return run(workspaceRead, (tx, actor) => extensions.choices(tx, actor, key, input)) },
     ...createSalesService({ run, audit, checkAssignee, readTerms }, extensions),
+    ...createAssignmentService({ run, audit, checkAssignee }),
     ...createCrmPartyTaxService({ run, audit, runLocked: (requirement, operation) => run(requirement, operation, true) }),
     ...createCrmPartyAddressService({ run, audit, runLocked: (requirement, operation) => run(requirement, operation, true) }),
     ...createOpportunityParticipantService({ run, audit, runLocked: (requirement, operation) => run(requirement, operation, true) }, participantPreset),
@@ -404,17 +407,7 @@ export function createCrmService<Fields extends object = object, Metadata extend
         const fieldRecord = { ...before, salesTeamId: team?.id ?? null }
         const context = await enquiryContext(tx, actor, before.contactId, data, before)
         const lost = await resolveLostReason(tx, actor, data.status === "CLOSED", data.lostReasonId, before.status === "CLOSED" ? before : undefined)
-        let inheritedIds: { id: string }[] = []
-        if (before.assignedUserId !== data.assignedUserId) {
-          const [handoff] = await tx.$queryRaw<{ allowed: boolean }[]>`SELECT app.record_sharing_handoff_allowed(${actor.tenantId}, ${id}, ${actor.userId}) AS allowed`
-          if (!handoff?.allowed) throw new CrmError(403, "A restricted inherited activity prevents this reassignment.")
-          const inherited = { tenantId: actor.tenantId, enquiryId: id, followParentAssignment: true, status: { in: ["OPEN", "IN_PROGRESS"] as ("OPEN" | "IN_PROGRESS")[] } }
-          inheritedIds = await tx.crmTask.findMany({ where: inherited, select: { id: true } })
-          if (inheritedIds.length) {
-            requirePermission(actor, ["activities.edit", "activities.assign"])
-            if (await tx.crmTask.count({ where: { AND: [inherited, { OR: [{ NOT: workScope(actor, "edit") }, { NOT: workScope(actor, "assign") }] }] } })) throw new CrmError(403, "The inherited activities are outside your assignment access.")
-          }
-        }
+        const inheritedIds = await prepareEnquiryHandoff(tx, actor, id, before.assignedUserId, data.assignedUserId)
         await extensions.save(tx, actor, "enquiry", id, extension)
         await saveCustomFields(tx, actor, enquiryFields, fieldRecord, custom.patch)
         const changed = await tx.crmEnquiry.updateManyAndReturn({ where: { ...enquiryScope(actor), id, version }, data: { ...data, salesTeamId: team?.id ?? null, ...context, ...lost, version: { increment: 1 } }, include: enquiryInclude })
