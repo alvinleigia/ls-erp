@@ -5,6 +5,7 @@ import type { DocumentContent } from "../../platform/documents/validation"
 import { propertyDocumentFields, propertyUnitsSection } from "../../modules/real-estate/document-fields"
 import { defaultDocumentAppearance } from "../../platform/documents/appearance"
 import { documentLayoutSchema, validateDocumentLayout } from "../../platform/documents/layout"
+import { quotationLayoutCatalog } from "../../modules/sales-documents/quotation-layout-catalog"
 
 const company = { id: "qa-company", name: "QA Demo Business", archived: false }
 const booking = "real-estate.booking-intimation"
@@ -17,30 +18,35 @@ const draft = (title: string): DocumentContent => ({
   layout: starterDocumentLayout(catalog),
 })
 
-async function fixture(page: Page, options: { version?: number; canPublish?: boolean; rejectRefreshAfterPublish?: boolean; styled?: boolean; letterhead?: boolean } = {}) {
-  const templates = Object.fromEntries(providers.map(provider => [provider.key, { version: options.version ?? 2, content: { ...draft(provider.name), enabled: options.version !== 0, ...(options.styled ? { appearance: { ...defaultDocumentAppearance } } : {}) } }]))
-  const state = { templates, attempts: [] as { companyId: string; providerKey: string; version: number; content: DocumentContent; reviewed: boolean }[], previews: [] as DocumentContent[], previewVariants: [] as string[], publications: 0, reads: 0, failNext: false }
+async function fixture(page: Page, options: { version?: number; canPublish?: boolean; rejectRefreshAfterPublish?: boolean; styled?: boolean; letterhead?: boolean; quotation?:boolean; projectScope?:boolean } = {}) {
+  const activeProviders=options.quotation?[{key:'quotation',name:'Quotation'}]:providers,activeCatalog=options.quotation?quotationLayoutCatalog:catalog
+  const templates = Object.fromEntries(activeProviders.map(provider => [provider.key, { version: options.version ?? 2, content: { ...draft(provider.name), layout:starterDocumentLayout(activeCatalog), enabled: options.version !== 0, ...(options.styled ? { appearance: { ...defaultDocumentAppearance } } : {}) } }]))
+  if(options.projectScope)templates['quotation:qa-project']={version:0,content:{...templates.quotation.content,title:'Inherited company quotation',enabled:false}}
+  const state = { templates, previewScopes:[] as unknown[], attempts: [] as { companyId: string; providerKey: string; version: number; content: DocumentContent; reviewed: boolean; scope?:{key:string;id:string} }[], previews: [] as DocumentContent[], previewVariants: [] as string[], publications: 0, reads: 0, failNext: false }
   const unexpected: string[] = []
   await page.route("**/api/**", async route => {
     const request = route.request(), url = new URL(request.url()), method = request.method()
     const json = (body: unknown, status = 200) => route.fulfill({ status, json: body })
-    if (url.pathname === "/api/document-templates/catalog" && method === "GET") return json({ items: [company], total: 1, providers, canPublish: options.canPublish ?? true })
+    if (url.pathname === "/api/document-templates/catalog" && method === "GET") return json({ items: [company], total: 1, providers:activeProviders, canPublish: options.canPublish ?? true,scopes:options.projectScope?[{key:"real-estate-project",label:"Project",providerKeys:["quotation"]}]:[] })
+    if(url.pathname==="/api/document-templates/scopes"&&method==="GET")return json({items:[{id:'qa-project',name:'QA Project / Phase 1'}],total:1,page:1,pageSize:20,totalPages:1})
     if (url.pathname === "/api/document-templates" && method === "GET") {
       state.reads++
       if (options.rejectRefreshAfterPublish && state.publications) return json({ error: "Refresh is temporarily unavailable." }, 503)
       const providerKey = url.searchParams.get("providerKey") || booking
-      return json({ company, providerKey, ...templates[providerKey], templateCatalog: catalog, companyLetterhead: {enabled:!!options.letterhead,topMm:65,bottomMm:25}, companyFooter:"Company shared footer", letterheadAvailable: !!options.letterhead })
+      return json({ company, providerKey,...(url.searchParams.get("scopeId")?{scope:{key:"real-estate-project",id:"qa-project",name:"QA Project / Phase 1",archived:false}}:{}), ...templates[providerKey+(url.searchParams.get("scopeId")?":qa-project":"")], templateCatalog: activeCatalog, companyLetterhead: {enabled:!!options.letterhead,topMm:65,bottomMm:25}, companyFooter:"Company shared footer", letterheadAvailable: !!options.letterhead })
     }
     if (url.pathname === "/api/document-templates" && method === "PUT") {
       const input = request.postDataJSON(); state.attempts.push(input)
       if (state.failNext) { state.failNext = false; return json({ error: "Unable to publish this version. Try again." }, 503) }
-      if (input.version !== templates[input.providerKey].version) return json({ error: "This template changed. Reload before publishing; your draft is retained." }, 409)
+      const templateKey=input.providerKey+(input.scope?":"+input.scope.id:"")
+      if (input.version !== templates[templateKey].version) return json({ error: "This template changed. Reload before publishing; your draft is retained." }, 409)
       expect(input.companyId).toBe(company.id); expect(input.reviewed).toBe(true)
-      templates[input.providerKey] = { version: input.version + 1, content: input.content }
+      templates[templateKey] = { version: input.version + 1, content: input.content }
       state.publications++
       return json({ version: input.version + 1 })
     }
     if (url.pathname === "/api/document-templates/preview" && method === "POST") {
+      state.previewScopes.push(request.postDataJSON().scope)
       state.previews.push(request.postDataJSON().content)
       state.previewVariants.push(request.postDataJSON().variant ?? "digital")
       return route.fulfill({ body: "%PDF-1.7\nSynthetic download fixture", contentType: "application/pdf" })
@@ -49,7 +55,7 @@ async function fixture(page: Page, options: { version?: number; canPublish?: boo
     return json({ error: "Unexpected synthetic API request" }, 500)
   })
   await page.goto("/settings/documents")
-  await expect(page.getByLabel("Document title", { exact: true })).toHaveValue("Booking intimation letter")
+  await expect(page.getByLabel("Document title", { exact: true })).toHaveValue(options.quotation?"Quotation":"Booking intimation letter")
   return { state, unexpected }
 }
 
@@ -57,6 +63,40 @@ const opening = (page: Page) => page.getByRole("textbox", { name: "Document layo
 const terms = (page: Page) => page.getByRole("textbox", { name: "Document layout", exact: true }).locator("p").last()
 const review = (page: Page) => page.getByLabel("I have reviewed the wording, company details and enablement for this version.", { exact: true })
 const publish = (page: Page) => page.getByRole("button", { name: "Publish template version", exact: true })
+
+test('project overrides preview and publish independently, retain scope and leave the company default intact',async({page})=>{
+ const {state,unexpected}=await fixture(page,{quotation:true,projectScope:true})
+ const applies=page.getByLabel('Applies to',{exact:true}),title=page.getByLabel('Document title',{exact:true})
+ const selectProject=async()=>{
+  await applies.click();await page.getByRole('menuitemradio',{name:'Project override',exact:true}).click()
+  await expect(applies).toBeFocused()
+  await page.getByLabel('Project',{exact:true}).click()
+  await page.getByRole('option',{name:'QA Project / Phase 1',exact:true}).click()
+  await expect(title).toBeVisible()
+ }
+ await selectProject();await expect(title).toHaveValue('Inherited company quotation')
+ const enabled=page.getByLabel('Use this project override',{exact:true})
+ await expect(enabled).not.toBeChecked();await title.fill('Project quotation');await enabled.check()
+ await expect(applies).toBeDisabled()
+ await page.getByRole('button',{name:'Download sample preview',exact:true}).click()
+ await expect.poll(()=>state.previewScopes.length).toBe(1)
+ expect(state.previewScopes[0]).toEqual({key:'real-estate-project',id:'qa-project'})
+ await review(page).check();await publish(page).click()
+ await expect(page.getByRole('status')).toContainText('Version 1 published')
+ expect(state.attempts[0].scope).toEqual({key:'real-estate-project',id:'qa-project'})
+ expect(state.templates.quotation.version).toBe(2);expect(state.templates.quotation.content.title).toBe('Quotation')
+ await applies.click();await page.getByRole('menuitemradio',{name:'Company default',exact:true}).click()
+ await expect(title).toHaveValue('Quotation')
+ await selectProject();await expect(title).toHaveValue('Project quotation');await expect(enabled).toBeChecked()
+ await enabled.uncheck();await review(page).check();await publish(page).click()
+ await expect(page.getByRole('status')).toContainText('Using the inherited design')
+ expect(state.templates['quotation:qa-project'].version).toBe(2)
+ expect(state.templates.quotation.content.enabled).toBe(true)
+ await page.setViewportSize({width:390,height:844})
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+ await page.screenshot({path:test.info().outputPath('project-override-mobile.png'),fullPage:true,animations:'disabled'})
+ expect(unexpected).toEqual([])
+})
 
 async function setSpacing(page: Page, line: string, after: string) {
   await page.getByRole("tab",{name:"PDF style",exact:true}).click()
@@ -220,6 +260,146 @@ test("PDF spacing validates bounds and clearing values restores the published de
 })
 
 test.beforeEach(({ baseURL }) => test.skip(baseURL !== "http://127.0.0.1:3012", "Synthetic component host only."))
+
+test('quotation item specifications and pricing fields use the normal editor and survive publication',async({page})=>{
+ const {state,unexpected}=await fixture(page,{quotation:true,styled:true})
+ const body=page.getByRole('textbox',{name:'Document layout',exact:true}),search=page.getByRole('textbox',{name:'Find fields or sections',exact:true})
+ await body.locator('h1').click();await page.getByRole('button',{name:'Add paragraph',exact:true}).click()
+ await search.fill('Saved item specifications');await page.getByRole('button',{name:'Insert section: Saved item specifications',exact:true}).click()
+ await expect(body.getByText('Section: Saved item specifications',{exact:true})).toBeVisible()
+ await search.fill('Pending-charge notice');await page.getByRole('button',{name:'Insert Pending-charge notice',exact:true}).click()
+ await page.getByLabel('Document title',{exact:true}).fill('Quotation and payment plan')
+ await review(page).check();await publish(page).click();await expect(page.getByRole('status')).toContainText('Version 3 published')
+ const layout=state.templates.quotation.content.layout!
+ expect(layout.content.some(node=>node.type==='documentSection'&&node.attrs.key==='item-details')).toBe(true)
+ expect(JSON.stringify(layout)).toContain('quote.pending-notice')
+ validateDocumentLayout(layout,quotationLayoutCatalog)
+ await page.reload();await expect(body.getByText('Section: Saved item specifications',{exact:true})).toBeVisible()
+ await page.screenshot({path:test.info().outputPath('quotation-specifications-desktop.png'),fullPage:true})
+ expect(unexpected).toEqual([])
+})
+
+test('reference design styling and information panels remain editable and survive publication',async({page})=>{
+ const {state,unexpected}=await fixture(page,{quotation:true,styled:true})
+ await page.getByRole('tab',{name:'PDF style',exact:true}).click()
+ await page.getByLabel('Document colours',{exact:true}).click();await page.getByRole('menuitemradio',{name:'Charcoal and orange',exact:true}).click()
+ await page.getByLabel('Accent lines below section headings',{exact:true}).check()
+ await page.getByLabel('Highlight the draft preview notice',{exact:true}).check()
+ await page.getByRole('tab',{name:'Branding',exact:true}).click()
+ await page.getByLabel('Repeat heading and reference on later pages',{exact:true}).check()
+ await page.getByRole('tab',{name:'Tables and footer',exact:true}).click()
+ await page.getByLabel('Table style',{exact:true}).click();await page.getByRole('menuitemradio',{name:'Dark header and alternating rows',exact:true}).click()
+ await page.getByLabel('Sign-off arrangement',{exact:true}).click();await page.getByRole('menuitemradio',{name:'Company left, signatory right',exact:true}).click()
+ await page.getByRole('tab',{name:'Content',exact:true}).click()
+ const body=page.getByRole('textbox',{name:'Document layout',exact:true})
+ await body.locator('h1').click();await page.getByLabel('Layout columns',{exact:true}).selectOption('2')
+ await page.getByLabel('Panel background',{exact:true}).check()
+ await body.getByText('Section: Pricing totals and pending charges',{exact:true}).click()
+ await page.getByLabel('Highlight final table row',{exact:true}).check()
+ await page.getByLabel('Split table into two columns',{exact:true}).check()
+ await body.getByText('Section: Reference details',{exact:true}).click()
+ await page.getByLabel('Compact labelled details',{exact:true}).check()
+ await page.getByLabel('Labels left, values right',{exact:true}).check()
+ await body.getByText('Section: Payment schedule',{exact:true}).click()
+ await page.getByLabel('Accent square separators',{exact:true}).check()
+ await page.getByLabel('Highlight section total',{exact:true}).check()
+ await body.getByText('Section: Registration',{exact:true}).click()
+ await page.getByLabel('Section panel background',{exact:true}).check()
+
+ await page.getByRole('button',{name:'Download sample preview',exact:true}).click();await expect.poll(()=>state.previews.length).toBe(1)
+ expect(state.previews[0].appearance).toMatchObject({colour:'charcoal-orange',tableStyle:'banded',headingRules:true,draftBanner:true,issuerLayout:'split',repeatHeading:true})
+ expect(state.previews[0].layout!.content.some(n=>n.type==='documentColumns'&&n.attrs?.panel)).toBe(true)
+ expect(state.previews[0].layout!.content.some(n=>n.type==='documentSection'&&n.attrs.key==='totals'&&n.attrs.highlightLastRow)).toBe(true)
+ expect(state.previews[0].layout!.content.some(n=>n.type==='documentSection'&&n.attrs.key==='totals'&&n.attrs.tableColumns===2)).toBe(true)
+ expect(state.previews[0].layout!.content.some(n=>n.type==='documentSection'&&n.attrs.key==='reference-details'&&n.attrs.labelValue)).toBe(true)
+ expect(state.previews[0].layout!.content.some(n=>n.type==='documentSection'&&n.attrs.key==='payment-schedule'&&n.attrs.squareSeparators&&n.attrs.highlightSummary)).toBe(true)
+ expect(state.previews[0].layout!.content.some(n=>n.type==='documentSection'&&n.attrs.key==='registration'&&n.attrs.panel)).toBe(true)
+
+ await page.screenshot({path:test.info().outputPath('reference-styling-desktop.png'),fullPage:true})
+ await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+ await review(page).check();await publish(page).click();await expect(page.getByRole('status')).toContainText('Version 3 published')
+ await page.reload();expect(state.templates.quotation.content.appearance).toMatchObject({colour:'charcoal-orange',repeatHeading:true})
+ await body.getByText('Section: Pricing totals and pending charges',{exact:true}).click();await expect(page.getByLabel('Highlight final table row',{exact:true})).toBeChecked();await expect(page.getByLabel('Split table into two columns',{exact:true})).toBeChecked()
+ expect(unexpected).toEqual([])
+})
+
+test('a wider customer column and two detail columns survive editor preview and publication',async({page})=>{
+ const {state,unexpected}=await fixture(page,{styled:true})
+ const body=page.getByRole('textbox',{name:'Document layout',exact:true})
+ await body.locator('h1').click()
+ await page.getByLabel('Layout columns',{exact:true}).selectOption('3')
+ await page.getByLabel('Column widths',{exact:true}).selectOption('first-wide')
+ const cells=body.locator('[data-document-column]'),bounds=await cells.evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().width))
+ expect(bounds).toHaveLength(3);expect(bounds[0]).toBeGreaterThan(bounds[1]*1.8);expect(Math.abs(bounds[1]-bounds[2])).toBeLessThan(1)
+ await page.getByRole('button',{name:'Download sample preview',exact:true}).click()
+ await expect.poll(()=>state.previews.length).toBe(1)
+ expect(state.previews[0].layout!.content.some(n=>n.type==='documentColumns'&&n.attrs?.balance==='first-wide')).toBe(true)
+ await page.screenshot({path:test.info().outputPath('wide-customer-column-desktop.png'),fullPage:true})
+ await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+ await review(page).check();await publish(page).click();await expect(page.getByRole('status')).toContainText('Version 3 published')
+ await page.reload();await body.locator('[data-document-column] p').first().click()
+ await expect(page.getByLabel('Column widths',{exact:true})).toHaveValue('first-wide')
+ expect(unexpected).toEqual([])
+})
+
+test('compact section labels above values survive preview, publication and editor reload',async({page})=>{
+ const {state,unexpected}=await fixture(page,{quotation:true,styled:true})
+ const body=page.getByRole('textbox',{name:'Document layout',exact:true})
+ await body.getByText('Section: Reference details',{exact:true}).click()
+ await page.getByLabel('Compact labelled details',{exact:true}).check()
+ await page.getByLabel('Labels above values',{exact:true}).check()
+ await page.getByRole('button',{name:'Download sample preview',exact:true}).click()
+ await expect.poll(()=>state.previews.length).toBe(1)
+ expect(state.previews[0].layout!.content.some(n=>n.type==='documentSection'&&n.attrs.key==='reference-details'&&n.attrs.labelsAbove)).toBe(true)
+ await review(page).check();await publish(page).click();await expect(page.getByRole('status')).toContainText('Version 3 published')
+ await page.reload();await body.getByText('Section: Reference details',{exact:true}).click()
+ await expect(page.getByLabel('Labels above values',{exact:true})).toBeChecked()
+ expect(unexpected).toEqual([])
+})
+
+test('heading beside logo can be previewed and published without changing document content',async({page})=>{
+ const {state,unexpected}=await fixture(page,{styled:true})
+ const before={opening:state.templates[booking].content.opening,terms:state.templates[booking].content.terms,title:state.templates[booking].content.title}
+ await page.getByRole('tab',{name:'PDF style',exact:true}).click()
+ await page.getByRole('tab',{name:'Branding',exact:true}).click()
+ await page.getByLabel('Heading position',{exact:true}).click()
+ await page.getByRole('menuitemradio',{name:'Right of logo',exact:true}).click()
+ await expect(page.getByLabel('Logo alignment',{exact:true})).toHaveCount(0)
+ await page.getByRole('button',{name:'Download sample preview',exact:true}).click()
+ await expect.poll(()=>state.previews.length).toBe(1)
+ expect(state.previews[0].appearance?.headerLayout).toBe('beside-logo')
+ await page.screenshot({path:test.info().outputPath('heading-beside-logo-desktop.png'),fullPage:true})
+ await page.setViewportSize({width:390,height:844})
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+ await review(page).check();await publish(page).click()
+ await expect(page.getByRole('status')).toContainText('Version 3 published')
+ expect(state.templates[booking].content.appearance?.headerLayout).toBe('beside-logo')
+ expect(state.templates[booking].content.layout).toEqual(state.previews[0].layout)
+ expect(state.templates[booking].content).toMatchObject(before)
+ expect(unexpected).toEqual([])
+})
+
+test('table row padding is editable, previewed and retained when publishing without changing the wording',async({page})=>{
+ const {state,unexpected}=await fixture(page,{styled:true})
+ const wording=state.templates[booking].content.opening
+ await page.getByRole('tab',{name:'PDF style',exact:true}).click()
+ await page.getByRole('tab',{name:'Tables and footer',exact:true}).click()
+ const padding=page.getByLabel('Table row padding',{exact:true})
+ await padding.click();await page.getByRole('menuitemradio',{name:'4 pt',exact:true}).click()
+ await page.getByRole('button',{name:'Download sample preview',exact:true}).click()
+ await expect.poll(()=>state.previews.length).toBe(1)
+ expect(state.previews[0].appearance?.tablePadding).toBe(4)
+ await page.setViewportSize({width:390,height:844})
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+ await page.screenshot({path:test.info().outputPath('table-padding-mobile.png'),fullPage:true})
+ await review(page).check();await publish(page).click()
+ await expect(page.getByRole('status')).toContainText('Version 3 published')
+ expect(state.templates[booking].content.appearance?.tablePadding).toBe(4)
+ expect(state.templates[booking].content.opening).toBe(wording)
+ await page.reload();await page.getByRole('tab',{name:'PDF style',exact:true}).click();await page.getByRole('tab',{name:'Tables and footer',exact:true}).click()
+ await expect(page.getByLabel('Table row padding',{exact:true})).toContainText('4 pt')
+ expect(unexpected).toEqual([])
+})
 
 test("PDF style provides the only two spacing controls and applies them throughout the document",async({page})=>{
  const {state,unexpected}=await fixture(page,{styled:true})

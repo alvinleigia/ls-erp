@@ -75,7 +75,7 @@ test('company quotation editor publishes a reusable design and existing quotatio
   await page.getByRole('tab',{name:'PDF layout',exact:true}).click()
   await page.getByRole('button',{name:'Edit pdf layout',exact:true}).click()
   const dialog=page.getByRole('dialog',{name:'Edit record',exact:true})
-  await dialog.getByRole('button',{name:'Load company design',exact:true}).click()
+  await dialog.getByRole('button',{name:'Load current design',exact:true}).click()
   await expect(dialog.getByText('Company design - version 1',{exact:true})).toBeVisible()
   await expect(dialog.getByRole('textbox',{name:'Document layout',exact:true})).toBeVisible()
   await dialog.screenshot({path:test.info().outputPath('quotation-loaded-company-design.png')})

@@ -36,6 +36,20 @@ test('digital and letterhead copies share exact body streams, page breaks, links
  const direct=await renderBusinessDocument(document,true,'letterhead'),c=await PDFDocument.load(direct);assert.equal(c.getPageCount(),b.getPageCount());for(let i=0;i<c.getPageCount();i++)assert.deepEqual(streams(c,c.getPage(i)),streams(b,b.getPage(i)))
 })
 
+test('continuation identity survives letterhead stripping when company contact text starts a page',async t=>{
+ const doc=source(),draw=PDFPage.prototype.drawText,identity=[]
+ doc.showSignatory=false;doc.body=[];doc.appearance.repeatHeading=true;doc.appearance.draftBanner=true
+ doc.issuer.contact='Company contact detail '.repeat(500)
+ t.mock.method(PDFPage.prototype,'drawText',function(text,options){if(text===doc.title||text===`${doc.reference} | ${doc.date}`||text==='DRAFT PREVIEW - NOT ISSUED')identity.push({ref:this.ref.toString(),encoded:options.font.encodeText(text).toString()});return draw.call(this,text,options)})
+ const digital=await renderBusinessDocument(doc,true),print=await PDFDocument.load(await letterheadPdf(digital))
+ assert(print.getPageCount()>2)
+ for(const page of print.getPages()){
+  const saved=streams(print,page).join('\n'),expected=identity.filter(item=>item.ref===page.ref.toString())
+  assert.equal(expected.length,3)
+  for(const item of expected)assert(saved.toLowerCase().includes(item.encoded.toLowerCase()),'document title, reference and preview notice remain outside branding')
+ }
+})
+
 test('existing unconfigured PDFs stay digital, unsupported copies fail and insufficient space gives an actionable error',async()=>{
  const old=source();delete old.appearance.letterhead
  const bytes=await renderBusinessDocument(old,true);await assert.rejects(letterheadPdf(bytes),e=>e.status===409);await assert.rejects(renderBusinessDocument(old,true,'letterhead'),e=>e.status===409)

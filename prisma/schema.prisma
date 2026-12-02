@@ -1008,6 +1008,7 @@ model Tenant {
 
 // Operating structure within a tenant. Platform Organization remains separate.
 model BusinessCompany {
+  projectQuotationTemplates RealEstateQuotationTemplate[]
   documentSettings Json @default("{}")
   taxRegistrations CompanyTaxRegistration[]
   taxProfiles CompanyTaxProfile[]
@@ -2343,6 +2344,7 @@ model InventoryStockMovement {
   @@index([occurredAt])
 }
 model RealEstateProject {
+  quotationTemplates RealEstateQuotationTemplate[]
   launchPhases RealEstateLaunchPhase[]
   officeId String @default(dbgenerated("app.creation_office_id()"))
   office BusinessOffice @relation(fields: [tenantId, officeId], references: [tenantId, id], onDelete: NoAction)
@@ -4050,4 +4052,19 @@ model CatalogImportRow {
   @@id([tenantId, importId, rowNumber])
   @@index([tenantId, importId, status, rowNumber])
   @@index([matchKeys], type: Gin)
+}
+
+// Project-owned, append-only document designs. Company defaults remain separate.
+model RealEstateQuotationTemplate {
+  tenantId String
+  companyId String
+  projectId String
+  providerKey String @default("quotation")
+  version Int
+  content Json
+  createdBy String
+  createdAt DateTime @default(now())
+  project RealEstateProject @relation(fields: [tenantId, projectId], references: [tenantId, id], onDelete: Restrict)
+  company BusinessCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  @@id([tenantId, companyId, projectId, providerKey, version])
 }

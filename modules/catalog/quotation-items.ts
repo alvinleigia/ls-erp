@@ -5,6 +5,10 @@ import { catalogScope } from "./service"
 import type { CatalogExtension } from "./contracts"
 import { activeReservation, reservationClock } from "./reservation-availability"
 import { catalogPresentation } from "./presentation"
+import { z } from "zod"
+import { quotationItemMeasureSchema } from "@/modules/sales-documents/quotation-item-measure"
+
+const documentDetailsSchema = z.array(z.object({ label: z.string().min(1).max(100), value: z.string().min(1).max(2000) }).strict()).max(20)
 
 // References are generated on the server and stored in each immutable revision.
 // Retained references remain usable when an optional module is switched off.
@@ -41,7 +45,14 @@ export function catalogQuotationItems(extensions: readonly CatalogExtension[]): 
         if (Number(line.quantity) !== 1 || units.has(item.itemId)) throw new BusinessError(400, "A unique unit can appear only once, with quantity 1.")
         units.add(item.itemId)
       }
-      if (!result.some(ref => ref.itemId === item.itemId && ref.version === item.version)) result.push(item)
+      if (!result.some(ref => ref.itemId === item.itemId && ref.version === item.version)) {
+        // Retained facts never require a catalogue refresh or a live property lookup.
+        const extension = item.documentEvidence && extensions.find(extension => extension.key === item.documentEvidence!.key)
+        const identity = { tenantId: actor.tenantId, itemId: item.itemId }
+        const details = item.documentDetails ?? extension?.documentDetails?.(item.documentEvidence!.value, identity)
+        const measure = item.documentMeasure ?? extension?.documentMeasure?.(item.documentEvidence!.value, identity)
+        result.push({ ...item, ...(details?{documentDetails:documentDetailsSchema.parse(details)}:{}), ...(measure?{documentMeasure:quotationItemMeasureSchema.parse(measure)}:{}) })
+      }
     }
     return result
   }

@@ -8,8 +8,12 @@ export const DocumentColumn = Node.create({
 })
 export const DocumentColumns = Node.create({
   name: "documentColumns", group: "block", content: "documentColumn{1,3}", isolating: true,
+  addAttributes: () => ({ balance: { default: null }, panel: { default: null } }),
   parseHTML: () => [{ tag: "div[data-document-columns]" }],
-  renderHTML: ({ node, HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-document-columns": "", class: `my-3 grid gap-3 ${node.childCount === 3 ? "sm:grid-cols-3" : node.childCount === 2 ? "sm:grid-cols-2" : "grid-cols-1"}` }), 0],
+  renderHTML: ({ node, HTMLAttributes }) => {
+    const weights=Array.from({length:node.childCount},(_,i)=>node.attrs.balance==="first-wide"&&i===0||node.attrs.balance==="last-wide"&&i===node.childCount-1?2:1)
+    return ["div", mergeAttributes(HTMLAttributes, { "data-document-columns": "", style:`--document-columns: ${weights.map(n=>`${n}fr`).join(" ")}`, class: `my-3 grid grid-cols-1 gap-3 sm:grid-cols-[var(--document-columns)] ${node.attrs.panel?"[&>[data-document-column]]:bg-muted/40 [&>[data-document-column]]:rounded-lg":""}` }), 0]
+  },
 })
 
 export function selectedColumnRow(editor: Editor) {
@@ -31,7 +35,7 @@ export function setDocumentColumns(editor: Editor, count: number) {
       const blocks = index === count - 1 ? columns.slice(index).flatMap(column => column.content) : columns[index]?.content
       return { type: "documentColumn", content: blocks?.length ? blocks : [{ type: "paragraph" }] }
     })
-    const replacement = count === 1 ? content : { type: "documentColumns", content }
+    const replacement = count === 1 ? content : { type: "documentColumns", attrs: row.node.attrs, content }
     return editor.chain().focus().insertContentAt({ from: row.pos, to: row.pos + row.node.nodeSize }, replacement).setTextSelection(row.pos + (count === 1 ? 1 : 3)).run()
   }
   if (count === 1) return false

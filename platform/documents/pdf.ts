@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { downloadDocumentLogo } from "../branding/storage"
 import { BusinessError } from "../policy"
-import type { DocumentPayload } from "./contracts"
+import type { DocumentBlock, DocumentPayload } from "./contracts"
 import type { PrintableDocument } from "./contracts"
 import QRCode from "qrcode"
 import type { DocumentFlow } from "./layout"
@@ -13,6 +13,7 @@ import { defaultDocumentAppearance, documentAppearanceSchema } from "./appearanc
 import type { DocumentVariant } from "./letterhead"
 import { brandingLayer, letterheadPdf, markLetterheadPdf } from "./letterhead-pdf"
 import { headingFontSize, lineHeight, paragraphSpaceAfter, textFontSizeSchema } from "./typography"
+import { addPdfPanels, type PdfPanel } from "./pdf-panels"
 
 // A fixed, bounded font set is shared by warm requests; PDF font objects remain per document.
 const fontFiles = new Map<string, Promise<Buffer>>()
@@ -33,22 +34,26 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
   const font = await pdf.embedFont(await fontBytes("Regular"), { subset: true })
   const variants: Record<string,PDFFont> = { regular:font }
   const requiredFonts = new Set<string>()
+  if(style.tableStyle==="banded"||style.headingRules||style.draftBanner||style.repeatHeading)requiredFonts.add("Bold")
   if(style.boldSignatory&&document.showSignatory!==false)requiredFonts.add("Bold")
   for (const node of documentFlowNodes(document.body ?? [])) {
-    if (node.type === "section" && (node.boldLabels || node.boldHeader)) requiredFonts.add("Bold")
+    if (node.type === "section" && (node.boldLabels || node.boldHeader || node.highlightLastRow || node.highlightSummary)) requiredFonts.add("Bold")
     if ("runs" in node) for (const run of node.runs) {
     const bold = run.bold || node.type === "heading"
     if (bold || run.italic) requiredFonts.add(bold ? run.italic ? "BoldItalic" : "Bold" : "Italic")
   }
   }
   for (const name of requiredFonts) variants[name] = await pdf.embedFont(await fontBytes(name), { subset: true })
-  const supported = new Set(font.getCharacterSet()), ink = style.colour === "black" ? rgb(.08,.08,.08) : style.colour === "teal" ? rgb(.04,.28,.3) : rgb(.1,.15,.2), muted = style.colour === "black" ? rgb(.3,.3,.3) : rgb(.36,.4,.44), pale = style.colour === "black" ? rgb(.95,.95,.95) : rgb(.94,.96,.97)
+  const orange = style.colour === "charcoal-orange"
+  const supported = new Set(font.getCharacterSet()), ink = orange ? rgb(.145,.157,.165) : style.colour === "black" ? rgb(.08,.08,.08) : style.colour === "teal" ? rgb(.04,.28,.3) : rgb(.1,.15,.2), muted = orange ? rgb(.384,.412,.427) : style.colour === "black" ? rgb(.3,.3,.3) : rgb(.36,.4,.44), pale = orange ? rgb(.957,.961,.961) : style.colour === "black" ? rgb(.95,.95,.95) : rgb(.94,.96,.97)
+  const accent = orange ? rgb(.85,.545,.314) : ink, accentPale = orange ? rgb(1,.949,.902) : pale, darkHeader = rgb(.208,.235,.243), white = rgb(1,1,1)
+  const panels: PdfPanel[] = []
   const emphasisInk = style.softEmphasis ? rgb(.3,.3,.3) : ink
   const margin = { standard: 42, narrow: 32, wide: 54 }[style.margins], fullWidth = 595 - margin * 2, pageTop = 842 - margin - 5, top = profile ? Math.min(pageTop,842-profile.topMm*72/25.4) : pageTop
   const gap = style.spacing === "compact" ? 3 : 6, after = style.spacing === "compact" ? 6 : 9
   const textLeading = (size: number) => style.lineHeight !== undefined ? size * style.lineHeight : size + gap
   const blockAfter = (fallback = after) => style.spaceAfter ?? fallback
-  const tableSize = style.fontSize - 1, tableLeading = style.lineHeight !== undefined ? tableSize * style.lineHeight : tableSize + (style.spacing === "compact" ? 3 : 5), padding = style.spacing === "compact" ? 8 : 12
+  const tableSize = style.fontSize - 1, tableLeading = style.lineHeight !== undefined ? tableSize * style.lineHeight : tableSize + (style.spacing === "compact" ? 3 : 5), padding = style.tablePadding ?? (style.spacing === "compact" ? 8 : 12)
   let width = fullWidth, contentX = margin, pageIndex = 0
   let page = pdf.addPage([595,842]), y = pageTop, logo: PDFImage | undefined, brandingDepth = 0
   const pages = [page], pageStarts = [pageTop]
@@ -58,10 +63,10 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
   const [logoWidth, logoHeight] = { small: [110,40], medium: [145,55], large: [180,68] }[style.logoSize]
   if(document.logoDataUrl&&(!/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(document.logoDataUrl)||document.logoDataUrl.length>400000))throw new BusinessError(400,"Use a bounded PNG document logo.")
   if (document.logoDataUrl || document.branding?.logo) logo = await pdf.embedPng(document.logoDataUrl ? Buffer.from(document.logoDataUrl.split(',')[1], 'base64') : await downloadDocumentLogo(document.branding!.logo!.path))
-  function drawLogo() {
+  function drawLogo(align = style.logoAlign) {
     if (!logo) return
     const scaled = logo.scale(Math.min(logoWidth/logo.width,logoHeight/logo.height))
-    const x = margin + (style.logoAlign === "center" ? (width-scaled.width)/2 : style.logoAlign === "right" ? width-scaled.width : 0)
+    const x = margin + (align === "center" ? (width-scaled.width)/2 : align === "right" ? width-scaled.width : 0)
     branding(()=>page.drawImage(logo!,{x,y:y-scaled.height,width:scaled.width,height:scaled.height})); y-=logoHeight+13
   }
   function watermark() {
@@ -75,11 +80,16 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
     if (pages[pageIndex]) { page=pages[pageIndex]; y=pageStarts[pageIndex]; if(profile&&brandingDepth)beginBranding(page); return }
     if (pages.length >= 100) throw new BusinessError(413, "This document exceeds 100 pages. Shorten the template or saved details.")
     page = pdf.addPage([595,842]); pages.push(page); y = pageTop
-    if(profile&&brandingDepth)beginBranding(page)
+    const enclosingDepth=brandingDepth;brandingDepth=0
     // Page branding always uses the full page, including pages created in a column.
-    const savedWidth=width; width=fullWidth
-    try { watermark(); if(style.repeatLogo)drawLogo(); if(profile){if(y<top)throw new BusinessError(400,"Increase the reserved header space to fit the company logo.");y=top} }
-    finally { width=savedWidth }
+    const savedWidth=width,savedX=contentX; width=fullWidth;contentX=margin
+    try {
+      watermark(); if(style.repeatLogo)drawLogo(); if(profile){if(y<top)throw new BusinessError(400,"Increase the reserved header space to fit the company logo.");y=top}
+      // A branding paragraph can itself overflow. Continuation identity stays
+      // outside that paragraph's branding layer, including the letterhead copy.
+      if(style.repeatHeading){paragraph(document.title,14,ink,"right",after,variants.Bold);paragraph(`${document.reference} | ${document.date}`,9,muted,"right");if(style.draftBanner&&preview)drawDraftNotice()}
+    }
+    finally { width=savedWidth;contentX=savedX;brandingDepth=enclosingDepth;if(profile&&enclosingDepth)beginBranding(page) }
     pageStarts[pageIndex]=y
   }
   function ensure(height: number) { if (y-height < bottom) nextPage() }
@@ -104,6 +114,13 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
   const pageLabelY = profile ? Math.max(profile.bottomMm*72/25.4+4, footerLines.length ? footerLines.length*10+64 : 34) : 34
   const bottom = Math.max(margin+23, footerLines.length ? footerLines.length*10+64 : 0, profile ? pageLabelY+16 : 0)
   function paragraph(value: string, size = style.fontSize, color = ink, align: "left" | "center" | "right" = "left", trailing = after, face = font) { if (!value) return; for (const line of wrap(value,width,size,face)) { if(!line){const blank=style.lineHeight!==undefined||style.spaceAfter!==undefined?textLeading(size):blockAfter();ensure(blank);y-=blank;continue}ensure(Math.max(size+7,textLeading(size))); const used=face.widthOfTextAtSize(line,size),x=contentX+(align==="center"?(width-used)/2:align==="right"?width-used:0);page.drawText(line,{x,y,size,font:face,color}); y-=textLeading(size) }; y-=blockAfter(trailing) }
+  function drawDraftNotice(){
+    const height=textLeading(9)+12;ensure(height+10);const bannerTop=y+9
+    panels.push({page,x:contentX,y:bannerTop-height,width,height,colour:orange?[1,.949,.902]:[pale.red,pale.green,pale.blue]})
+    const savedX=contentX,savedWidth=width;contentX+=10;width-=20;y=bannerTop-15
+    paragraph("DRAFT PREVIEW - NOT ISSUED",9,orange?rgb(.60,.298,.094):ink,"left",0,variants.Bold)
+    contentX=savedX;width=savedWidth;y=bannerTop-height-18
+  }
   function formatted(node:Extract<DocumentFlow[number],{runs:unknown}>) {
     const size=node.type==="heading"?headingFontSize(style.fontSize,node.level??2):style.fontSize
     const customSize=node.runs.some(run=>run.fontSize!==undefined),runSizes=node.runs.map(run=>run.fontSize===undefined?size:textFontSizeSchema.parse(run.fontSize))
@@ -122,12 +139,14 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
     if(node.type==="heading")ensure(Math.min(240,wrap(node.runs.map(run=>run.text).join(""),available,headingSize).length*lineLeading(headingSize)+35))
     type Piece={text:string;font:PDFFont;width:number;underline:boolean;size:number;baseSize:number;shift:number;href?:string}
     let line:Piece[]=[],used=0,marker=node.marker,previousSize=customSize?style.fontSize:size
+    let headingRule: { page: PDFPage; x: number; y: number; end: number } | undefined
     function flush(){
       const lineSize=customSize&&line.length?Math.max(...line.map(piece=>Math.max(piece.baseSize,piece.size+piece.shift)),...(marker?[markerSize]:[])):size,advance=customSize?lineLeading(lineSize):leading
       let ascent=customSize?Math.max(0,lineSize-previousSize):0
       const currentPage=pageIndex;ensure(Math.max(lineSize+7,advance)+ascent)
       if(customSize&&pageIndex!==currentPage)ascent=Math.max(0,lineSize-style.fontSize)
       y-=ascent;let x=contentX+indent+(node.align==="center"?(available-used)/2:node.align==="right"?available-used:0)
+      const lineX=x
       if(marker){page.drawText(marker,{x:contentX+indent-6-font.widthOfTextAtSize(marker,markerSize),y,size:markerSize,font,color:ink});marker=undefined}
       let link: { href:string; x:number; end:number; low:number; high:number } | undefined
       function finishLink(){if(!link)return;const annotation=pdf.context.obj({Type:"Annot",Subtype:"Link",Rect:[link.x,link.low,link.end,link.high],Border:[0,0,0],A:{Type:"Action",S:"URI",URI:PDFString.of(link.href)}});const ref=pdf.context.register(annotation);const annotations=page.node.Annots();if(annotations)annotations.push(ref);else page.node.set(PDFName.of("Annots"),pdf.context.obj([ref]));link=undefined}
@@ -139,7 +158,7 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
         if(piece.href){if(link?.href!==piece.href)finishLink();if(!link)link={href:piece.href,x,end:x,low:baseline-3,high:baseline+piece.size};link.end=x+piece.width;link.low=Math.min(link.low,baseline-3);link.high=Math.max(link.high,baseline+piece.size)}else finishLink()
         x+=piece.width
       }
-      finishLink();y-=advance;previousSize=lineSize;line=[];used=0
+      finishLink();if(style.headingRules&&node.type==="heading"&&(node.level??2)>1)headingRule={page,x:lineX,y:y-4,end:lineX+Math.min(used,available)};y-=advance;previousSize=lineSize;line=[];used=0
     }
     function add(text:string,f:PDFFont,underline:boolean,runSize:number,baseSize:number,shift:number,href?:string){const w=f.widthOfTextAtSize(text,runSize);line.push({text,font:f,width:w,underline,size:runSize,baseSize,shift,href});used+=w}
     for(const run of node.runs){
@@ -158,26 +177,45 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
       }
     }
     if(line.length)flush();else if(marker){ensure(markerSize+7);page.drawText(marker,{x:contentX+indent-6-font.widthOfTextAtSize(marker,markerSize),y,size:markerSize,font,color:ink});y-=customSize?lineLeading(markerSize):leading}else if(style.lineHeight!==undefined||style.spaceAfter!==undefined){ensure(leading);y-=leading}y-=trailing
+    if(headingRule)headingRule.page.drawLine({start:{x:headingRule.x,y:headingRule.y},end:{x:headingRule.end,y:headingRule.y},thickness:.9,color:accent})
   }
-  function section(title: string, following=49) { const before=style.spaceAfter!==undefined?0:style.spacing==="compact"?6:10;ensure(before+wrap(title,width,style.fontSize+1).length*textLeading(style.fontSize+1)+blockAfter(3)+following);y-=before;paragraph(title,style.fontSize+1,ink,"left",3); }
-  function table(headings: string[], rows: string[][], weights: number[], alignEnd = 0, boldHeader = false) {
+  function section(title: string, following=49) {
+    const before=style.spaceAfter!==undefined?0:style.spacing==="compact"?6:10,size=style.fontSize+1,face=style.headingRules?variants.Bold:font,lines=wrap(title,width,size,face)
+    ensure(before+lines.length*textLeading(size)+blockAfter(3)+following);y-=before;paragraph(title,size,ink,"left",3,face)
+    if(style.headingRules&&width===fullWidth){const baseline=y+textLeading(size)+blockAfter(3)-4;page.drawLine({start:{x:contentX,y:baseline},end:{x:contentX+Math.min(width,face.widthOfTextAtSize(lines.at(-1)??"",size)),y:baseline},color:accent,thickness:.9})}
+  }
+  function table(headings: string[], rows: string[][], weights: number[], alignEnd = 0, boldHeader = false, highlightLastRow = false, segments: NonNullable<DocumentBlock["table"]>["segments"] = []) {
+    const textOffset=style.tablePadding===undefined?-4:-4+(8-padding)/2
     if (!headings.length || headings.length !== weights.length || weights.some(value => value <= 0) || rows.some(row => row.length !== headings.length)) throw new Error("Invalid document table")
-    const total = weights.reduce((a,b)=>a+b,0), widths = weights.map(value=>width*value/total), headerFont = boldHeader ? variants.Bold : font
-    function cells(lines: string[][], header: boolean) {
+    const total = weights.reduce((a,b)=>a+b,0), widths = weights.map(value=>width*value/total), headerFont = boldHeader || style.tableStyle === "banded" ? variants.Bold : font
+    function cells(lines: string[][], header: boolean, rowIndex = 0, highlighted = false) {
       const height = Math.max(...lines.map(value=>value.length),1)*tableLeading+padding
-      if (header && style.tableStyle === "shaded") page.drawRectangle({x:contentX,y:y-height+8,width,height,color:pale})
+      if (header && (style.tableStyle === "shaded" || style.tableStyle === "banded")) page.drawRectangle({x:contentX,y:y-height+8,width,height,color:style.tableStyle==="banded"?darkHeader:pale})
+      if(!header&&(highlighted||style.tableStyle==="banded"))page.drawRectangle({x:contentX,y:y-height+8,width,height,color:highlighted?accentPale:rowIndex%2===1?pale:white})
       let x=contentX
-      const cellFont=header?headerFont:font
-      lines.forEach((cell,index)=>{ cell.forEach((line,i)=>page.drawText(line,{x:alignEnd && index>=lines.length-alignEnd ? x+widths[index]-6-cellFont.widthOfTextAtSize(line,tableSize) : x+6,y:y-i*tableLeading-4,size:tableSize,font:cellFont,color:header?(boldHeader?emphasisInk:muted):ink})); if(style.tableStyle==="grid")page.drawRectangle({x,y:y-height+8,width:widths[index],height,borderColor:muted,borderWidth:.4});x+=widths[index] })
+      const cellFont=header?headerFont:highlighted?variants.Bold:font
+      lines.forEach((cell,index)=>{ cell.forEach((line,i)=>{
+        let lineX=alignEnd && index>=lines.length-alignEnd ? x+widths[index]-6-cellFont.widthOfTextAtSize(line,tableSize) : x+6
+        const baseline=y-i*tableLeading+textOffset,color=header?(style.tableStyle==="banded"?white:boldHeader?emphasisInk:muted):ink
+        if(!header&&segments.some(part=>part.column===index)){
+          for(const [partIndex,part]of line.split("\u2022").entries()){
+            if(partIndex){const marker=cellFont.widthOfTextAtSize("\u2022",tableSize);page.drawRectangle({x:lineX+(marker-3)/2,y:baseline+tableSize*.22,width:3,height:3,color:accent});lineX+=marker}
+            if(part)page.drawText(part,{x:lineX,y:baseline,size:tableSize,font:cellFont,color});lineX+=cellFont.widthOfTextAtSize(part,tableSize)
+          }
+        }else page.drawText(line,{x:lineX,y:baseline,size:tableSize,font:cellFont,color})
+      }); if(style.tableStyle==="grid")page.drawRectangle({x,y:y-height+8,width:widths[index],height,borderColor:muted,borderWidth:.4});x+=widths[index] })
       y-=height;if(style.tableStyle!=="grid")page.drawLine({start:{x:contentX,y:y+7},end:{x:contentX+width,y:y+7},color:rgb(.85,.88,.9),thickness:.4})
     }
     const headers = headings.map((value,i)=>wrap(value,widths[i]-12,tableSize,headerFont)), headerHeight = Math.max(...headers.map(lines=>lines.length))*tableLeading+padding
-    const freshTop = top - (style.repeatLogo && logo && !profile ? logoHeight+13 : 0)
+    const headingDepth=style.repeatHeading?wrap(document.title,fullWidth,14,variants.Bold).length*textLeading(14)+blockAfter()+wrap(`${document.reference} | ${document.date}`,fullWidth,9).length*textLeading(9)+blockAfter()+(preview&&style.draftBanner?textLeading(9)+21:0):0
+    const freshTop = top - (style.repeatLogo && logo && !profile ? logoHeight+13 : 0)-headingDepth
     if(headerHeight+tableLeading+padding>freshTop-bottom)throw new BusinessError(413,"Table headings are too tall. Shorten them or use compact details.")
-    const firstLines=rows[0]?.map((value,i)=>wrap(value,widths[i]-12,tableSize).length)??[1]
+    const display=(value:string,row:number,column:number)=>{const parts=segments.find(part=>part.column===column)?.rows[row];if(parts&&parts.join(" | ")!==value)throw new Error("Document table segments must preserve the accepted cell.");return parts?parts.join(" \u2022 "):value}
+    const firstLines=rows[0]?.map((value,i)=>wrap(display(value,0,i),widths[i]-12,tableSize).length)??[1]
     ensure(headerHeight+Math.min(Math.max(...firstLines)*tableLeading+padding,freshTop-bottom-headerHeight));cells(headers,true)
-    for (const row of rows) {
-      const lines=row.map((value,i)=>wrap(value,widths[i]-12,tableSize));let offset=0,remaining=Math.max(...lines.map(value=>value.length),1)
+    for (const [rowIndex,row] of rows.entries()) {
+      const highlighted=highlightLastRow&&rowIndex===rows.length-1
+      const lines=row.map((value,i)=>wrap(display(value,rowIndex,i),widths[i]-12,tableSize,highlighted?variants.Bold:font));let offset=0,remaining=Math.max(...lines.map(value=>value.length),1)
       // Keep ordinary rows together; split only a cell taller than a fresh page.
       const freshCapacity=Math.floor((freshTop-headerHeight-bottom-padding)/tableLeading)
       if(remaining<=freshCapacity && y-(remaining*tableLeading+padding)<bottom){nextPage();cells(headers,true)}
@@ -185,46 +223,133 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
         let capacity=Math.floor((y-bottom-padding)/tableLeading)
         if (capacity<1) { nextPage();cells(headers,true);capacity=Math.floor((y-bottom-padding)/tableLeading) }
         const count=Math.min(capacity,remaining)
-        cells(lines.map(value=>value.slice(offset,offset+count)),false);offset+=count;remaining-=count
+        cells(lines.map(value=>value.slice(offset,offset+count)),false,rowIndex,highlighted);offset+=count;remaining-=count
       }
     }
     // The table cursor is below its border, but is not yet a text baseline.
     // Keep room for the next line's ascent even when paragraph space is zero.
     y-=style.spaceAfter!==undefined?style.fontSize+style.spaceAfter:style.spacing==="compact"?8:13
   }
-  watermark();drawLogo()
-  if(style.companyHeading)branding(()=>paragraph(document.company.name,style.fontSize+7))
-  if(profile){if(document.issuer.address)branding(()=>paragraph(document.issuer.address,9,muted));if(y<top)throw new BusinessError(400,"Increase the reserved header space or shorten the company's digital header before previewing.");y=top}
   const inlineTitle = documentFlowNodes(document.body ?? []).some(node => "runs" in node && node.documentTitle)
   const leadingTitle = document.body?.[0]
-  if (inlineTitle && leadingTitle && "runs" in leadingTitle && leadingTitle.documentTitle) formatted(leadingTitle)
-  else if (!inlineTitle) paragraph(document.title,style.titleSize,ink,style.titleAlign)
-  if(style.referenceLayout==="split"){
+  const hasLeadingTitle = !!leadingTitle && "runs" in leadingTitle && !!leadingTitle.documentTitle
+  let referenceInHeader = false
+  watermark()
+  if(style.headerLayout==="beside-logo"&&logo&&!profile&&(!inlineTitle||hasLeadingTitle)){
+    const rowTop=y;drawLogo("left");const logoBottom=y
+    const savedX=contentX,savedWidth=width
+    contentX=margin+logoWidth+20;width=fullWidth-logoWidth-20
+    const titleSize=hasLeadingTitle&&leadingTitle&&"runs" in leadingTitle?Math.max(leadingTitle.type==="heading"?headingFontSize(style.fontSize,leadingTitle.level??2):style.fontSize,...leadingTitle.runs.map(run=>run.fontSize??0)):style.titleSize
+    y=style.referenceLayout==="header"?rowTop-titleSize*.8:rowTop-Math.max(titleSize,logoHeight/2+titleSize*.3)
+    if(style.companyHeading)branding(()=>paragraph(document.company.name,style.fontSize+7))
+    if(hasLeadingTitle&&leadingTitle&&"runs" in leadingTitle)formatted(leadingTitle)
+    else paragraph(document.title,style.titleSize,ink,style.titleAlign)
+    if(style.referenceLayout==="header"){paragraph(`${document.reference} | ${document.date}`,9,muted,"right");referenceInHeader=true}
+    contentX=savedX;width=savedWidth;y=Math.min(logoBottom,y)-6
+  }else{
+    drawLogo()
+    if(style.companyHeading)branding(()=>paragraph(document.company.name,style.fontSize+7))
+    if(profile){if(document.issuer.address)branding(()=>paragraph(document.issuer.address,9,muted));if(y<top)throw new BusinessError(400,"Increase the reserved header space or shorten the company's digital header before previewing.");y=top}
+    if(hasLeadingTitle&&leadingTitle&&"runs" in leadingTitle)formatted(leadingTitle)
+    else if(!inlineTitle)paragraph(document.title,style.titleSize,ink,style.titleAlign)
+  }
+  if(referenceInHeader){/* The same reference/date are already below the heading. */}
+  else if(style.referenceLayout==="split"){
     const left=wrap(document.reference,width*.65-8,9),right=wrap(document.date,width*.35,9)
     for(let i=0;i<Math.max(left.length,right.length);i++){ensure(Math.max(16,textLeading(9)));if(left[i])page.drawText(left[i],{x:margin,y,size:9,font,color:muted});if(right[i])page.drawText(right[i],{x:margin+width-font.widthOfTextAtSize(right[i],9),y,size:9,font,color:muted});y-=textLeading(9)}y-=blockAfter()
   }else paragraph(`${document.reference} | ${document.date}`,9,muted)
-  if (preview) paragraph("DRAFT PREVIEW - NOT ISSUED",10,muted)
-  if (document.issuer.address && !profile) paragraph(document.issuer.address,9,muted)
-  async function drawBlocks(blocks:DocumentPayload["blocks"],compact=false, options: {hideTitle?:boolean;boldLabels?:boolean;boldHeader?:boolean;alignEnd?:number}={}){for (const block of blocks) {
+  if(style.draftBanner){
+    if(document.issuer.address&&!profile)paragraph(document.issuer.address,9,muted)
+    if(preview)drawDraftNotice()
+  }else{
+    if (preview) paragraph("DRAFT PREVIEW - NOT ISSUED",10,muted)
+    if (document.issuer.address && !profile) paragraph(document.issuer.address,9,muted)
+  }
+  function labelValue(label:string,value:string){
+    const size=tableSize,labelWidth=width*.48,valueWidth=width-labelWidth-10,labelLines=wrap(label,labelWidth,size),valueLines=wrap(value,valueWidth,size)
+    let offset=0,remaining=Math.max(labelLines.length,valueLines.length)
+    while(remaining){ensure(textLeading(size)+8);const count=Math.min(remaining,Math.max(1,Math.floor((y-bottom-8)/textLeading(size))))
+      for(let i=0;i<count;i++){
+        const left=labelLines[offset+i],right=valueLines[offset+i],baseline=y-i*textLeading(size)
+        if(left)page.drawText(left,{x:contentX,y:baseline,size,font,color:muted})
+        if(right)page.drawText(right,{x:contentX+width-font.widthOfTextAtSize(right,size),y:baseline,size,font,color:ink})
+      }
+      y-=count*textLeading(size);offset+=count;remaining-=count
+    }
+    y-=blockAfter()
+  }
+  function summaryBar(summary:NonNullable<DocumentBlock["summary"]>){
+    const face=variants.Bold,left=wrap(summary.label+":",width*.4-20,style.fontSize,face),right=wrap(summary.value,width*.6-20,style.fontSize+1,face)
+    const height=Math.max(left.length,right.length)*textLeading(style.fontSize+1)+20;ensure(height+12)
+    const startY=y;panels.push({page,x:contentX,y:y-height+9,width,height,colour:orange?[1,.949,.902]:[pale.red,pale.green,pale.blue]})
+    for(const [i,line]of left.entries())page.drawText(line,{x:contentX+10,y:startY-8-i*textLeading(style.fontSize+1),size:style.fontSize,font:face,color:ink})
+    for(const [i,line]of right.entries())page.drawText(line,{x:contentX+width-10-face.widthOfTextAtSize(line,style.fontSize+1),y:startY-8-i*textLeading(style.fontSize+1),size:style.fontSize+1,font:face,color:ink})
+    y=startY-height-blockAfter()
+  }
+  type SectionOptions=Omit<Extract<DocumentFlow[number],{type:"section"}>,"type"|"blocks">
+  async function drawBlocks(blocks:DocumentPayload["blocks"],compact=false, options:SectionOptions={}){for (const block of blocks) {
     let following=49
     if(block.table&&!block.paragraphs?.length&&!compact){const t=block.table,total=t.widths.reduce((a,b)=>a+b,0),count=(row:string[])=>Math.max(...row.map((value,i)=>wrap(value,width*t.widths[i]/total-12,tableSize).length),1);following=Math.min(240,(count(t.headings)+count(t.rows[0]??t.headings))*tableLeading+30)}
-    if(!options.hideTitle||!block.table)section(block.title,following);for (const text of block.paragraphs??[]) paragraph(text,style.fontSize,ink,"left",compact?2:after);if (block.table) {
-      if(compact){const t=block.table;for(const row of t.rows){
-        if(row.length===2&&options.boldLabels)formatted({type:"paragraph",align:"left",runs:[{text:`${row[0]}: `,bold:true},{text:row[1]}]})
+    if(!options.hideTitle||!block.table)section(block.title,following)
+    if(options.panel)ensure(90)
+    const panelStart=pageIndex,panelY=y+style.fontSize,savedX=contentX,savedWidth=width
+    if(options.panel){contentX+=10;width-=20;y-=10}
+    const summary=options.highlightSummary?block.summary:undefined
+    if(summary&&block.paragraphs?.[summary.paragraphIndex]!==`${summary.label}: ${summary.value}`)throw new Error("Document summary must preserve its accepted paragraph.")
+    for (const [index,text]of (block.paragraphs??[]).entries()) if(index!==summary?.paragraphIndex)paragraph(text,options.panel&&text===block.qrCode?8:style.fontSize,options.panel&&text===block.qrCode?muted:ink,"left",compact?2:after)
+    if (block.table) {
+      if(compact){const t=block.table;for(const [rowIndex,row]of t.rows.entries()){
+        if(options.labelValue&&rowIndex>0&&t.groupStarts?.includes(rowIndex)){
+          ensure(textLeading(tableSize)+18)
+          page.drawLine({start:{x:contentX,y:y+5},end:{x:contentX+width,y:y+5},thickness:.5,color:rgb(.85,.88,.9)});y-=5
+        }
+        if(row.length===2&&options.labelValue)labelValue(row[0],row[1])
+        else if(row.length===2&&options.labelsAbove){
+          const labelHeight=wrap(row[0],width,style.fontSize,options.boldLabels?variants.Bold:font).length*textLeading(style.fontSize)+blockAfter()
+          ensure(Math.min(labelHeight+textLeading(style.fontSize)+7,top-bottom))
+          formatted({type:"paragraph",align:"left",runs:[{text:row[0],bold:!!options.boldLabels}]})
+          paragraph(row[1],style.fontSize,ink,"left",2)
+        }else if(row.length===2&&options.boldLabels)formatted({type:"paragraph",align:"left",runs:[{text:`${row[0]}: `,bold:true},{text:row[1]}]})
         else paragraph(row.length===2?`${row[0]}: ${row[1]}`:row.map((cell,i)=>`${t.headings[i]}: ${cell}`).join(" | "),style.fontSize,ink,"left",2)
       };if(!t.rows.length)paragraph(t.headings.join(" | "))}
-      else table(block.table.headings,block.table.rows,block.table.widths,options.alignEnd,options.boldHeader)
+      else if(options.tableColumns&&block.table.rows.length>1){
+        if(savedWidth!==fullWidth)throw new BusinessError(400,"Place a split table outside other columns.")
+        const split=Math.ceil(block.table.rows.length/2),source=block.table
+        await drawFlow([{type:"columns",columns:[0,1].map(index=>{
+          const start=index?split:0,end=index?source.rows.length:split
+          return [{...options,type:"section" as const,panel:false,tableColumns:undefined,hideTitle:true,highlightLastRow:!!index&&options.highlightLastRow,blocks:[{title:block.title,table:{...source,rows:source.rows.slice(start,end),segments:source.segments?.map(part=>({...part,rows:part.rows.slice(start,end)}))}}]}]
+        })}])
+      }else table(block.table.headings,block.table.rows,block.table.widths,options.alignEnd,options.boldHeader,options.highlightLastRow,options.squareSeparators?block.table.segments:[])
     }
     if(compact && style.spaceAfter===undefined)y-=after-2
     if(block.qrCode){if(block.qrCode.length>1000||!/^https?:\/\//.test(block.qrCode))throw new BusinessError(400,"Invalid document registration link.");ensure(90);const image=await pdf.embedPng(await QRCode.toBuffer(block.qrCode,{width:240,margin:2,errorCorrectionLevel:'M'}));page.drawImage(image,{x:contentX,y:y-80,width:80,height:80});y-=92}
+    if(summary)summaryBar(summary)
+    if(options.panel){
+      for(let index=panelStart;index<=pageIndex;index++){
+        const panelTop=index===panelStart?panelY:pageStarts[index]+style.fontSize,panelBottom=Math.max(bottom,index===pageIndex?y-10:bottom)
+        panels.push({page:pages[index],x:savedX,y:panelBottom,width:savedWidth,height:panelTop-panelBottom})
+      }
+      y-=10;contentX=savedX;width=savedWidth
+    }
   }}
   function drawIssuer() {
     if(document.showSignatory!==false){
       const signatoryFont=style.boldSignatory?variants.Bold:font,signatoryInk=style.boldSignatory?emphasisInk:ink
       const contactHeight=document.issuer.contact?wrap(document.issuer.contact,width,9).length*textLeading(9)+blockAfter()+(style.signatoryBlankLines?Math.max(0,16-textLeading(9)):0):0
       const signatureGap=style.signatoryBlankLines ? style.signatoryBlankLines*(textLeading(style.fontSize)+blockAfter()) : 12
-      const height=6+textLeading(9)+blockAfter(3)+(wrap(document.company.name,width,style.fontSize,signatoryFont).length+wrap(document.issuer.signatory,width,style.fontSize,signatoryFont).length)*textLeading(style.fontSize)+blockAfter()*2+signatureGap+contactHeight
-      ensure(height);y-=6;paragraph("Issued by",9,muted,"left",3);paragraph(document.company.name,style.fontSize,signatoryInk,"left",after,signatoryFont);y-=signatureGap;paragraph(document.issuer.signatory,style.fontSize,signatoryInk,"left",after,signatoryFont)
+      const height=style.issuerLayout==="split"
+        ? 16+textLeading(9)+blockAfter(3)+Math.max(wrap(document.company.name,(width-18)/2,style.fontSize,signatoryFont).length,wrap(document.issuer.signatory,(width-18)/2,style.fontSize,signatoryFont).length)*textLeading(style.fontSize)+blockAfter()+signatureGap+contactHeight
+        : 6+textLeading(9)+blockAfter(3)+(wrap(document.company.name,width,style.fontSize,signatoryFont).length+wrap(document.issuer.signatory,width,style.fontSize,signatoryFont).length)*textLeading(style.fontSize)+blockAfter()*2+signatureGap+contactHeight
+      ensure(height);y-=6
+      if(style.issuerLayout==="split"){
+        page.drawLine({start:{x:contentX,y:y+4},end:{x:contentX+width,y:y+4},thickness:.4,color:rgb(.85,.88,.9)})
+        y-=10;paragraph("Issued by",9,muted,"left",3);y-=signatureGap
+        const savedX=contentX,savedWidth=width,startY=y;width=(savedWidth-18)/2
+        paragraph(document.company.name,style.fontSize,signatoryInk,"left",after,signatoryFont);const endY=y
+        contentX=savedX+(savedWidth+18)/2;y=startY
+        paragraph(document.issuer.signatory,style.fontSize,signatoryInk,"right",after,signatoryFont)
+        contentX=savedX;width=savedWidth;y=Math.min(y,endY)
+      }else{paragraph("Issued by",9,muted,"left",3);paragraph(document.company.name,style.fontSize,signatoryInk,"left",after,signatoryFont);y-=signatureGap;paragraph(document.issuer.signatory,style.fontSize,signatoryInk,"left",after,signatoryFont)}
     }
     if (document.issuer.contact) branding(()=>paragraph(document.issuer.contact,9,muted))
   }
@@ -233,15 +358,24 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
       if(node.type==="columns") {
         if(node.columns.length<1||node.columns.length>3||node.columns.some(column=>column.some(child=>child.type==="columns")))throw new BusinessError(400,"Use one to three columns without nested rows.")
         ensure(65)
-        const startPage=pageIndex,startY=y,savedX=contentX,savedWidth=width,columnGap=18
-        const columnWidth=(savedWidth-columnGap*(node.columns.length-1))/node.columns.length
-        let endPage=startPage,endY=startY
+        const startPage=pageIndex,startY=y,savedX=contentX,savedWidth=width,columnGap=18,panelPadding=node.panel?10:0
+        const weights=node.columns.map((_,i)=>node.balance==="first-wide"&&i===0||node.balance==="last-wide"&&i===node.columns.length-1?2:1)
+        const unitWidth=(savedWidth-columnGap*(node.columns.length-1))/weights.reduce((a,b)=>a+b,0)
+        let endPage=startPage,endY=startY,columnX=savedX
         for(const [index,column] of node.columns.entries()) {
-          pageIndex=startPage;page=pages[pageIndex];y=startY;contentX=savedX+index*(columnWidth+columnGap);width=columnWidth
+          pageIndex=startPage;page=pages[pageIndex];y=startY-panelPadding;contentX=columnX+panelPadding;width=unitWidth*weights[index]-panelPadding*2
+          columnX+=width+panelPadding*2+columnGap
           await drawFlow(column)
           if(pageIndex>endPage || pageIndex===endPage&&y<endY){endPage=pageIndex;endY=y}
         }
-        contentX=savedX;width=savedWidth;pageIndex=endPage;page=pages[pageIndex];y=endY-blockAfter()
+        if(node.panel){
+          for(let index=startPage;index<=endPage;index++){
+            const panelTop=(index===startPage?startY:pageStarts[index])+style.fontSize,panelBottom=Math.max(bottom,index===endPage?endY-panelPadding:bottom)
+            let x=savedX
+            for(const weight of weights){panels.push({page:pages[index],x,y:panelBottom,width:unitWidth*weight,height:panelTop-panelBottom});x+=unitWidth*weight+columnGap}
+          }
+        }
+        contentX=savedX;width=savedWidth;pageIndex=endPage;page=pages[pageIndex];y=endY-panelPadding-blockAfter()
       }else if(node.type==="issuer")drawIssuer()
       else if(node.type==="section")await drawBlocks(node.blocks,node.compact,node)
       else if(node.type==="pageBreak")nextPage()
@@ -259,6 +393,7 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
     const label=`${preview?"DRAFT | ":""}${document.reference} | Page ${i+1} / ${pages.length}`,size=Math.min(8,width/font.widthOfTextAtSize(label,1));p.drawText(label,{x:margin,y:pageLabelY,size,font,color:muted})
   })
   pdf.setTitle(document.title);pdf.setAuthor(document.company.name);pdf.setSubject(document.reference)
+  addPdfPanels(pdf,panels)
   const bytes = await pdf.save()
   return variant === "letterhead" ? letterheadPdf(bytes) : bytes
 }

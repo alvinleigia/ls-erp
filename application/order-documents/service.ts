@@ -1,3 +1,4 @@
+import { realEstateQuotationTemplateScope } from "@/modules/real-estate/quotation-template"
 import type { PrismaClient } from "@prisma/client"
 import { createOrderDocumentService } from "@/modules/sales-orders/documents"
 import { orderAcknowledgement } from "@/modules/sales-orders/document-provider"
@@ -13,4 +14,4 @@ import type { DocumentIdentity,DocumentStorage } from "@/platform/documents/cont
 export const orderDocumentProviders=[orderAcknowledgement,...realEstateOrderDocuments(readReceivableDocumentEvidence)]
 const storage:DocumentStorage={upload:uploadOrderDocumentPdf,remove:removeUnusedPdf,url:archivedPdfUrl,read:readArchivedDocumentPdf}
 export const applicationOrderDocuments=(db:PrismaClient,identity:DocumentIdentity,options?:{storage?:DocumentStorage;render?:Parameters<typeof createOrderDocumentService>[4]})=>createOrderDocumentService(db,identity,orderDocumentProviders,options?.storage??storage,options?.render)
-export const applicationDocumentTemplates=(db:PrismaClient,identity:DocumentIdentity)=>createDocumentTemplateService(db,identity,[...orderDocumentProviders,applicationPaymentReceiptProvider,...invoiceDocumentProviders,...statutoryTemplateTypes,quotationCompanyTemplate])
+export const applicationDocumentTemplates=(db:PrismaClient,identity:DocumentIdentity)=>createDocumentTemplateService(db,identity,[...orderDocumentProviders,applicationPaymentReceiptProvider,...invoiceDocumentProviders,...statutoryTemplateTypes,quotationCompanyTemplate],[realEstateQuotationTemplateScope])

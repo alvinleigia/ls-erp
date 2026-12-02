@@ -12,6 +12,8 @@ export type CatalogExtension = {
   search?: (query: string) => Prisma.CatalogItemWhereInput
   presentation?: (tx: Prisma.TransactionClient, actor: BusinessActor, itemIds: string[]) => Promise<Map<string, CatalogPresentation>>
   documentEvidence?: (tx: Prisma.TransactionClient, actor: BusinessActor, itemId: string) => Promise<Prisma.InputJsonValue>
+  documentDetails?: (evidence: Prisma.InputJsonValue, identity: { tenantId: string; itemId: string }) => { label: string; value: string }[]
+  documentMeasure?: (evidence: Prisma.InputJsonValue, identity: { tenantId: string; itemId: string }) => { quantity: string; unit: string } | undefined
   reservationBlocks?: (tx: Prisma.TransactionClient, actor: BusinessActor, itemIds: string[]) => Promise<Map<string, string>>
 }
 

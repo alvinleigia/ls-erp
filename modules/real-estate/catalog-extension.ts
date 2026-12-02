@@ -8,6 +8,7 @@ import { BusinessError } from "@/platform/policy"
 import { projectScope } from "./service"
 import { resolvePropertyChoice } from "./choice-service"
 import { readPropertyDocumentEvidence } from "./document-evidence"
+import { propertyQuotationDetails, propertyQuotationMeasure } from "./quotation-details"
 import { launchReservationBlocks } from "./launch-phases"
 import { propertyPresentation, unitNomenclatureShape } from "./unit-nomenclature"
 export const unitDetailsSchema = z.object({
@@ -30,6 +31,8 @@ export const propertyCatalogExtension: CatalogExtension = {
   },
   reservationBlocks: launchReservationBlocks,
   documentEvidence: readPropertyDocumentEvidence,
+  documentDetails: propertyQuotationDetails,
+  documentMeasure: propertyQuotationMeasure,
   async scope(tx, actor, contextId) {
     const flags = await tx.tenantModule.findMany({ where: { tenantId: actor.tenantId } })
     if (!moduleEnabled(flags, "realEstate") || !permits(actor, "projects.read")) return null

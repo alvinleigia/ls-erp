@@ -44,7 +44,10 @@ export const resourceRegistry = {
   invoiceDocuments: { policy: "sales", ownership: { kind: "source", roots: ["CustomerInvoiceDocument", "TaxStatutoryReview", "TaxStatutoryDocument"], children: ["TaxStatutoryDocumentEvent"], sources: ["customerInvoices"] }, sharing: "salesOrders" },
   orderDocuments: { policy: "sales", ownership: { kind: "source", roots: ["SalesOrderDocument"], sources: ["salesOrders"] }, sharing: "salesOrders" },
   paymentDocuments: { policy: "sales", ownership: { kind: "source", roots: ["OrderReceiptDocument"], sources: ["orderPayments"] }, sharing: "salesOrders" },
-  documentTemplates: { policy: "shared", ownership: { kind: "shared", roots: ["BusinessDocumentTemplate"] } },
+  documentTemplates: { policy: "shared", ownership: { kind: "split", description: "Company defaults are shared configuration; project overrides retain native project ownership.", parts: {
+    companies: { kind: "shared", roots: ["BusinessDocumentTemplate"] },
+    projects: { kind: "source", roots: ["RealEstateQuotationTemplate"], sources: ["projects"] },
+  } } },
   receivables: { policy: "sales", ownership: { kind: "source", roots: ["OrderReceivable"], children: ["OrderReceivableLine", "OrderReceivableCharge"], sources: ["salesOrders"] }, sharing: "salesOrders" },
   orderPayments: { policy: "sales", ownership: { kind: "source", roots: ["OrderReceipt"], children: ["OrderReceiptAllocation", "OrderReceiptReversal"], sources: ["salesOrders"] }, sharing: "salesOrders" },
   unitReservations: { policy: "sales", ownership: { kind: "source", roots: ["UnitReservation"], children: ["UnitReservationEvent"], sources: ["salesOrders", "catalogItems"] }, sharing: "salesOrders" },

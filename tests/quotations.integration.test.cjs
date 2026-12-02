@@ -393,3 +393,76 @@ test('published company quotation designs inherit by source company and freeze i
  assert.deepEqual(standard.snapshot.calculation,first.snapshot.calculation)
  assert.deepEqual((await crm.getQuotation(q.id,1)).snapshot,first.snapshot)
 })
+
+test('project quotation overrides inherit through the hierarchy, enforce company/version boundaries and freeze saved designs',async()=>{
+ const {applicationDocumentTemplates}=require('../application/order-documents/service.ts')
+ const templates=applicationDocumentTemplates(db,{tenantId:tenant,userId:admin.id}),company=await root.businessCompany.findFirstOrThrow({where:{tenantId:tenant}})
+ const current=await templates.get(company.id,'quotation'),base={...current.content,title:'Company default',enabled:true}
+ await templates.publish({companyId:company.id,providerKey:'quotation',version:current.version,content:base,reviewed:true})
+ const scope={key:'real-estate-project',id:project.id}
+ const initial=await templates.get(company.id,'quotation',scope)
+ assert.equal(initial.version,0);assert.equal(initial.content.enabled,false);assert.equal(initial.content.title,'Company default')
+ assert((await templates.scopeCatalog({companyId:company.id,providerKey:'quotation',scopeKey:scope.key})).items.some(row=>row.id===project.id))
+ assert((await templates.catalog()).scopes.some(row=>row.key===scope.key))
+ const firstDesign={...base,title:'Project quotation',terms:'Project-specific wording'}
+ await templates.publish({companyId:company.id,providerKey:'quotation',scope,version:0,content:firstDesign,reviewed:true})
+ let defaults=await staffCrm.quotationDefaults(deal.id)
+ assert.equal(defaults.content.title,'Project quotation');assert.equal(defaults.companyDesign.scope.id,project.id)
+ // Company and project may both have version 1; scope identity is mandatory.
+ await assert.rejects(staffCrm.saveQuotation(deal.id,{content:content(),companyDesignVersion:1}),status(409))
+ const q=await staffCrm.saveQuotation(deal.id,{content:content(),companyDesignVersion:1,companyDesignScope:scope})
+ const saved=await crm.getQuotation(q.id),frozen=JSON.stringify(saved.snapshot)
+ const child=await root.realEstateProject.create({data:{tenantId:tenant,parentId:project.id,name:'Child phase',code:'QUOTE-CHILD'}})
+ const leaf=await root.realEstateProject.create({data:{tenantId:tenant,parentId:child.id,name:'Nested phase',code:'QUOTE-LEAF'}})
+ await root.realEstateOpportunityContext.update({where:{tenantId_opportunityId:{tenantId:tenant,opportunityId:deal.id}},data:{subprojectId:leaf.id}})
+ defaults=await staffCrm.quotationDefaults(deal.id);assert.equal(defaults.companyDesign.scope.id,project.id)
+ const childScope={key:scope.key,id:child.id},childInitial=await templates.get(company.id,'quotation',childScope)
+ assert.equal(childInitial.content.title,'Project quotation')
+ await templates.publish({companyId:company.id,providerKey:'quotation',scope:childScope,version:0,content:{...firstDesign,title:'Child design'},reviewed:true})
+ defaults=await staffCrm.quotationDefaults(deal.id);assert.equal(defaults.content.title,'Child design');assert.equal(defaults.companyDesign.scope.id,child.id)
+ await assert.rejects(staffCrm.saveQuotation(deal.id,{content:content(),companyDesignVersion:1,companyDesignScope:scope}),status(409))
+ // Saving an existing quotation normally preserves its own previously chosen design.
+ await staffCrm.saveQuotation(deal.id,{content:saved.snapshot.content,version:q.version},q.id)
+ assert.equal((await crm.getQuotation(q.id)).snapshot.companyDesign.scope.id,project.id)
+ assert.equal(JSON.stringify((await crm.getQuotation(q.id,1)).snapshot),frozen)
+ await templates.publish({companyId:company.id,providerKey:'quotation',scope:childScope,version:1,content:{...firstDesign,enabled:false},reviewed:true})
+ assert.equal((await staffCrm.quotationDefaults(deal.id)).companyDesign.scope.id,project.id)
+ await templates.publish({companyId:company.id,providerKey:'quotation',scope,version:1,content:{...firstDesign,enabled:false},reviewed:true})
+ defaults=await staffCrm.quotationDefaults(deal.id);assert.equal(defaults.companyDesign.scope,undefined);assert.equal(defaults.content.title,'Company default')
+ const foreignCompany=await root.businessCompany.findFirstOrThrow({where:{tenantId:otherTenant}})
+ await assert.rejects(templates.get(foreignCompany.id,'quotation',scope),status(404))
+ await assert.rejects(foreign.quotationDefaults(deal.id),status(404))
+ await assert.rejects(applicationDocumentTemplates(db,{tenantId:tenant,userId:staff.id}).publish({companyId:company.id,providerKey:'quotation',scope,version:2,content:firstDesign,reviewed:true}),status(403))
+ await assert.rejects(templates.publish({companyId:company.id,providerKey:'quotation',scope,version:0,content:firstDesign,reviewed:true}),status(409))
+ await assert.rejects(root.realEstateQuotationTemplate.updateMany({where:{tenantId:tenant,projectId:project.id},data:{content:base}}),/immutable|append|changed|update/i)
+ assert.equal(await unscoped.realEstateQuotationTemplate.count(),0)
+ assert.equal(JSON.stringify((await crm.getQuotation(q.id,1)).snapshot),frozen)
+})
+
+test('project designs reject another company, archived projects and disabled modules without widening staff access',async()=>{
+ const {applicationDocumentTemplates}=require('../application/order-documents/service.ts')
+ const templates=applicationDocumentTemplates(db,{tenantId:tenant,userId:admin.id})
+ const company=await root.businessCompany.findFirstOrThrow({where:{tenantId:tenant,isInitial:true}})
+ const second=await root.businessCompany.create({data:{tenantId:tenant,name:'Separate issuer',code:'QUOTE-ISSUER'}})
+ const office=await root.businessOffice.create({data:{tenantId:tenant,companyId:second.id,name:'Separate office',code:'QUOTE-OFFICE'}})
+ const isolated=await root.realEstateProject.create({data:{tenantId:tenant,officeId:office.id,name:'Separate issuer project',code:'QUOTE-OTHER'}})
+ const scope={key:'real-estate-project',id:isolated.id},base=(await templates.get(second.id,'quotation',scope)).content
+ await assert.rejects(templates.get(company.id,'quotation',scope),status(404))
+ assert(!(await templates.scopeCatalog({companyId:company.id,providerKey:'quotation',scopeKey:scope.key})).items.some(row=>row.id===isolated.id))
+ await assert.rejects(templates.publish({companyId:company.id,providerKey:'quotation',scope,version:0,content:base,reviewed:true}),status(404))
+ // Native validation independently prevents attaching another company's design.
+ await assert.rejects(root.realEstateQuotationTemplate.create({data:{tenantId:tenant,companyId:company.id,projectId:isolated.id,providerKey:'quotation',version:1,content:base,createdBy:admin.id}}),/active project in the issuing company/i)
+ await templates.publish({companyId:second.id,providerKey:'quotation',scope,version:0,content:{...base,enabled:true},reviewed:true})
+ // A separate issuer's enabled override cannot affect this opportunity.
+ assert.equal((await staffCrm.quotationDefaults(deal.id)).content.title,'Company default')
+ await root.realEstateProject.update({where:{id:isolated.id},data:{archived:true}})
+ await assert.rejects(templates.publish({companyId:second.id,providerKey:'quotation',scope,version:1,content:base,reviewed:true}),status(409))
+ assert(!(await templates.scopeCatalog({companyId:second.id,providerKey:'quotation',scopeKey:scope.key})).items.some(row=>row.id===isolated.id))
+ await root.tenantModule.update({where:{tenantId_key:{tenantId:tenant,key:'realEstate'}},data:{enabled:false}})
+ try{
+  assert(!(await templates.catalog()).scopes.some(row=>row.key===scope.key))
+  await assert.rejects(templates.get(second.id,'quotation',scope),status(403))
+  await assert.rejects(templates.scopeCatalog({companyId:second.id,providerKey:'quotation',scopeKey:scope.key}),status(403))
+ }finally{await root.tenantModule.update({where:{tenantId_key:{tenantId:tenant,key:'realEstate'}},data:{enabled:true}})}
+ assert.equal(await unscoped.realEstateQuotationTemplate.count(),0)
+})

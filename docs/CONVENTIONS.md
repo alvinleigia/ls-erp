@@ -1,5 +1,36 @@
 # Base Conventions
 
+## Quotation design scopes (P13S)
+
+- Shared document settings accept registered scope adapters; native addon tables
+  retain foreign keys and source ownership. Real Estate resolves the nearest
+  enabled latest ancestor design within the opportunity's issuing company.
+- Bind explicit quotation design refreshes to both scope identity and version.
+  Normal edits retain frozen revision designs and issued PDF archives.
+  Publication never grants project access or changes commercial terms.
+  See `PROJECT_QUOTATION_DESIGNS_P13S.md`.
+
+## Quotation item presentation (P13S)
+
+- Catalogue addons normalise bounded document details and physical measures from
+  accepted evidence into each new quotation revision. Retained references use
+  their saved evidence; rendering never queries live catalogue/property data.
+  Keep Real Estate field names and evidence validation inside that addon.
+- Equivalent rates are informational: derive them from the saved line base amount
+  and accepted measure using integer arithmetic; label rounded values Approx.
+  Never turn a unique-unit quantity of 1 into an area-based commercial quantity.
+- Replacing a pricing-summary section requires every registered amount field and
+  the pending-charge notice. Template formatting cannot suppress unknown extras.
+- Explicit table padding adjusts row geometry and text baselines together;
+  absent padding preserves existing geometry. See `QUOTATION_PAYMENT_PLAN_P13S.md`.
+- Reference-driven appearance uses opt-in shared style/layout data: vector panel
+  backgrounds, banded table headers/rows, final-row emphasis, accent rules and
+  split sign-off. Preserve every repeating source row and pending-charge notice.
+  Continuation headings use full-page coordinates even when columns create pages;
+  account for their height before splitting tables. Preview banners never enter
+  issued documents. Digital/letterhead copies retain identical body/background
+  geometry; absent new options retain old defaults and archived bytes.
+
 ## Daily call reporting (P13S)
 
 - Reuse the shared call outcome registry for completion validation, counters and

@@ -8,6 +8,26 @@ const {orderAcknowledgement}=require('../modules/sales-orders/document-provider.
 const catalog=orderTemplateCatalog,content={...orderAcknowledgement.defaults,title:'QA Editable Booking',opening:'Accepted opening.',terms:'Approved sample terms.'}
 const field=key=>({type:'documentField',attrs:{key}}),paragraph=(...content)=>({type:'paragraph',content})
 
+test('reference section display options round-trip and split tables cannot create nested columns',()=>{
+ const layout=starterDocumentLayout(catalog),section=layout.content.find(n=>n.type==='documentSection')
+ section.attrs={...section.attrs,labelValue:true,panel:true,tableColumns:2,squareSeparators:true,highlightSummary:true}
+ const parsed=validateDocumentLayout(layout,catalog),payload=sampleDocument(content,catalog,{id:'qa',name:'QA'})
+ const resolved=resolveDocumentLayout(parsed,catalog,{"template.opening":content.opening,"template.terms":content.terms},payload.blocks)
+ assert(resolved.find(n=>n.type==='section'&&n.tableColumns===2&&n.panel&&n.labelValue&&n.squareSeparators&&n.highlightSummary))
+ const bad=structuredClone(layout);bad.content[bad.content.indexOf(bad.content.find(n=>n.type==='documentSection'))].attrs.tableColumns=3
+ assert(!documentLayoutSchema.safeParse(bad).success)
+ const nested={type:'doc',content:[{type:'documentColumns',content:[{type:'documentColumn',content:[section]}]}]}
+ assert(!documentLayoutSchema.safeParse(nested).success)
+})
+
+test('labels above values are optional section formatting and survive layout resolution',()=>{
+ const layout=starterDocumentLayout(catalog),node=layout.content.find(n=>n.type==='documentSection')
+ node.attrs={...node.attrs,compact:true,labelsAbove:true}
+ const before=JSON.stringify(layout),body=resolveDocumentLayout(layout,catalog,{'template.opening':'','template.terms':''},[])
+ assert(body.some(n=>n.type==='section'&&n.compact&&n.labelsAbove));assert.equal(JSON.stringify(layout),before)
+ node.attrs.labelsAbove='unsupported';assert.equal(documentLayoutSchema.safeParse(layout).success,false)
+})
+
 test('bounded inline font sizes preserve literal text, dynamic fields and other marks without changing source values',()=>{
  const layout=starterDocumentLayout(catalog),size={type:'fontSize',attrs:{size:8}},marks=[{type:'bold'},{type:'italic'},{type:'underline'},{type:'superscript'},{type:'link',attrs:{href:'https://example.test'}},size]
  layout.content.unshift(paragraph({type:'text',text:'Small terms',marks},{...field('customer.name'),marks:[size]}))

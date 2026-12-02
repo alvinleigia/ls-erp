@@ -44,7 +44,7 @@ const json = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringif
 const page = <T>(items: T[], total: number, q: { page: number; pageSize: number }) => ({ items, total, page: q.page, pageSize: q.pageSize, totalPages: Math.max(1, Math.ceil(total / q.pageSize)) })
 function calculate(content: QuotationContent) { try { return calculateQuotation(content) } catch (error) { throw new BusinessError(400, (error as Error).message) } }
 const activeTemplatesOnly = (actor: BusinessActor) => recordLimits(actor, "quotationTemplates").includes("ACTIVE")
-export function createQuotationService({ run: checkedRun, audit, opportunityScope, documentContext, readTerms, resolveItems, participants }: QuotationDependencies) {
+export function createQuotationService({ run: checkedRun, audit, opportunityScope, documentContext, readTerms, resolveItems, participants, designOverride }: QuotationDependencies) {
   function run<T>(requirement: Requirement, operation: (tx: Tx, actor: BusinessActor, paymentPlans: boolean) => Promise<T>) {
     return checkedRun(requirement, async (tx, actor) => {
       const flags = await tx.tenantModule.findMany({ where: { tenantId: actor.tenantId } })
@@ -76,7 +76,7 @@ export function createQuotationService({ run: checkedRun, audit, opportunityScop
       return run({any:["quotations.create","quotations.edit"]}, async (tx, actor, paymentPlans) => {
         const row = await opportunity(tx, actor, opportunityId)
         const company = await officeDocumentDefaults(tx, actor.tenantId, row.officeId)
-        const companyDesign = await readQuotationCompanyDesign(tx, actor.tenantId, company)
+        const companyDesign = await designOverride?.(tx,actor,row.id,company)??await readQuotationCompanyDesign(tx, actor.tenantId, company)
         const term = createTermResolver(await readTerms?.(tx, actor) || {})
         const context = await documentContext?.(tx, actor, row.id, term) || []
         return { companyDesign, paymentPlansEnabled: paymentPlans, opportunity: row.title, context, content: { ...emptyQuotationContent, ...(companyDesign?{layout:companyDesign.content.layout,appearance:companyDesign.content.appearance}:{}), title: companyDesign?.content.title ?? term("salesDocuments.quotation.singular", emptyQuotationContent.title), supplierName: company.name, website: company.settings.website, bank: company.settings.bank, currency: row.currency, lines: [{ description: row.title, quantity: "1", unit: "", rate: row.amount.toString() }] } }
@@ -186,8 +186,8 @@ export function createQuotationService({ run: checkedRun, audit, opportunityScop
         if (data.companyDesignVersion === null) companyDesign = undefined
         else if (!prior || data.companyDesignVersion !== undefined) {
           const company = await officeDocumentDefaults(tx, actor.tenantId, row.officeId)
-          const current = await readQuotationCompanyDesign(tx, actor.tenantId, company)
-          requireQuotationDesignVersion(current, data.companyDesignVersion)
+          const current = await designOverride?.(tx,actor,row.id,company)??await readQuotationCompanyDesign(tx, actor.tenantId, company)
+          requireQuotationDesignVersion(current, data.companyDesignVersion,data.companyDesignScope)
           companyDesign = !prior && data.companyDesignVersion === undefined && acceptedContent.layout ? undefined : current ?? undefined
           if (companyDesign && !acceptedContent.layout) acceptedContent = { ...acceptedContent, layout: companyDesign.content.layout, appearance: companyDesign.content.appearance }
         }

@@ -35,6 +35,23 @@ test('two and three columns align at the top, respect bounds and leave following
  assert(calls.every(row=>row.y>=34&&row.x>=42&&row.x+row.font.widthOfTextAtSize(row.text,row.size)<=553.1))
 })
 
+test('bounded wider-column presets preserve accepted content and leave two equal detail columns',async t=>{
+ const calls=capture(t),row=columns([p('Customer')],[p('Dates')],[p('Unit')])
+ row.attrs={balance:'first-wide'}
+ const layout={type:'doc',content:[row]},fields={fields:[],sections:[]}
+ assert.doesNotThrow(()=>validateDocumentLayout(layout,fields))
+ assert.equal(resolveDocumentLayout(layout,fields,{},[])[0].balance,'first-wide')
+ for(const balance of ['arbitrary','2:1:1'])assert.equal(documentLayoutSchema.safeParse({type:'doc',content:[{...row,attrs:{balance}}]}).success,false)
+ for(const balance of ['first-wide','last-wide']){
+  calls.length=0
+  const value=base([{type:'columns',balance,columns:[[textFlow('FIRST')],[textFlow('SECOND')],[textFlow('THIRD')]]},textFlow('AFTER')]),before=JSON.stringify(value)
+  await renderBusinessDocument(value,true);assert.equal(JSON.stringify(value),before)
+  const x=['FIRST','SECOND','THIRD'].map(text=>calls.find(r=>r.text===text).x),unit=(511-36)/4
+  assert(Math.abs(x[1]-x[0]-(balance==='first-wide'?2*unit:unit)-18)<.01)
+  assert(Math.abs(x[2]-x[1]-unit-18)<.01)
+ }
+})
+
 test('independent long columns share continuation pages, preserve every row and keep repeated table headers/footer safe',async t=>{
  const calls=capture(t),table={type:'section',blocks:[{title:'Repeated source',table:{headings:['Entry','Value'],widths:[2,1],rows:Array.from({length:85},(_,i)=>[`ROW_${i}`,'100.00'])}}],alignEnd:1}
  const body=[{type:'columns',columns:[[table],[textFlow(Array.from({length:120},(_,i)=>`RIGHT_${i}`).join('\n'))]]},textFlow('AFTER_ALL_COLUMNS')]

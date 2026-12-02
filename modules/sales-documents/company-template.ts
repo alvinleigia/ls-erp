@@ -8,7 +8,7 @@ import { quotationLayoutCatalog } from "./quotation-layout-catalog"
 import { quotationLayoutSample } from "./quotation-layout-sample"
 import { quotationLayoutDocument } from "./quotation-layout"
 
-export type QuotationCompanyDesign = { companyId: string; version: number; content: DocumentContent }
+export type QuotationCompanyDesign = { companyId: string; scope?: { key: string; id: string; name: string }; version: number; content: DocumentContent }
 
 // The caller must first authorize the opportunity and resolve its native office.
 // Template permissions govern publication; using a design grants no settings access.
@@ -20,8 +20,8 @@ export async function readQuotationCompanyDesign(tx: Prisma.TransactionClient, t
   return { companyId: company.id, version: row.version, content: resolveCompanyDocumentContent({ ...content, layout: content.layout ?? starterDocumentLayout(quotationLayoutCatalog) }, company.settings) } satisfies QuotationCompanyDesign
 }
 
-export function requireQuotationDesignVersion(design: QuotationCompanyDesign | null, version: number | undefined) {
-  if (version !== undefined && design?.version !== version) throw new BusinessError(409, "The company quotation design changed or was disabled. Load the company design again before saving; your quotation is retained.")
+export function requireQuotationDesignVersion(design: QuotationCompanyDesign | null, version: number | undefined, scope?: {key:string;id:string}) {
+  if (version !== undefined && (design?.version !== version || (design?.scope?.key??"")!==(scope?.key??"") || (design?.scope?.id??"")!==(scope?.id??""))) throw new BusinessError(409, "The quotation design or its project changed or was disabled. Load the current design again before saving; your quotation is retained.")
 }
 
 export const quotationCompanyTemplate: DocumentTypeInfo = {

@@ -1,3 +1,37 @@
+## P13S project quotation overrides (2026-12-02)
+
+Company quotation defaults now support native project overrides through the
+shared template editor. New quotations inherit the nearest enabled project or
+ancestor override before falling back to their issuing company design. Disabling
+an override restores inheritance. Scope/version checks reject stale selections;
+ordinary edits and issued archives keep their frozen presentation. Native addon
+storage, source-bound use and project audit registration preserve existing access
+boundaries. The additive migration has been rehearsed only in a disposable local
+database. No production data or settings have been changed.
+See [PROJECT_QUOTATION_DESIGNS_P13S.md](PROJECT_QUOTATION_DESIGNS_P13S.md).
+
+## P13S quotation/payment-plan presentation (2026-12-02)
+
+The Ewissen reference was compared with the current company template and a saved
+quotation using read-only requests. A client-specific editable draft uses the
+shared editor and renderer; it does not install a company-specific PDF engine.
+The optional item-specification section uses bounded, frozen addon facts and an
+accepted physical measure. Informational equivalent rates never alter commercial
+quantity or calculations. Compact pricing fields retain all totals and the
+pending-charge notice. Table-row padding is an optional shared style control;
+existing appearance remains unchanged when it is absent. No migration, company
+publication, client-record edit or deployment is included in this local work.
+The subsequent `design.pdf` reference is supported by opt-in shared charcoal/
+orange styling, grey information panels, dark striped tables, emphasized totals,
+split sign-off and automatic continuation headings. Every dynamic row is retained;
+the sample spans two pages and longer content continues naturally. Preview-only
+banners and vector panels preserve the ordinary digital/letterhead distinction.
+The latest requested refinements also include muted/right-aligned fact rows,
+structured orange square separators, dynamic two-column summary tables, a
+highlighted instalment total and a rounded registration/QR card. These remain
+editable section settings; all accepted rows and financial values are retained.
+See [QUOTATION_PAYMENT_PLAN_P13S.md](QUOTATION_PAYMENT_PLAN_P13S.md).
+
 ## P13S daily call report - locally verified (2026-12-02)
 
 Activities now includes Daily call report, with shortcuts from the dashboard,
