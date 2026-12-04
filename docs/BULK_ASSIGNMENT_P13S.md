@@ -2,16 +2,21 @@
 
 Enquiries and the opportunity List view support selecting specific records,
 choosing one staff member, reviewing the count and confirming reassignment.
+Checkbox columns are absent by default. Use **Actions > Assign records** to
+enter selection mode; **Cancel selection** (in the menu or selection bar) removes
+the column again. Cancelling the review dialog keeps the current selection so
+staff can adjust it without restarting. Finishing assignment exits selection mode.
 Selection is limited to the current page (with a 100-record safety cap) and
-clears when changing pages, page size, search/filters or refreshing. The toolbar
-states the page scope; confirmation lists the selected records and target staff.
+clears and exits selection mode when changing pages, page size, search/filters
+or refreshing. Switching between Kanban and List also exits selection mode.
+The toolbar states the page scope; confirmation lists the selected records and target staff.
 No implicit “all matching” write is performed. The list keeps its existing
 pagination after completion. Old rows cannot be selected while a new page loads.
 
 ## Shared contracts
 
-- `components/erp/bulk-assignment.tsx` owns selection checkboxes, the confirmation
-  dialog, progress and per-record results. Resource adapters supply the endpoint,
+- `components/erp/bulk-assignment.tsx` owns the Actions menu, selection
+  checkboxes, the confirmation dialog, progress and per-record results. Resource adapters supply the endpoint,
   staff selector and explanation. No industry-specific model is imported.
 - `platform/assignments` validates explicit IDs, optimistic versions and a staff
   ID; requests contain at most 20 distinct records. Each adapter reauthorizes and
@@ -50,7 +55,7 @@ entry. No new permission, migration or existing-data backfill is required.
 
 ## Verification
 
-After `npm.cmd run build`, `npm.cmd run test:bulk-assignment` creates an isolated local PostgreSQL database,
+After a fresh local build, `npm.cmd run test:bulk-assignment` creates an isolated local PostgreSQL database,
 runs the shared contract and native runtime-role integration checks, then runs
 the desktop/mobile browser flow. Hosted tenant data and credentials are not used.
 The browser flow covers both lists, cancellation, page/page-size selection resets,
@@ -62,3 +67,13 @@ the four shared assignment tests). TypeScript, targeted lint and the optimized
 build passed. Screenshots were reviewed and disposable test databases removed.
 Hosted rollout is verified separately against the released commit and aliases;
 these automated checks do not modify hosted business records.
+
+### On-demand selection verification (2026-12-04)
+
+The updated desktop/mobile browser flow passed against a fresh optimized build,
+including hidden columns, both cancel controls, disabled empty assignment,
+page/page-size/search/refresh/view resets, review cancellation, stale rows,
+20-record batching and staff permission denial. The 13 shared/runtime checks,
+TypeScript and targeted lint passed. Desktop and mobile screenshots were inspected,
+including the mobile Actions dropdown and resolved table after cancellation.
+Disposable databases were removed. No migration, hosted write or deployment.

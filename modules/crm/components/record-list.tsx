@@ -1,7 +1,7 @@
 "use client"
 import { enquiryStatusLabel } from "@/modules/crm/display-labels"
 import { RecordDatasetFilter, useRecordDataset } from "@/components/erp/record-dataset"
-import { assignmentSelectionColumn, BulkAssignment, useAssignmentSelection } from "@/components/erp/bulk-assignment"
+import { AssignmentActions, assignmentSelectionColumn, BulkAssignment, useAssignmentSelection } from "@/components/erp/bulk-assignment"
 import { useBusinessModules } from "@/platform/module-provider"
 import { useListState } from "@/components/erp/list-navigation"
 import { useTerminology } from "@/platform/terminology/provider"
@@ -125,7 +125,7 @@ export function RecordList({ kind, enquiryId, accountId, extensionReferences, he
     ]
   }, [kind, formatDate, completing, complete, term])
   const table = useReactTable({
-    data: items, columns: mayAssign ? [assignmentSelectionColumn<Row>(selection, row => row.version ? { id: row.id, version: row.version, label: row.title || "Enquiry" } : null, loading || loadedQuery !== queryString), ...columns] : columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, manualFiltering: true,
+    data: items, columns: mayAssign && selection.enabled ? [assignmentSelectionColumn<Row>(selection, row => row.version ? { id: row.id, version: row.version, label: row.title || "Enquiry" } : null, loading || loadedQuery !== queryString), ...columns] : columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, manualFiltering: true,
     rowCount: total, state: { pagination, globalFilter: search },
     onPaginationChange: updater => setPagination(previous => {
       const next = typeof updater === "function" ? updater(previous) : updater
@@ -148,6 +148,7 @@ export function RecordList({ kind, enquiryId, accountId, extensionReferences, he
         <FormField id="salesperson-filter" label="Salesperson"><RecordSelect id="salesperson-filter" endpoint="/api/crm/assignees" value={assignedUserId} onChange={value => { setAssignedUserId(value); setPagination(previous => ({ ...previous, pageIndex: 0 })) }} placeholder="All accessible salespeople" /></FormField>
         <CustomFieldFilter resource="enquiry" value={customFilter} onChange={next => { setCustomFilter(next); setPagination(previous => ({ ...previous, pageIndex: 0 })) }} />
       </Filters>}
+      {mayAssign && <AssignmentActions selection={selection} disabled={loading || loadedQuery !== queryString || !!error} />}
       {kind === "enquiries" && <ExportButton requirement="enquiries.export" href={`/api/crm/enquiries/export?${queryString}`} filename="enquiries.csv" disabled={loading || !!error || !total} />}
     </TableToolbar>
     {error && <p className="text-destructive" role="alert">{error} <Button variant="link" onClick={() => setRevision(value => value + 1)}>Retry</Button></p>}

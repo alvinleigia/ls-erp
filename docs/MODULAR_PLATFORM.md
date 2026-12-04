@@ -1,3 +1,12 @@
+## P13S on-demand bulk assignment controls (2026-12-04)
+
+Enquiries and Opportunities List now use the shared **Actions > Assign records**
+menu. Normal browsing has no checkbox column. Selection is temporary and page
+scoped: cancel, completion, pagination, filters, refresh and Kanban/List changes
+remove it. The existing review, bounded batches, native access/version checks,
+inherited-work handoff and mandatory audit are unchanged. No migration or data
+backfill is required. See [BULK_ASSIGNMENT_P13S.md](BULK_ASSIGNMENT_P13S.md).
+
 ## P13S project quotation overrides (2026-12-02)
 
 Company quotation defaults now support native project overrides through the

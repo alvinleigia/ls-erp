@@ -1,8 +1,9 @@
 "use client"
 import * as React from "react"
 import type { ColumnDef } from "@tanstack/react-table"
-import { UserRoundPlus } from "lucide-react"
+import { ChevronDown, UserRoundPlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Checkbox } from "./controls"
 import { FormField } from "@/components/form-field"
@@ -12,24 +13,34 @@ import { ASSIGNMENT_BATCH_SIZE, ASSIGNMENT_SELECTION_LIMIT, type AssignmentRecor
 
 export function useAssignmentSelection(scopeKey: string, pagination: { pageIndex: number; pageSize: number }) {
   const key = JSON.stringify([scopeKey, pagination.pageIndex, pagination.pageSize])
-  const [state, setState] = React.useState<{ key: string; records: Record<string, AssignmentRecord> }>({ key, records: {} })
+  const [state, setState] = React.useState<{ key: string; enabled: boolean; records: Record<string, AssignmentRecord> }>({ key, enabled: false, records: {} })
   // Selection belongs to one page, page size and set of filters only.
-  if (state.key !== key) setState({ key, records: {} })
-  const records = state.key === key ? state.records : {}
+  if (state.key !== key) setState({ key, enabled: false, records: {} })
+  const enabled = state.key === key && state.enabled
+  const records = enabled ? state.records : {}
   return {
-    records, selected: Object.values(records),
-    clear: () => setState({ key, records: {} }),
+    enabled, records, selected: Object.values(records),
+    start: () => setState({ key, enabled: true, records: {} }),
+    cancel: () => setState({ key, enabled: false, records: {} }),
     toggle: (items: AssignmentRecord[], checked: boolean) => setState(previous => {
+      if (previous.key !== key || !previous.enabled) return previous
       const next = { ...(previous.key === key ? previous.records : {}) }
       for (const item of items) {
         if (!checked) delete next[item.id]
         else if (next[item.id] || Object.keys(next).length < ASSIGNMENT_SELECTION_LIMIT) next[item.id] = item
       }
-      return { key, records: next }
+      return { key, enabled: true, records: next }
     }),
   }
 }
 type Selection = ReturnType<typeof useAssignmentSelection>
+export function AssignmentActions({ selection, disabled = false }: { selection: Selection; disabled?: boolean }) {
+  return <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline" disabled={disabled}>Actions<ChevronDown className="size-4" aria-hidden="true" /></Button></DropdownMenuTrigger>
+    <DropdownMenuContent align="end">
+      {selection.enabled ? <DropdownMenuItem onSelect={selection.cancel}>Cancel selection</DropdownMenuItem> : <DropdownMenuItem onSelect={selection.start}><UserRoundPlus className="mr-2 size-4" aria-hidden="true" />Assign records</DropdownMenuItem>}
+    </DropdownMenuContent>
+  </DropdownMenu>
+}
 export function assignmentSelectionColumn<T>(selection: Selection, record: (row: T) => AssignmentRecord | null, disabled = false): ColumnDef<T> {
   return {
     id: "assignment-selection", enableSorting: false, enableHiding: false,
@@ -76,15 +87,15 @@ export function BulkAssignment({ selection, endpoint, assigneeEndpoint, label, h
       done.push(...records.filter(item => !processed.has(item.id)).map(item => ({ id: item.id, status: "notProcessed" as const, message: "Not confirmed. Refresh before retrying." })))
       setResults([...done])
     } finally {
-      if (alive.current) { setBusy(false); selection.clear(); onChanged() }
+      if (alive.current) { setBusy(false); selection.cancel(); onChanged() }
     }
   }
   const assigned = results.filter(row => row.status === "assigned").length, unchanged = results.filter(row => row.status === "unchanged").length
   return <>
-    {!!selection.selected.length && <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/30 px-3 py-2" role="region" aria-label="Selected records">
-      <span className="text-sm font-medium">{selection.selected.length} selected on this page</span>
-      <Button size="sm" onClick={begin}><UserRoundPlus className="size-4" />Assign selected</Button>
-      <Button size="sm" variant="ghost" onClick={selection.clear}>Clear selection</Button>
+    {selection.enabled && <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/30 px-3 py-2" role="region" aria-label="Selected records">
+      <span className="text-sm font-medium">{selection.selected.length ? `${selection.selected.length} selected on this page` : "Select records on this page to assign"}</span>
+      <Button size="sm" disabled={!selection.selected.length} onClick={begin}><UserRoundPlus className="size-4" />Assign selected</Button>
+      <Button size="sm" variant="ghost" onClick={selection.cancel}>Cancel selection</Button>
       <InfoHelp title="Record selection">Only records on this page can be selected, up to {ASSIGNMENT_SELECTION_LIMIT}. Changing pages, page size, filters or refreshing clears the selection.</InfoHelp>
     </div>}
     <Dialog open={open} onOpenChange={next => { if (!busy) setOpen(next) }}><DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
