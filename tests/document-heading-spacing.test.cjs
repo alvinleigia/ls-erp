@@ -46,3 +46,10 @@ test('intentional empty editor paragraphs still add space when built-in heading 
  const c=capture(t);await renderBusinessDocument(base([heading('Same heading'),text('After text')]),true);const split=c.text.length;await renderBusinessDocument(base([heading('Same heading'),text(''),text('After text')]),true);
  const first=c.text.slice(0,split),second=c.text.slice(split),plain=first.find(r=>r.text==='After'),spaced=second.find(r=>r.text==='After');assert(plain.y-spaced.y>=9);assert.equal(first.find(r=>r.text==='Same').y,second.find(r=>r.text==='Same').y);
 });
+
+test('normal wording clears column cards and empty source titles do not add invisible heading space',async t=>{
+ const c=capture(t),panels=require('../platform/documents/pdf-panels.ts'),backgrounds=[],add=panels.addPdfPanels;t.mock.method(panels,'addPdfPanels',(pdf,items)=>{backgrounds.push(...items);return add(pdf,items)});
+ await renderBusinessDocument(base([{type:'columns',panel:true,columns:[[text('Customer')],[text('Booking')]]},text('Opening wording'),{type:'section',highlightSummary:true,blocks:[{title:'',paragraphs:['Requested: 100.00'],summary:{label:'Requested',value:'100.00',paragraphIndex:0}}]},heading('Following heading'),table()]),true);
+ const card=backgrounds[0],summary=backgrounds[2],opening=c.text.find(r=>r.text==='Opening');assert.equal(backgrounds.length,3);assert(Math.abs(card.y-lineInk(opening,c.text).top-6)<.01);assert(Math.abs(lineInk(opening,c.text).bottom-(summary.y+summary.height)-6)<.01);
+ const h=c.text.find(r=>r.text==='Following');assert(Math.abs(summary.y-lineInk(h,c.text).top-4)<.01);
+});

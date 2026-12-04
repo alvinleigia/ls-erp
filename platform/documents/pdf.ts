@@ -92,6 +92,9 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
     if (afterHeading(topOffset) || !nativeSpacing || !bodySpacing) return
     if (contentEdge?.page === pageIndex) y = contentEdge.bottom - Math.max(6,blockAfter()) - topOffset
   }
+  function afterGroup() {
+    if (nativeSpacing && bodySpacing && contentEdge) pendingHeading = { ...contentEdge, gap: Math.max(6,blockAfter()) }
+  }
   function beforeHeading(topOffset: number, needed: number) {
     pendingHeading = undefined
     if (contentEdge?.page === pageIndex) y = contentEdge.bottom - style.headingSpacing! - topOffset
@@ -244,7 +247,7 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
     if (nativeHeading) pendingHeading = contentEdge ? { ...contentEdge, gap: style.headingSpacing! } : undefined
   }
   function section(title: string, following=49, align: "left" | "center" | "right" = "left") {
-    if (nativeSpacing && bodySpacing) { formatted({type:"heading",level:3,align,runs:[{text:title}]},following);return }
+    if (nativeSpacing && bodySpacing) { if(title.trim())formatted({type:"heading",level:3,align,runs:[{text:title}]},following);return }
     const before=style.spaceAfter!==undefined?0:style.spacing==="compact"?6:10,size=style.fontSize+1,face=style.headingRules!==undefined?variants.Bold:font,lines=wrap(title,width,size,face)
     ensure(before+lines.length*textLeading(size)+blockAfter(3)+following);y-=before;paragraph(title,size,ink,align,3,face)
     if(style.headingRules&&width===fullWidth){const baseline=y+textLeading(size)+blockAfter(3)-4,used=Math.min(width,face.widthOfTextAtSize(lines.at(-1)??"",size)),start=contentX+(align==="right"?width-used:align==="center"?(width-used)/2:0);page.drawLine({start:{x:start,y:baseline},end:{x:start+used,y:baseline},color:accent,thickness:.9})}
@@ -355,15 +358,16 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
     for(const [i,line]of right.entries())page.drawText(line,{x:contentX+width-10-face.widthOfTextAtSize(line,style.fontSize+1),y:startY-8-i*textLeading(style.fontSize+1),size:style.fontSize+1,font:face,color:ink})
     recordBottom(startY-height+9)
     y=startY-height-blockAfter()
+    afterGroup()
   }
   type SectionOptions=Omit<Extract<DocumentFlow[number],{type:"section"}>,"type"|"blocks">
   async function drawBlocks(blocks:DocumentPayload["blocks"],compact=false, options:SectionOptions={}){for (const block of blocks) {
     let following=49
     if(block.table&&!block.paragraphs?.length&&!compact){const t=block.table,total=t.widths.reduce((a,b)=>a+b,0),count=(row:string[])=>Math.max(...row.map((value,i)=>wrap(value,width*t.widths[i]/total-12,tableSize).length),1);following=Math.min(240,(count(t.headings)+count(t.rows[0]??t.headings))*tableLeading+30)}
     if(!options.hideTitle||!block.table)section(block.title,following,options.textAlign)
-    if(options.panel)ensure(90)
+    if(options.panel){afterHeading(style.fontSize);ensure(90)}
     const panelStart=pageIndex,panelY=y+style.fontSize,savedX=contentX,savedWidth=width
-    if(options.panel){afterHeading(style.fontSize);contentX+=10;width-=20;y-=10}
+    if(options.panel){contentX+=10;width-=20;y-=10}
     const summary=options.highlightSummary?block.summary:undefined
     if(summary&&block.paragraphs?.[summary.paragraphIndex]!==`${summary.label}: ${summary.value}`)throw new Error("Document summary must preserve its accepted paragraph.")
     for (const [index,text]of (block.paragraphs??[]).entries()) if(index!==summary?.paragraphIndex)paragraph(text,options.panel&&text===block.qrCode?8:style.fontSize,options.panel&&text===block.qrCode?muted:ink,options.textAlign??"left",compact?2:after)
@@ -400,6 +404,7 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
         panels.push({page:pages[index],x:savedX,y:panelBottom,width:savedWidth,height:panelTop-panelBottom})
       }
       recordBottom(Math.max(bottom,y-10));y-=10;contentX=savedX;width=savedWidth
+      afterGroup()
     }
   }}
   function drawIssuer() {
@@ -444,6 +449,7 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
         }
         recordBottom(Math.max(bottom,y-panelPadding));pendingHeading=undefined
         contentX=savedX;width=savedWidth;y-=panelPadding+Math.max(style.fontSize,blockAfter())
+        afterGroup()
       }else if(node.type==="columns") {
         if(node.columns.length<1||node.columns.length>3||node.columns.some(column=>column.some(child=>child.type==="columns"||child.type==="panel")))throw new BusinessError(400,"Use one to three columns without nested rows or panels.")
         const panelled=node.columnPanels?node.columnPanels.some(Boolean):!!node.panel,rowPadding=node.panel||node.columnPanels?.some(Boolean)?10:0
@@ -470,6 +476,7 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
         }
         contentX=savedX;width=savedWidth;pageIndex=endPage;page=pages[pageIndex];y=endY-panelPadding-blockAfter()
         contentEdge=endEdge;pendingHeading=undefined;if(panelled)recordBottom(Math.max(bottom,endY-panelPadding))
+        afterGroup()
       }else if(node.type==="issuer")drawIssuer()
       else if(node.type==="section")await drawBlocks(node.blocks,node.compact,node)
       else if(node.type==="pageBreak")nextPage()
