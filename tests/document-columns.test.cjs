@@ -114,3 +114,20 @@ test('table header emphasis is opt-in, uses bold width metrics and leaves data r
  const before=calls.length;await renderBusinessDocument(base([{type:'section',blocks:[{title:'Details',table:{headings:['Normal header'],widths:[1],rows:[['Normal value']]}}]}]),true)
  assert(calls.slice(before).filter(row=>row.text==='Normal header').every(row=>!row.font.name.includes('Bold')))
 })
+
+test('compact generated details use normal text alignment without losing repeated rows or moving numeric table cells',async t=>{
+ const calls=capture(t),catalog={fields:[],sections:[{key:'details',label:'Details',required:true}]},blocks=[{key:'details',title:'Details',paragraphs:['Accepted context'],table:{headings:['Label','Value'],widths:[1,2],rows:[['Project','First garden'],['Project','Second garden'],['Unit','106']]}}];
+ const layout={type:'doc',content:[{type:'documentSection',attrs:{key:'details',compact:true,boldLabels:true}}]},before=JSON.stringify(blocks);
+ const original=resolveDocumentLayout(layout,catalog,{},blocks);await renderBusinessDocument(base(original),true);const left=calls.filter(c=>['Accepted','Project:','Unit:'].includes(c.text));assert(left.every(c=>c.x===42));
+ for(const align of ['right','center']){
+  calls.length=0;const aligned=structuredClone(layout);aligned.content[0].attrs.textAlign=align;const body=resolveDocumentLayout(aligned,catalog,{},blocks);assert.equal(body[0].textAlign,align);await renderBusinessDocument(base(body),true);
+  for(const text of ['Details','Accepted context','Project: First garden','Project: Second garden','Unit: 106']){
+   assert(calls.map(c=>c.text).join(' ').replace(/\s+/g,' ').includes(text),text);
+  }
+  const units=calls.filter(c=>c.text==='Unit:'||c.text==='106'),min=Math.min(...units.map(c=>c.x)),max=Math.max(...units.map(c=>c.x+c.font.widthOfTextAtSize(c.text,c.size)));
+  if(align==='right')assert(Math.abs(max-553)<.01);else assert(Math.abs((min+max)/2-297.5)<.01);
+  assert.equal(calls.filter(c=>c.text==='Project:').length,2);
+ }
+ assert.equal(JSON.stringify(blocks),before);const bad=structuredClone(layout);bad.content[0].attrs.textAlign='justify';assert.equal(documentLayoutSchema.safeParse(bad).success,false);
+ calls.length=0;const table={type:'section',textAlign:'right',blocks,alignEnd:1};await renderBusinessDocument(base([table]),true);const value=calls.find(c=>c.text==='106');assert(Math.abs(value.x+value.font.widthOfTextAtSize(value.text,value.size)-547)<.01);
+})

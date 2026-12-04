@@ -179,10 +179,10 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
     if(line.length)flush();else if(marker){ensure(markerSize+7);page.drawText(marker,{x:contentX+indent-6-font.widthOfTextAtSize(marker,markerSize),y,size:markerSize,font,color:ink});y-=customSize?lineLeading(markerSize):leading}else if(style.lineHeight!==undefined||style.spaceAfter!==undefined){ensure(leading);y-=leading}y-=trailing
     if(headingRule)headingRule.page.drawLine({start:{x:headingRule.x,y:headingRule.y},end:{x:headingRule.end,y:headingRule.y},thickness:.9,color:accent})
   }
-  function section(title: string, following=49) {
+  function section(title: string, following=49, align: "left" | "center" | "right" = "left") {
     const before=style.spaceAfter!==undefined?0:style.spacing==="compact"?6:10,size=style.fontSize+1,face=style.headingRules!==undefined?variants.Bold:font,lines=wrap(title,width,size,face)
-    ensure(before+lines.length*textLeading(size)+blockAfter(3)+following);y-=before;paragraph(title,size,ink,"left",3,face)
-    if(style.headingRules&&width===fullWidth){const baseline=y+textLeading(size)+blockAfter(3)-4;page.drawLine({start:{x:contentX,y:baseline},end:{x:contentX+Math.min(width,face.widthOfTextAtSize(lines.at(-1)??"",size)),y:baseline},color:accent,thickness:.9})}
+    ensure(before+lines.length*textLeading(size)+blockAfter(3)+following);y-=before;paragraph(title,size,ink,align,3,face)
+    if(style.headingRules&&width===fullWidth){const baseline=y+textLeading(size)+blockAfter(3)-4,used=Math.min(width,face.widthOfTextAtSize(lines.at(-1)??"",size)),start=contentX+(align==="right"?width-used:align==="center"?(width-used)/2:0);page.drawLine({start:{x:start,y:baseline},end:{x:start+used,y:baseline},color:accent,thickness:.9})}
   }
   function table(headings: string[], rows: string[][], weights: number[], alignEnd = 0, boldHeader = false, highlightLastRow = false, segments: NonNullable<DocumentBlock["table"]>["segments"] = []) {
     const textOffset=style.tablePadding===undefined?-4:-4+(8-padding)/2
@@ -290,13 +290,13 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
   async function drawBlocks(blocks:DocumentPayload["blocks"],compact=false, options:SectionOptions={}){for (const block of blocks) {
     let following=49
     if(block.table&&!block.paragraphs?.length&&!compact){const t=block.table,total=t.widths.reduce((a,b)=>a+b,0),count=(row:string[])=>Math.max(...row.map((value,i)=>wrap(value,width*t.widths[i]/total-12,tableSize).length),1);following=Math.min(240,(count(t.headings)+count(t.rows[0]??t.headings))*tableLeading+30)}
-    if(!options.hideTitle||!block.table)section(block.title,following)
+    if(!options.hideTitle||!block.table)section(block.title,following,options.textAlign)
     if(options.panel)ensure(90)
     const panelStart=pageIndex,panelY=y+style.fontSize,savedX=contentX,savedWidth=width
     if(options.panel){contentX+=10;width-=20;y-=10}
     const summary=options.highlightSummary?block.summary:undefined
     if(summary&&block.paragraphs?.[summary.paragraphIndex]!==`${summary.label}: ${summary.value}`)throw new Error("Document summary must preserve its accepted paragraph.")
-    for (const [index,text]of (block.paragraphs??[]).entries()) if(index!==summary?.paragraphIndex)paragraph(text,options.panel&&text===block.qrCode?8:style.fontSize,options.panel&&text===block.qrCode?muted:ink,"left",compact?2:after)
+    for (const [index,text]of (block.paragraphs??[]).entries()) if(index!==summary?.paragraphIndex)paragraph(text,options.panel&&text===block.qrCode?8:style.fontSize,options.panel&&text===block.qrCode?muted:ink,options.textAlign??"left",compact?2:after)
     if (block.table) {
       if(compact){const t=block.table;for(const [rowIndex,row]of t.rows.entries()){
         if(options.labelValue&&rowIndex>0&&t.groupStarts?.includes(rowIndex)){
@@ -307,10 +307,10 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
         else if(row.length===2&&options.labelsAbove){
           const labelHeight=wrap(row[0],width,style.fontSize,options.boldLabels?variants.Bold:font).length*textLeading(style.fontSize)+blockAfter()
           ensure(Math.min(labelHeight+textLeading(style.fontSize)+7,top-bottom))
-          formatted({type:"paragraph",align:"left",runs:[{text:row[0],bold:!!options.boldLabels}]})
-          paragraph(row[1],style.fontSize,ink,"left",2)
-        }else if(row.length===2&&options.boldLabels)formatted({type:"paragraph",align:"left",runs:[{text:`${row[0]}: `,bold:true},{text:row[1]}]})
-        else paragraph(row.length===2?`${row[0]}: ${row[1]}`:row.map((cell,i)=>`${t.headings[i]}: ${cell}`).join(" | "),style.fontSize,ink,"left",2)
+          formatted({type:"paragraph",align:options.textAlign??"left",runs:[{text:row[0],bold:!!options.boldLabels}]})
+          paragraph(row[1],style.fontSize,ink,options.textAlign??"left",2)
+        }else if(row.length===2&&options.boldLabels)formatted({type:"paragraph",align:options.textAlign??"left",runs:[{text:`${row[0]}: `,bold:true},{text:row[1]}]})
+        else paragraph(row.length===2?`${row[0]}: ${row[1]}`:row.map((cell,i)=>`${t.headings[i]}: ${cell}`).join(" | "),style.fontSize,ink,options.textAlign??"left",2)
       };if(!t.rows.length)paragraph(t.headings.join(" | "))}
       else if(options.tableColumns&&block.table.rows.length>1){
         if(savedWidth!==fullWidth)throw new BusinessError(400,"Place a split table outside other columns.")

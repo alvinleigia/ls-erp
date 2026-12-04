@@ -137,3 +137,8 @@ Removing one background preserves row padding, text positions, dynamic sections
 and existing row defaults. It changes presentation only; saved issued files
 retain their original bytes. Column resizing preserves the retained column's
 background choice and all source content.
+
+Generated section paragraphs and compact labelled details use the normal
+Left/Center/Right toolbar controls, including repeated source rows. Numeric table
+column alignment remains independent. Unconfigured layouts keep left alignment;
+changing presentation never changes accepted facts or archived PDFs.

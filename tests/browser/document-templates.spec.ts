@@ -305,6 +305,8 @@ test('reference design styling and information panels remain editable and surviv
  await page.getByLabel('Split table into two columns',{exact:true}).check()
  await body.getByText('Section: Reference details',{exact:true}).click()
  await page.getByLabel('Compact labelled details',{exact:true}).check()
+ await page.getByRole('button',{name:'Right',exact:true}).click()
+ await expect(body.getByText('Section: Reference details',{exact:true}).locator('..')).toHaveCSS('text-align','right')
  await page.getByLabel('Labels left, values right',{exact:true}).check()
  await body.getByText('Section: Payment schedule',{exact:true}).click()
  await page.getByLabel('Accent square separators',{exact:true}).check()
@@ -319,6 +321,7 @@ test('reference design styling and information panels remain editable and surviv
  expect(state.previews[0].layout!.content.some(n=>n.type==='documentSection'&&n.attrs.key==='totals'&&n.attrs.highlightLastRow)).toBe(true)
  expect(state.previews[0].layout!.content.some(n=>n.type==='documentSection'&&n.attrs.key==='totals'&&n.attrs.tableColumns===2)).toBe(true)
  expect(state.previews[0].layout!.content.some(n=>n.type==='documentSection'&&n.attrs.key==='reference-details'&&n.attrs.labelValue)).toBe(true)
+ expect(state.previews[0].layout!.content.some(n=>n.type==='documentSection'&&n.attrs.key==='reference-details'&&n.attrs.textAlign==='right')).toBe(true)
  expect(state.previews[0].layout!.content.some(n=>n.type==='documentSection'&&n.attrs.key==='payment-schedule'&&n.attrs.squareSeparators&&n.attrs.highlightSummary)).toBe(true)
  expect(state.previews[0].layout!.content.some(n=>n.type==='documentSection'&&n.attrs.key==='registration'&&n.attrs.panel)).toBe(true)
 
