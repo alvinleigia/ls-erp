@@ -129,3 +129,11 @@ Private receipts, attempts and captures remain under ignored
 Run `npm.cmd run test:document-editor` for focused native coverage, adding
 `-- --browser` after a completed production build for the editor/issuance browser
 checks. Full surrounding coverage remains `npm.cmd run test:documents`.
+
+
+Individual column backgrounds (P13S): each column can inherit its row's panel
+setting or override it with the editor's Selected column background control.
+Removing one background preserves row padding, text positions, dynamic sections
+and existing row defaults. It changes presentation only; saved issued files
+retain their original bytes. Column resizing preserves the retained column's
+background choice and all source content.

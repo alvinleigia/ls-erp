@@ -2,9 +2,10 @@ import { Node, mergeAttributes, isNodeSelection, type Editor } from "@tiptap/cor
 
 export const DocumentColumn = Node.create({
   name: "documentColumn", isolating: true,
+  addAttributes: () => ({ panel: { default: null, rendered: false, parseHTML: element => element.dataset.panel === "true" ? true : element.dataset.panel === "false" ? false : null } }),
   content: "(paragraph | heading | bulletList | orderedList | documentSection | documentPageBreak | horizontalRule)+",
   parseHTML: () => [{ tag: "div[data-document-column]" }],
-  renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-document-column": "", class: "min-w-0 rounded border border-dashed p-2 break-words" }), 0],
+  renderHTML: ({ node, HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-document-column": "", "data-panel": node.attrs.panel == null ? "inherit" : String(node.attrs.panel), class: `min-w-0 rounded border border-dashed p-2 break-words ${node.attrs.panel === true ? "bg-muted/40" : ""}` }), 0],
 })
 export const DocumentColumns = Node.create({
   name: "documentColumns", group: "block", content: "documentColumn{1,3}", isolating: true,
@@ -12,7 +13,7 @@ export const DocumentColumns = Node.create({
   parseHTML: () => [{ tag: "div[data-document-columns]" }],
   renderHTML: ({ node, HTMLAttributes }) => {
     const weights=Array.from({length:node.childCount},(_,i)=>node.attrs.balance==="first-wide"&&i===0||node.attrs.balance==="last-wide"&&i===node.childCount-1?2:1)
-    return ["div", mergeAttributes(HTMLAttributes, { "data-document-columns": "", style:`--document-columns: ${weights.map(n=>`${n}fr`).join(" ")}`, class: `my-3 grid grid-cols-1 gap-3 sm:grid-cols-[var(--document-columns)] ${node.attrs.panel?"[&>[data-document-column]]:bg-muted/40 [&>[data-document-column]]:rounded-lg":""}` }), 0]
+    return ["div", mergeAttributes(HTMLAttributes, { "data-document-columns": "", style:`--document-columns: ${weights.map(n=>`${n}fr`).join(" ")}`, class: `my-3 grid grid-cols-1 gap-3 sm:grid-cols-[var(--document-columns)] ${node.attrs.panel?"[&>[data-panel=inherit]]:bg-muted/40 [&>[data-document-column]]:rounded-lg":""}` }), 0]
   },
 })
 
@@ -60,7 +61,7 @@ export function setDocumentColumns(editor: Editor, count: number) {
     const columns = Array.from({ length: row.node.childCount }, (_, index) => row.node.child(index).toJSON())
     const content = count === 1 ? columns.flatMap(column => column.content) : Array.from({ length: count }, (_, index) => {
       const blocks = index === count - 1 ? columns.slice(index).flatMap(column => column.content) : columns[index]?.content
-      return { type: "documentColumn", content: blocks?.length ? blocks : [{ type: "paragraph" }] }
+      return { type: "documentColumn", ...(columns[index]?.attrs ? { attrs: columns[index].attrs } : {}), content: blocks?.length ? blocks : [{ type: "paragraph" }] }
     })
     const replacement = count === 1 ? content : { type: "documentColumns", attrs: row.node.attrs, content }
     return editor.chain().focus().insertContentAt({ from: row.pos, to: row.pos + row.node.nodeSize }, replacement).setTextSelection(row.pos + (count === 1 ? 1 : 3)).run()

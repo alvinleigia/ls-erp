@@ -50,3 +50,19 @@ test('long repeated panel content continues safely and digital/letterhead copies
  const after=calls.find(n=>n.text==='AFTER_PANEL'),last=calls.find(n=>n.text==='ALLOCATION_89');assert.equal(after.page,last.page);assert(after.y<last.y)
  assert(calls.filter(n=>/^ALLOCATION_/.test(n.text)).every(n=>n.x>=52&&n.y>100&&n.x+n.font.widthOfTextAtSize(n.text,n.size)<=543.1))
 })
+
+test('individual column backgrounds inherit defaults and can be removed without moving text or changing source facts',async t=>{
+ const layout={type:'doc',content:[{...row([field('payment.amount')],[section('allocations')]),attrs:{panel:true}}]},source=JSON.stringify(layout),values={'payment.amount':'500.00'},blocks=[{key:'allocations',title:'Allocation',paragraphs:['Booking']}];
+ const inherited=resolveDocumentLayout(layout,catalog,values,blocks);assert.equal(inherited[0].columnPanels,undefined);
+ const plainRight=structuredClone(layout);plainRight.content[0].content[1].attrs={panel:false};
+ assert.doesNotThrow(()=>validateDocumentLayout(plainRight,catalog));const mixed=resolveDocumentLayout(plainRight,catalog,values,blocks);assert.deepEqual(mixed[0].columnPanels,[true,false]);
+ assert.deepEqual(documentFlowNodes(inherited),documentFlowNodes(mixed));assert.equal(JSON.stringify(layout),source);
+ for(const value of ['false',1,{colour:'red'}]){const bad=structuredClone(plainRight);bad.content[0].content[1].attrs.panel=value;assert.equal(documentLayoutSchema.safeParse(bad).success,false)}
+ const calls=[],backgrounds=[],draw=PDFPage.prototype.drawText,add=panels.addPdfPanels;
+ t.mock.method(PDFPage.prototype,'drawText',function(text,options){calls.push({text,...options});return draw.call(this,text,options)});
+ t.mock.method(panels,'addPdfPanels',(pdf,items)=>{backgrounds.push(...items);return add(pdf,items)});
+ await renderBusinessDocument(base(inherited),true);const originalPositions=calls.map(({text,x,y,size})=>({text,x,y,size}));assert.equal(backgrounds.length,2);
+ calls.length=0;backgrounds.length=0;await renderBusinessDocument(base(mixed),true);assert.equal(backgrounds.length,1);assert.equal(backgrounds[0].x,42);assert.deepEqual(calls.map(({text,x,y,size})=>({text,x,y,size})),originalPositions);
+ const noPanels=structuredClone(plainRight);noPanels.content[0].content[0].attrs={panel:false};backgrounds.length=0;await renderBusinessDocument(base(resolveDocumentLayout(noPanels,catalog,values,blocks)),true);assert.equal(backgrounds.length,0);
+ const justRight=structuredClone(layout);justRight.content[0].attrs={panel:false};justRight.content[0].content[1].attrs={panel:true};backgrounds.length=0;await renderBusinessDocument(base(resolveDocumentLayout(justRight,catalog,values,blocks)),true);assert.equal(backgrounds.length,1);assert(backgrounds[0].x>42);
+})

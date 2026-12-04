@@ -369,7 +369,7 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
       }else if(node.type==="columns") {
         if(node.columns.length<1||node.columns.length>3||node.columns.some(column=>column.some(child=>child.type==="columns"||child.type==="panel")))throw new BusinessError(400,"Use one to three columns without nested rows or panels.")
         ensure(65)
-        const startPage=pageIndex,startY=y,savedX=contentX,savedWidth=width,columnGap=18,panelPadding=node.panel?10:0
+        const startPage=pageIndex,startY=y,savedX=contentX,savedWidth=width,columnGap=18,panelPadding=node.panel||node.columnPanels?.some(Boolean)?10:0
         const weights=node.columns.map((_,i)=>node.balance==="first-wide"&&i===0||node.balance==="last-wide"&&i===node.columns.length-1?2:1)
         const unitWidth=(savedWidth-columnGap*(node.columns.length-1))/weights.reduce((a,b)=>a+b,0)
         let endPage=startPage,endY=startY,columnX=savedX
@@ -379,11 +379,11 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
           await drawFlow(column)
           if(pageIndex>endPage || pageIndex===endPage&&y<endY){endPage=pageIndex;endY=y}
         }
-        if(node.panel){
+        if(node.panel||node.columnPanels?.some(Boolean)){
           for(let index=startPage;index<=endPage;index++){
             const panelTop=(index===startPage?startY:pageStarts[index])+style.fontSize,panelBottom=Math.max(bottom,index===endPage?endY-panelPadding:bottom)
             let x=savedX
-            for(const weight of weights){panels.push({page:pages[index],x,y:panelBottom,width:unitWidth*weight,height:panelTop-panelBottom});x+=unitWidth*weight+columnGap}
+            for(const [columnIndex,weight] of weights.entries()){if(node.columnPanels?.[columnIndex]??node.panel)panels.push({page:pages[index],x,y:panelBottom,width:unitWidth*weight,height:panelTop-panelBottom});x+=unitWidth*weight+columnGap}
           }
         }
         contentX=savedX;width=savedWidth;pageIndex=endPage;page=pages[pageIndex];y=endY-panelPadding-blockAfter()

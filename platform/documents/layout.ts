@@ -37,7 +37,7 @@ const block = z.union([
 ])
 // A row contains one to three columns with bounded width presets. No nested grids, arbitrary widths
 // or positioning: ordinary text and repeated source sections remain the content.
-const columns = z.object({ type: z.literal("documentColumns"), attrs: z.object({ balance: z.enum(["equal", "first-wide", "last-wide"]).nullable().optional(), panel: z.boolean().nullable().optional() }).strict().optional(), content: z.array(z.object({ type: z.literal("documentColumn"), content: z.array(block).min(1).max(120) }).strict()).min(1).max(3) }).strict()
+const columns = z.object({ type: z.literal("documentColumns"), attrs: z.object({ balance: z.enum(["equal", "first-wide", "last-wide"]).nullable().optional(), panel: z.boolean().nullable().optional() }).strict().optional(), content: z.array(z.object({ type: z.literal("documentColumn"), attrs: z.object({ panel: z.boolean().nullable().optional() }).strict().optional(), content: z.array(block).min(1).max(120) }).strict()).min(1).max(3) }).strict()
 // A single background can contain several ordinary rows and a divider. Panels
 // cannot nest or enter a column; the existing bounded row layout stays intact.
 const panel = z.object({ type: z.literal("documentPanel"), content: z.array(z.union([block, columns])).min(1).max(120) }).strict()
@@ -56,7 +56,7 @@ export type TemplateField = { key: string; label: string; group?: string; help?:
 export type TemplateCatalog = { fields: TemplateField[]; sections: { key: string; label: string; required: boolean; alternativeFields?: string[]; providedFields?: string[] }[]; starter?: DocumentLayout }
 export const issuerSignatureSection = { key: "issuer-signature", label: "Issuer and signature", required: false }
 export type DocumentRun = { text: string; bold?: boolean; italic?: boolean; underline?: boolean; script?: "super" | "sub"; href?: string; fontSize?: number }
-export type DocumentFlow = ({ type: "paragraph" | "heading"; level?: number; align: "left" | "center" | "right"; runs: DocumentRun[]; documentTitle?: true; paragraphSpacing?: ParagraphSpacing; lineSpacing?: LineSpacing; indent?: number; marker?: string } | { type: "section"; blocks: DocumentBlock[]; compact?: boolean; hideTitle?: boolean; labelsAbove?: boolean; labelValue?: boolean; panel?: boolean; tableColumns?: 2; squareSeparators?: boolean; highlightSummary?: boolean; highlightLastRow?: boolean; boldLabels?: boolean; boldHeader?: boolean; alignEnd?: number } | { type: "columns"; panel?: boolean; balance?: "equal" | "first-wide" | "last-wide"; columns: DocumentFlow[] } | { type: "panel"; content: DocumentFlow } | { type: "issuer" } | { type: "pageBreak" } | { type: "rule" })[]
+export type DocumentFlow = ({ type: "paragraph" | "heading"; level?: number; align: "left" | "center" | "right"; runs: DocumentRun[]; documentTitle?: true; paragraphSpacing?: ParagraphSpacing; lineSpacing?: LineSpacing; indent?: number; marker?: string } | { type: "section"; blocks: DocumentBlock[]; compact?: boolean; hideTitle?: boolean; labelsAbove?: boolean; labelValue?: boolean; panel?: boolean; tableColumns?: 2; squareSeparators?: boolean; highlightSummary?: boolean; highlightLastRow?: boolean; boldLabels?: boolean; boldHeader?: boolean; alignEnd?: number } | { type: "columns"; panel?: boolean; columnPanels?: boolean[]; balance?: "equal" | "first-wide" | "last-wide"; columns: DocumentFlow[] } | { type: "panel"; content: DocumentFlow } | { type: "issuer" } | { type: "pageBreak" } | { type: "rule" })[]
 
 export function documentLayoutBlocks(nodes: DocumentLayout["content"]): z.infer<typeof block>[] {
   return nodes.flatMap(node => node.type === "documentPanel" ? documentLayoutBlocks(node.content) : node.type === "documentColumns" ? node.content.flatMap(column => column.content) : [node])
@@ -144,7 +144,7 @@ export function resolveDocumentLayout(value: unknown, catalog: TemplateCatalog, 
   for (const section of catalog.sections) if (section.providedFields?.length && documentLayoutBlocks(layout.content).some(node => node.type === "documentSection" && node.attrs.key === section.key) && !blocks.some(block => block.key === section.key)) throw new BusinessError(409, `The selected section "${section.label}" has no accepted source facts. Review the source before issuing.`)
   function resolve(nodes: DocumentLayout["content"], depth = 0): DocumentFlow { return nodes.flatMap((node): DocumentFlow => {
     if (node.type === "documentPanel") return [{ type: "panel", content: resolve(node.content) }]
-    if (node.type === "documentColumns") return [{ type: "columns", ...(node.attrs?.balance ? { balance: node.attrs.balance } : {}), ...(node.attrs?.panel ? { panel: true } : {}), columns: node.content.map(column => resolve(column.content)) }]
+    if (node.type === "documentColumns") return [{ type: "columns", ...(node.attrs?.balance ? { balance: node.attrs.balance } : {}), ...(node.attrs?.panel ? { panel: true } : {}), ...(node.content.some(column => column.attrs?.panel != null) ? { columnPanels: node.content.map(column => column.attrs?.panel ?? node.attrs?.panel ?? false) } : {}), columns: node.content.map(column => resolve(column.content)) }]
     if (node.type === "bulletList" || node.type === "orderedList") return node.content.flatMap((item, index) => {
       const rows = resolve(item.content, depth + 1)
       const first = rows[0]
