@@ -38,13 +38,17 @@ const block = z.union([
 // A row contains one to three columns with bounded width presets. No nested grids, arbitrary widths
 // or positioning: ordinary text and repeated source sections remain the content.
 const columns = z.object({ type: z.literal("documentColumns"), attrs: z.object({ balance: z.enum(["equal", "first-wide", "last-wide"]).nullable().optional(), panel: z.boolean().nullable().optional() }).strict().optional(), content: z.array(z.object({ type: z.literal("documentColumn"), content: z.array(block).min(1).max(120) }).strict()).min(1).max(3) }).strict()
-const node = z.union([block, columns])
+// A single background can contain several ordinary rows and a divider. Panels
+// cannot nest or enter a column; the existing bounded row layout stays intact.
+const panel = z.object({ type: z.literal("documentPanel"), content: z.array(z.union([block, columns])).min(1).max(120) }).strict()
+const node = z.union([block, columns, panel])
 export const documentLayoutSchema = z.object({ type: z.literal("doc"), content: z.array(node).min(1).max(120) }).strict().superRefine((value, ctx) => {
   if (JSON.stringify(value).length > 60000) ctx.addIssue({ code: "custom", message: "Keep the layout under 60,000 characters." })
   let count = 0
-  function countNodes(nodes: z.infer<typeof node>[]) { for (const item of nodes) { count++; if (item.type === "documentColumns") for (const column of item.content) { count++; countNodes(column.content) }; if (item.type === "bulletList" || item.type === "orderedList") for (const li of item.content) { count++; countNodes(li.content) } } }
+  function countNodes(nodes: z.infer<typeof node>[], insidePanel = false) { for (const item of nodes) { count++; if (item.type === "documentPanel") countNodes(item.content, true); if (item.type === "documentColumns") for (const column of item.content) { count++; countNodes(column.content, insidePanel) }; if (item.type === "bulletList" || item.type === "orderedList") for (const li of item.content) { count++; countNodes(li.content, insidePanel) }; if (insidePanel && item.type === "documentSection" && item.attrs.tableColumns) ctx.addIssue({code:"custom",message:"Place a split table outside shaded panels."}) } }
   countNodes(value.content)
-  if(value.content.some(row=>row.type==="documentColumns"&&row.content.some(column=>column.content.some(child=>child.type==="documentSection"&&child.attrs.tableColumns))))ctx.addIssue({code:"custom",message:"Place a split table outside other columns."})
+  const rows = value.content.flatMap(node=>node.type==="documentPanel"?node.content:[node])
+  if(rows.some(row=>row.type==="documentColumns"&&row.content.some(column=>column.content.some(child=>child.type==="documentSection"&&child.attrs.tableColumns))))ctx.addIssue({code:"custom",message:"Place a split table outside other columns."})
   if (count > 120) ctx.addIssue({ code: "custom", message: "Keep the layout under 120 blocks, including list items." })
 })
 export type DocumentLayout = z.infer<typeof documentLayoutSchema>
@@ -52,13 +56,13 @@ export type TemplateField = { key: string; label: string; group?: string; help?:
 export type TemplateCatalog = { fields: TemplateField[]; sections: { key: string; label: string; required: boolean; alternativeFields?: string[]; providedFields?: string[] }[]; starter?: DocumentLayout }
 export const issuerSignatureSection = { key: "issuer-signature", label: "Issuer and signature", required: false }
 export type DocumentRun = { text: string; bold?: boolean; italic?: boolean; underline?: boolean; script?: "super" | "sub"; href?: string; fontSize?: number }
-export type DocumentFlow = ({ type: "paragraph" | "heading"; level?: number; align: "left" | "center" | "right"; runs: DocumentRun[]; documentTitle?: true; paragraphSpacing?: ParagraphSpacing; lineSpacing?: LineSpacing; indent?: number; marker?: string } | { type: "section"; blocks: DocumentBlock[]; compact?: boolean; hideTitle?: boolean; labelsAbove?: boolean; labelValue?: boolean; panel?: boolean; tableColumns?: 2; squareSeparators?: boolean; highlightSummary?: boolean; highlightLastRow?: boolean; boldLabels?: boolean; boldHeader?: boolean; alignEnd?: number } | { type: "columns"; panel?: boolean; balance?: "equal" | "first-wide" | "last-wide"; columns: DocumentFlow[] } | { type: "issuer" } | { type: "pageBreak" } | { type: "rule" })[]
+export type DocumentFlow = ({ type: "paragraph" | "heading"; level?: number; align: "left" | "center" | "right"; runs: DocumentRun[]; documentTitle?: true; paragraphSpacing?: ParagraphSpacing; lineSpacing?: LineSpacing; indent?: number; marker?: string } | { type: "section"; blocks: DocumentBlock[]; compact?: boolean; hideTitle?: boolean; labelsAbove?: boolean; labelValue?: boolean; panel?: boolean; tableColumns?: 2; squareSeparators?: boolean; highlightSummary?: boolean; highlightLastRow?: boolean; boldLabels?: boolean; boldHeader?: boolean; alignEnd?: number } | { type: "columns"; panel?: boolean; balance?: "equal" | "first-wide" | "last-wide"; columns: DocumentFlow[] } | { type: "panel"; content: DocumentFlow } | { type: "issuer" } | { type: "pageBreak" } | { type: "rule" })[]
 
 export function documentLayoutBlocks(nodes: DocumentLayout["content"]): z.infer<typeof block>[] {
-  return nodes.flatMap(node => node.type === "documentColumns" ? node.content.flatMap(column => column.content) : [node])
+  return nodes.flatMap(node => node.type === "documentPanel" ? documentLayoutBlocks(node.content) : node.type === "documentColumns" ? node.content.flatMap(column => column.content) : [node])
 }
 export function documentFlowNodes(nodes: DocumentFlow): DocumentFlow {
-  return nodes.flatMap(node => node.type === "columns" ? documentFlowNodes(node.columns.flat()) : [node])
+  return nodes.flatMap(node => node.type === "panel" ? documentFlowNodes(node.content) : node.type === "columns" ? documentFlowNodes(node.columns.flat()) : [node])
 }
 
 function textNodes(nodes: DocumentLayout["content"]): TextNode[] {
@@ -139,6 +143,7 @@ export function resolveDocumentLayout(value: unknown, catalog: TemplateCatalog, 
   if (blocks.some(block => !block.key || !catalog.sections.some(section => section.key === block.key))) throw new Error("Unregistered document section")
   for (const section of catalog.sections) if (section.providedFields?.length && documentLayoutBlocks(layout.content).some(node => node.type === "documentSection" && node.attrs.key === section.key) && !blocks.some(block => block.key === section.key)) throw new BusinessError(409, `The selected section "${section.label}" has no accepted source facts. Review the source before issuing.`)
   function resolve(nodes: DocumentLayout["content"], depth = 0): DocumentFlow { return nodes.flatMap((node): DocumentFlow => {
+    if (node.type === "documentPanel") return [{ type: "panel", content: resolve(node.content) }]
     if (node.type === "documentColumns") return [{ type: "columns", ...(node.attrs?.balance ? { balance: node.attrs.balance } : {}), ...(node.attrs?.panel ? { panel: true } : {}), columns: node.content.map(column => resolve(column.content)) }]
     if (node.type === "bulletList" || node.type === "orderedList") return node.content.flatMap((item, index) => {
       const rows = resolve(item.content, depth + 1)

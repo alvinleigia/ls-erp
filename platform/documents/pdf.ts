@@ -355,8 +355,19 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
   }
   async function drawFlow(nodes:DocumentFlow) {
     for(const node of nodes) {
-      if(node.type==="columns") {
-        if(node.columns.length<1||node.columns.length>3||node.columns.some(column=>column.some(child=>child.type==="columns")))throw new BusinessError(400,"Use one to three columns without nested rows.")
+      if(node.type==="panel") {
+        if(node.content.some(child=>child.type==="panel"))throw new BusinessError(400,"Use shaded panels without nesting.")
+        ensure(90)
+        const startPage=pageIndex,startY=y+style.fontSize,savedX=contentX,savedWidth=width,panelPadding=10
+        contentX+=panelPadding;width-=panelPadding*2;y-=panelPadding
+        await drawFlow(node.content)
+        for(let index=startPage;index<=pageIndex;index++){
+          const panelTop=index===startPage?startY:pageStarts[index]+style.fontSize,panelBottom=Math.max(bottom,index===pageIndex?y-panelPadding:bottom)
+          panels.push({page:pages[index],x:savedX,y:panelBottom,width:savedWidth,height:panelTop-panelBottom})
+        }
+        contentX=savedX;width=savedWidth;y-=panelPadding+Math.max(style.fontSize,blockAfter())
+      }else if(node.type==="columns") {
+        if(node.columns.length<1||node.columns.length>3||node.columns.some(column=>column.some(child=>child.type==="columns"||child.type==="panel")))throw new BusinessError(400,"Use one to three columns without nested rows or panels.")
         ensure(65)
         const startPage=pageIndex,startY=y,savedX=contentX,savedWidth=width,columnGap=18,panelPadding=node.panel?10:0
         const weights=node.columns.map((_,i)=>node.balance==="first-wide"&&i===0||node.balance==="last-wide"&&i===node.columns.length-1?2:1)

@@ -16,6 +16,33 @@ export const DocumentColumns = Node.create({
   },
 })
 
+export const DocumentPanel = Node.create({
+  name: "documentPanel", group: "block", isolating: true,
+  content: "(paragraph | heading | bulletList | orderedList | documentSection | documentPageBreak | horizontalRule | documentColumns)+",
+  parseHTML: () => [{ tag: "div[data-document-panel]" }],
+  renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-document-panel": "", class: "my-3 rounded-lg border bg-muted/40 p-3" }), 0],
+})
+
+export function selectedDocumentPanel(editor: Editor) {
+  const selection=editor.state.selection
+  if(isNodeSelection(selection)&&selection.node.type.name==="documentPanel")return {node:selection.node,pos:selection.from}
+  for(let depth=selection.$from.depth;depth>0;depth--)if(selection.$from.node(depth).type.name==="documentPanel")return {node:selection.$from.node(depth),pos:selection.$from.before(depth)}
+}
+
+// Group whole sibling blocks rather than replacing selected text or losing tags.
+// Unwrapping retains the exact content and its reading order.
+export function toggleDocumentPanel(editor: Editor) {
+  const panel=selectedDocumentPanel(editor)
+  if(panel)return editor.chain().focus().insertContentAt({from:panel.pos,to:panel.pos+panel.node.nodeSize},panel.node.content.toJSON()).run()
+  const selection=editor.state.selection,range=selection.$from.blockRange(selection.$to)
+  const row=selection.empty?selectedColumnRow(editor):undefined
+  if(row&&editor.state.doc.resolve(row.pos).parent.type.name==="doc")return editor.chain().focus().insertContentAt({from:row.pos,to:row.pos+row.node.nodeSize},{type:"documentPanel",content:[row.node.toJSON()]}).setTextSelection(row.pos+4).run()
+  if(!range||range.parent.type.name!=="doc")return false
+  const content=editor.state.doc.slice(range.start,range.end).content.toJSON()
+  if(content.some((node:{type:string})=>node.type==="documentPanel"))return false
+  return editor.chain().focus().insertContentAt({from:range.start,to:range.end},{type:"documentPanel",content}).setTextSelection(range.start+1).run()
+}
+
 export function selectedColumnRow(editor: Editor) {
   const selection = editor.state.selection
   if (isNodeSelection(selection) && selection.node.type.name === "documentColumns") return { node: selection.node, pos: selection.from }
@@ -40,6 +67,7 @@ export function setDocumentColumns(editor: Editor, count: number) {
   }
   if (count === 1) return false
   const selection = editor.state.selection
-  const pos = selection.$from.depth ? selection.$from.after(1) : selection.to
+  const blockDepth=selectedDocumentPanel(editor)?2:1
+  const pos = selection.$from.depth>=blockDepth ? selection.$from.after(blockDepth) : selection.to
   return editor.chain().focus().insertContentAt(pos, { type: "documentColumns", content: Array.from({ length: count }, () => ({ type: "documentColumn", content: [{ type: "paragraph" }] })) }).setTextSelection(pos + 3).run()
 }
