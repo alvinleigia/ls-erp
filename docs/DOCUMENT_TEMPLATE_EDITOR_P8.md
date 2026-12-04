@@ -142,3 +142,23 @@ Generated section paragraphs and compact labelled details use the normal
 Left/Center/Right toolbar controls, including repeated source rows. Numeric table
 column alignment remains independent. Unconfigured layouts keep left alignment;
 changing presentation never changes accepted facts or archived PDFs.
+
+
+Built-in heading spacing (P13S)
+
+PDF style > Heading spacing (pt) sets one bounded margin (0-24 pt) above and
+below body headings, including provider-generated section headings. The shared
+renderer uses the embedded fonts' glyph bounds and the painted borders/backgrounds
+of neighbouring tables, panels and dividers. Margins collapse at these boundaries
+instead of adding the former baseline padding and paragraph gaps together.
+Structural groups and the end of lists retain a built-in separation; signing space
+remains separate. Empty paragraphs are not needed around headings. Author-added
+blank lines are still content and are not silently deleted by rendering.
+
+The main title/header retains its chosen layout. Heading text, labels, names and
+dynamic values keep their saved spelling and case. No automatic title-case rule
+is applied. The same appearance field is available for quotations, orders,
+receipts, letters and invoices. Unconfigured saved appearances retain their
+original geometry and issued archives retain their bytes. Enable and review each
+template before publishing its new presentation. Ewissen receipt is the first
+rollout; other company/project templates are reviewed separately.

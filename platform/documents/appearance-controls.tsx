@@ -10,7 +10,7 @@ export function DocumentAppearanceControls({ value, disabled, footerReadOnly = f
   const style = value ?? defaultDocumentAppearance
   const footerError = !footerReadOnly && style.footer.split("\n").length > 3 ? "Keep the footer to three text lines." : undefined
   function change<K extends keyof DocumentAppearance>(key: K, next: DocumentAppearance[K]) { onChange({ ...style, [key]: next }) }
-  function spacing(key: "lineHeight" | "spaceAfter", next: number | null) { const value={...style};if(next===null)delete value[key];else value[key]=next;onChange(value) }
+  function spacing(key: "lineHeight" | "spaceAfter" | "headingSpacing", next: number | null) { const value={...style};if(next===null)delete value[key];else value[key]=next;onChange(value) }
   function choice<K extends keyof DocumentAppearance>(key: K, label: string, options: [string, string][], numeric = false) {
     return <FormField id={`pdf-style-${key}`} label={label}><Select id={`pdf-style-${key}`} value={String(style[key] ?? (key === "issuerLayout" ? "stacked" : 0))} onValueChange={next => change(key, (numeric ? Number(next) : next) as DocumentAppearance[K])}>{options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></FormField>
   }
@@ -19,9 +19,10 @@ export function DocumentAppearanceControls({ value, disabled, footerReadOnly = f
     {value && <>
       <SectionTabs scope="document-appearance" keepMounted validationErrors={footerError} tabs={[{ value: "text", label: "Text and spacing", content: <fieldset disabled={disabled} className="grid min-w-0 gap-4 sm:grid-cols-2">
         {choice("fontSize", "Body text size", [9, 10, 11, 12].map(size => [String(size), `${size} pt`]), true)}
-        <div className="sm:col-span-2"><div className="mb-2 flex items-center gap-2"><span className="text-sm font-medium">Document spacing</span><InfoHelp title="Document spacing">Line height is the distance between text lines (1-3 times the text size). Space after is the gap after a paragraph or heading (0-48 pt). These settings apply throughout the PDF, including generated sections and table text. Enter starts a new paragraph; Shift + Enter starts a new line in the same paragraph. Empty values use the saved defaults. Table padding and protected footer spacing are separate.</InfoHelp></div><div className="grid gap-4 sm:grid-cols-2">
+        <div className="sm:col-span-2"><div className="mb-2 flex items-center gap-2"><span className="text-sm font-medium">Document spacing</span><InfoHelp title="Document spacing">Line height is the distance between text lines (1-3 times the text size). Space after is the paragraph gap (0-48 pt). Heading spacing sets equal margins above and below body headings (0-24 pt), including generated section headings. It takes precedence around headings and accounts for neighbouring tables, panels and dividers, so no empty paragraphs are needed there. These settings apply throughout the PDF, including generated sections and table text. Enter starts a new paragraph; Shift + Enter starts a new line in the same paragraph. Empty values use the saved defaults. Table padding and protected footer spacing are separate.</InfoHelp></div><div className="grid gap-4 sm:grid-cols-2">
           <SpacingInput key={`line:${style.lineHeight??"default"}`} label="Line height" value={style.lineHeight} min={1} max={3} step={0.05} disabled={disabled} onChange={next=>spacing("lineHeight",next)} />
           <SpacingInput key={`after:${style.spaceAfter??"default"}`} label="Space after (pt)" value={style.spaceAfter} min={0} max={48} step={1} disabled={disabled} onChange={next=>spacing("spaceAfter",next)} />
+          <SpacingInput key={`heading:${style.headingSpacing??"default"}`} label="Heading spacing (pt)" value={style.headingSpacing} min={0} max={24} step={0.5} disabled={disabled} onChange={next=>spacing("headingSpacing",next)} />
         </div></div>
         {choice("margins", "Page margins", [["standard", "Standard"], ["narrow", "Narrow"], ["wide", "Wide"]])}
         {choice("colour", "Document colours", [["navy", "Navy"], ["black", "Black"], ["teal", "Teal"], ["charcoal-orange", "Charcoal and orange"]])}

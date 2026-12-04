@@ -7,6 +7,7 @@ export const documentAppearanceSchema = z.object({
   titleSize: z.number().int().min(12).max(24),
   lineHeight: z.number().min(1).max(3).optional(),
   spaceAfter: z.number().min(0).max(48).optional(),
+  headingSpacing: z.number().min(0).max(24).optional(),
   spacing: z.enum(["comfortable", "compact"]),
   margins: z.enum(["standard", "narrow", "wide"]),
   colour: z.enum(["navy", "black", "teal", "charcoal-orange"]),

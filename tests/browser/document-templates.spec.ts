@@ -1030,3 +1030,12 @@ test('template settings separate branding from printing and keep drafts across t
  expect(state.templates[booking].content.appearance).toBeUndefined()
  expect(state.publications).toBe(1);expect(unexpected).toEqual([])
 })
+
+test('shared heading spacing is editable, bounded and retained on publication without changing heading text',async({page})=>{
+ const {state,unexpected}=await fixture(page,{styled:true});
+ await page.getByRole('tab',{name:'PDF style',exact:true}).click();const spacing=page.getByLabel('Heading spacing (pt)',{exact:true});await spacing.fill('25');await spacing.press('Enter');await expect(spacing).toHaveAttribute('aria-invalid','true');await spacing.fill('4');await spacing.press('Enter');await expect(spacing).not.toHaveAttribute('aria-invalid','true');
+ await page.getByRole('tab',{name:'Content',exact:true}).click();const body=page.getByRole('textbox',{name:'Document layout',exact:true}),heading=body.locator('h2').first(),original=await heading.innerText();const margins=await heading.evaluate(node=>({top:getComputedStyle(node).marginTop,bottom:getComputedStyle(node).marginBottom}));expect(margins.top).toBe(margins.bottom);expect(parseFloat(margins.top)).toBeCloseTo(4*96/72,2);
+ await page.getByRole('button',{name:'Download sample preview',exact:true}).click();await expect.poll(()=>state.previews.length).toBe(1);expect(state.previews[0].appearance?.headingSpacing).toBe(4);
+ await review(page).check();await publish(page).click();await expect(page.getByRole('status')).toContainText('Version 3 published');await page.reload();await expect(heading).toHaveText(original);await page.getByRole('tab',{name:'PDF style',exact:true}).click();await expect(page.getByLabel('Heading spacing (pt)',{exact:true})).toHaveValue('4');
+ await page.screenshot({path:test.info().outputPath('native-heading-spacing-desktop.png'),fullPage:true});expect(unexpected).toEqual([]);
+});
