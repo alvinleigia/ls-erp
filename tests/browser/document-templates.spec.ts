@@ -727,7 +727,9 @@ test("field panel preserves insertion position through search and keyboard inser
   const firstParagraph=editor.locator("p").first(),savedWording=await firstParagraph.innerText()
   await firstParagraph.fill("Dear , remaining wording"+savedWording)
   await expect(firstParagraph).toHaveText("Dear , remaining wording"+savedWording)
-  await firstParagraph.press("Home"); for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight")
+  // Set the exact insertion point without depending on Home's visual-line
+  // position after responsive toolbar reflow; insertion itself uses the keyboard.
+  await firstParagraph.evaluate(element=>{const range=document.createRange();range.setStart(element.firstChild!,5);range.collapse(true);const selection=getSelection();selection?.removeAllRanges();selection?.addRange(range);document.dispatchEvent(new Event('selectionchange'))})
   const search = page.getByRole("textbox", { name: "Find fields or sections", exact: true })
   await search.fill("Customer")
   await page.getByRole("button", { name: "Insert Customer name", exact: true }).focus()
