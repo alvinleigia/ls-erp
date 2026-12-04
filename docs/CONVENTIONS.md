@@ -9,6 +9,16 @@
   conversion or new ledger calculations. Keep unsupported precision explicit;
   archived documents retain their original bytes. See `RECEIPT_TABLE_P13S.md`.
 
+## Payment demands (P13S)
+
+- Demand documents use confirmed receivables and business-local dates, with
+  decimal unpaid amounts. Keep requested current dues separate from future,
+  undated and total outstanding balances; never estimate unconfirmed extras.
+- Reuse order-document access, archive, fingerprint and audit controls. Property
+  facts remain an application-composed accepted-order addon. Starter templates
+  are disabled; publication, issuance and delivery are separate explicit steps.
+  See `PAYMENT_DEMAND_P13S.md`.
+
 ## Quotation design scopes (P13S)
 
 - Shared document settings accept registered scope adapters; native addon tables

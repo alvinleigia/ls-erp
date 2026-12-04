@@ -45,6 +45,27 @@ before(async()=>{
 })
 after(async()=>{await Promise.all(clients.map(c=>c.$disconnect()));await Promise.all(pools.map(p=>p.end()))})
 
+test('payment demand remains disabled until publication, then freezes only unpaid due amounts with normal access and stale-preview checks',async()=>{
+ const key='payment-demand',current=await templates().get(company.id,key);assert.equal(current.version,0);assert.equal(current.content.enabled,false)
+ const f=await fixture([],true,{instalments:[{label:'Initial due',percent:'50',days:0,note:''},{label:'Future balance',percent:'50',days:30,note:''}]})
+ await assert.rejects(docs().prepare(f.order.id,{providerKey:key}),status(409))
+ await publish(key)
+ await assert.rejects(docs().prepare(f.order.id,{providerKey:key}),status(409))
+ await finance.open(f.order.id,{dueDates:['2026-01-01','2099-01-01']})
+ const prepared=await docs().prepare(f.order.id,{providerKey:key});assert.equal(prepared.evidence.amountRequested,'150')
+ assert.equal(prepared.payload.blocks.find(b=>b.key==='due-items').table.rows.length,1)
+ await assert.rejects(docs(outsider).prepare(f.order.id,{providerKey:key}),status(404))
+ await finance.record(f.order.id,{requestKey:randomUUID(),version:1,amount:'20',receivedOn:'2026-01-01',method:'CASH',reference:'QA demand partial',note:''})
+ await assert.rejects(docs().issue(f.order.id,input(prepared)),status(409))
+ const fresh=await docs().prepare(f.order.id,{providerKey:key});assert.equal(fresh.evidence.amountRequested,'130')
+ const request=input(fresh),issued=await docs().issue(f.order.id,request),bytes=Buffer.from(objects.get(issued.archive.path));assert.equal((await docs().issue(f.order.id,request)).id,issued.id)
+ await finance.record(f.order.id,{requestKey:randomUUID(),version:2,amount:'130',receivedOn:'2026-01-01',method:'CASH',reference:'QA demand settled',note:''})
+ await assert.rejects(docs().prepare(f.order.id,{providerKey:key,supersedesId:issued.id,reason:'Refresh after payment'}),status(409))
+ await docs().download(f.order.id,issued.id,key);assert.deepEqual(objects.get(issued.archive.path),bytes)
+ await assert.rejects(docs(outsider).download(f.order.id,issued.id,key),status(404))
+ assert.equal(issued.snapshot.evidence.amountRequested,'130')
+})
+
 test('generic provider works with Real Estate disabled; preview is runtime-only and issuance retries reuse exact stored bytes',async()=>{
  await root.tenantModule.update({where:{tenantId_key:{tenantId:tenant,key:'realEstate'}},data:{enabled:false}})
  try{const f=await fixture(),s=docs(),p=await s.prepare(f.order.id,{providerKey:ACK});assert.equal(p.payload.blocks.filter(b=>b.title==='QA Additional applicant').length,1)

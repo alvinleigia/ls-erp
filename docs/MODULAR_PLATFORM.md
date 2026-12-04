@@ -16,6 +16,18 @@ remove it. The existing review, bounded batches, native access/version checks,
 inherited-work handoff and mandatory audit are unchanged. No migration or data
 backfill is required. See [BULK_ASSIGNMENT_P13S.md](BULK_ASSIGNMENT_P13S.md).
 
+## P13S payment demands (2026-12-05)
+
+A reusable receivables demand provider joins the shared company template editor
+and order-document lifecycle. The disabled starter uses the quotation's
+charcoal/orange presentation without heading underlines. It separates unpaid dated dues from future,
+undated and full outstanding balances, retains repeated rows, checks financial
+record scopes and freezes source facts/issued bytes through existing controls.
+Company administrators explicitly publish reviewed template versions. Preparation
+and issuance retain existing financial access, source locks, archive and audit
+controls. No migration, automatic delivery or payment posting is introduced.
+See [PAYMENT_DEMAND_P13S.md](PAYMENT_DEMAND_P13S.md).
+
 ## P13S project quotation overrides (2026-12-02)
 
 Company quotation defaults now support native project overrides through the
