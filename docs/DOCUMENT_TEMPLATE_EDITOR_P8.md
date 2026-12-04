@@ -1,5 +1,9 @@
 # Shared document template editor - P8
 
+Heading rules can be switched off without removing the weight of styled section
+headings or changing their text geometry. Templates without an explicit heading
+rule setting retain their original typography. Issued PDF archives are unchanged.
+
 Deployed and verified on staging on 2026-10-29 from `6030380`.
 Deployment `dpl_FaXavAweiB3GzDnyMmcMeiUeWUsj` is READY on all four staging
 aliases. Production and GitHub main remain at `4546cb2`; all three production

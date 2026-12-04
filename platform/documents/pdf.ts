@@ -34,7 +34,7 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
   const font = await pdf.embedFont(await fontBytes("Regular"), { subset: true })
   const variants: Record<string,PDFFont> = { regular:font }
   const requiredFonts = new Set<string>()
-  if(style.tableStyle==="banded"||style.headingRules||style.draftBanner||style.repeatHeading)requiredFonts.add("Bold")
+  if(style.tableStyle==="banded"||style.headingRules!==undefined||style.draftBanner||style.repeatHeading)requiredFonts.add("Bold")
   if(style.boldSignatory&&document.showSignatory!==false)requiredFonts.add("Bold")
   for (const node of documentFlowNodes(document.body ?? [])) {
     if (node.type === "section" && (node.boldLabels || node.boldHeader || node.highlightLastRow || node.highlightSummary)) requiredFonts.add("Bold")
@@ -180,7 +180,7 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
     if(headingRule)headingRule.page.drawLine({start:{x:headingRule.x,y:headingRule.y},end:{x:headingRule.end,y:headingRule.y},thickness:.9,color:accent})
   }
   function section(title: string, following=49) {
-    const before=style.spaceAfter!==undefined?0:style.spacing==="compact"?6:10,size=style.fontSize+1,face=style.headingRules?variants.Bold:font,lines=wrap(title,width,size,face)
+    const before=style.spaceAfter!==undefined?0:style.spacing==="compact"?6:10,size=style.fontSize+1,face=style.headingRules!==undefined?variants.Bold:font,lines=wrap(title,width,size,face)
     ensure(before+lines.length*textLeading(size)+blockAfter(3)+following);y-=before;paragraph(title,size,ink,"left",3,face)
     if(style.headingRules&&width===fullWidth){const baseline=y+textLeading(size)+blockAfter(3)-4;page.drawLine({start:{x:contentX,y:baseline},end:{x:contentX+Math.min(width,face.widthOfTextAtSize(lines.at(-1)??"",size)),y:baseline},color:accent,thickness:.9})}
   }

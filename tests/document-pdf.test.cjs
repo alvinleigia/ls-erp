@@ -180,3 +180,17 @@ test('structured square separators and a highlighted section total preserve the 
  for(const part of parts)assert(drawn.some(r=>r.text.includes(part)))
  value.body[0].blocks[0].table.segments[0].rows[0]=['Changed'];await assert.rejects(renderBusinessDocument(value),/preserve the accepted cell/)
 })
+
+
+test('turning heading rules off preserves styled heading weight and geometry, leaving unstyled defaults unchanged',async t=>{
+ const {PDFPage}=require('pdf-lib'),{defaultDocumentAppearance}=require('../platform/documents/appearance.ts'),draw=PDFPage.prototype.drawText,line=PDFPage.prototype.drawLine,calls=[],rules=[]
+ t.mock.method(PDFPage.prototype,'drawText',function(text,options){calls.push({text,...options});return draw.call(this,text,options)})
+ t.mock.method(PDFPage.prototype,'drawLine',function(options){rules.push(options);return line.call(this,options)})
+ const value=basic();value.appearance={...defaultDocumentAppearance,headingRules:true};await renderBusinessDocument(value)
+ const geometry=rows=>rows.map(({text,x,y,size,font})=>({text,x,y,size,font:font.name})),styled=geometry(calls)
+ assert(rules.length);assert(calls.find(row=>row.text==='Accepted customers').font.name.includes('Bold'))
+ calls.length=0;rules.length=0;value.appearance.headingRules=false;await renderBusinessDocument(value)
+ assert.deepEqual(geometry(calls),styled);assert.equal(rules.length,0);assert(!calls.find(row=>row.text==='QA Buyer').font.name.includes('Bold'))
+ calls.length=0;delete value.appearance.headingRules;await renderBusinessDocument(value)
+ assert(!calls.find(row=>row.text==='Accepted customers').font.name.includes('Bold'))
+})
