@@ -50,7 +50,7 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
   const panels: PdfPanel[] = []
   const emphasisInk = style.softEmphasis ? rgb(.3,.3,.3) : ink
   const margin = { standard: 42, narrow: 32, wide: 54 }[style.margins], fullWidth = 595 - margin * 2, pageTop = 842 - margin - 5, top = profile ? Math.min(pageTop,842-profile.topMm*72/25.4) : pageTop
-  const gap = style.spacing === "compact" ? 3 : 6, after = style.spacing === "compact" ? 6 : 9
+  const gap = style.spacing === "compact" ? 3 : 6, after = style.spacing === "compact" ? 6 : 9, draftNoticeGap = 6
   const textLeading = (size: number) => style.lineHeight !== undefined ? size * style.lineHeight : size + gap
   const blockAfter = (fallback = after) => style.spaceAfter ?? fallback
   const tableSize = style.fontSize - 1, tableLeading = style.lineHeight !== undefined ? tableSize * style.lineHeight : tableSize + (style.spacing === "compact" ? 3 : 5), padding = style.tablePadding ?? (style.spacing === "compact" ? 8 : 12)
@@ -115,7 +115,7 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
   const bottom = Math.max(margin+23, footerLines.length ? footerLines.length*10+64 : 0, profile ? pageLabelY+16 : 0)
   function paragraph(value: string, size = style.fontSize, color = ink, align: "left" | "center" | "right" = "left", trailing = after, face = font) { if (!value) return; for (const line of wrap(value,width,size,face)) { if(!line){const blank=style.lineHeight!==undefined||style.spaceAfter!==undefined?textLeading(size):blockAfter();ensure(blank);y-=blank;continue}ensure(Math.max(size+7,textLeading(size))); const used=face.widthOfTextAtSize(line,size),x=contentX+(align==="center"?(width-used)/2:align==="right"?width-used:0);page.drawText(line,{x,y,size,font:face,color}); y-=textLeading(size) }; y-=blockAfter(trailing) }
   function drawDraftNotice(){
-    const height=textLeading(9)+12;ensure(height+10);const bannerTop=y+9
+    const height=textLeading(9)+12;ensure(height+10+draftNoticeGap);y-=draftNoticeGap;const bannerTop=y+9
     panels.push({page,x:contentX,y:bannerTop-height,width,height,colour:orange?[1,.949,.902]:[pale.red,pale.green,pale.blue]})
     const savedX=contentX,savedWidth=width;contentX+=10;width-=20;y=bannerTop-15
     paragraph("DRAFT PREVIEW - NOT ISSUED",9,orange?rgb(.60,.298,.094):ink,"left",0,variants.Bold)
@@ -207,7 +207,7 @@ export async function renderBusinessDocument(document: PrintableDocument, previe
       y-=height;if(style.tableStyle!=="grid")page.drawLine({start:{x:contentX,y:y+7},end:{x:contentX+width,y:y+7},color:rgb(.85,.88,.9),thickness:.4})
     }
     const headers = headings.map((value,i)=>wrap(value,widths[i]-12,tableSize,headerFont)), headerHeight = Math.max(...headers.map(lines=>lines.length))*tableLeading+padding
-    const headingDepth=style.repeatHeading?wrap(document.title,fullWidth,14,variants.Bold).length*textLeading(14)+blockAfter()+wrap(`${document.reference} | ${document.date}`,fullWidth,9).length*textLeading(9)+blockAfter()+(preview&&style.draftBanner?textLeading(9)+21:0):0
+    const headingDepth=style.repeatHeading?wrap(document.title,fullWidth,14,variants.Bold).length*textLeading(14)+blockAfter()+wrap(`${document.reference} | ${document.date}`,fullWidth,9).length*textLeading(9)+blockAfter()+(preview&&style.draftBanner?textLeading(9)+21+draftNoticeGap:0):0
     const freshTop = top - (style.repeatLogo && logo && !profile ? logoHeight+13 : 0)-headingDepth
     if(headerHeight+tableLeading+padding>freshTop-bottom)throw new BusinessError(413,"Table headings are too tall. Shorten them or use compact details.")
     const display=(value:string,row:number,column:number)=>{const parts=segments.find(part=>part.column===column)?.rows[row];if(parts&&parts.join(" | ")!==value)throw new Error("Document table segments must preserve the accepted cell.");return parts?parts.join(" \u2022 "):value}

@@ -15,6 +15,20 @@ test('unsupported font characters fail explicitly instead of dropping source cha
  const value=basic();value.opening='QA \u{1F680}';await assert.rejects(renderBusinessDocument(value),e=>e.status===400)
 })
 
+test('highlighted draft notices clear the company address while issued document geometry stays unchanged',async t=>{
+ const {PDFPage}=require('pdf-lib'),panels=require('../platform/documents/pdf-panels.ts'),{defaultDocumentAppearance}=require('../platform/documents/appearance.ts')
+ const calls=[],backgrounds=[],draw=PDFPage.prototype.drawText,add=panels.addPdfPanels
+ t.mock.method(PDFPage.prototype,'drawText',function(text,options){calls.push({text,...options});return draw.call(this,text,options)})
+ t.mock.method(panels,'addPdfPanels',(pdf,items)=>{backgrounds.push(...items);return add(pdf,items)})
+ const value=basic();value.appearance={...defaultDocumentAppearance,draftBanner:true,colour:'charcoal-orange',lineHeight:1,spaceAfter:0}
+ await renderBusinessDocument(value,true)
+ const address=calls.find(r=>r.text==='QA office'),banner=backgrounds[0],notice=calls.find(r=>r.text==='DRAFT PREVIEW - NOT ISSUED')
+ assert(banner);assert(address.y-banner.y-banner.height>=5.99);assert(notice.y<banner.y+banner.height&&notice.y>banner.y)
+ calls.length=0;await renderBusinessDocument(value,false);const issued=calls.map(({text,x,y,size})=>({text,x,y,size}))
+ calls.length=0;await renderBusinessDocument({...value,appearance:{...value.appearance,draftBanner:false}},false)
+ assert.deepEqual(calls.map(({text,x,y,size})=>({text,x,y,size})),issued)
+})
+
 test('optional beside-logo header wraps titles beside the image and keeps reference below both',async t=>{
  const {PDFPage}=require('pdf-lib'),{defaultDocumentAppearance}=require('../platform/documents/appearance.ts')
  const logo=await require('sharp')({create:{width:300,height:80,channels:4,background:'#ed8822'}}).png().toBuffer()

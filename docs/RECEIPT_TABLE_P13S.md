@@ -26,6 +26,23 @@ missing source rejection, source preparation and unchanged ledger balances,
 plus document/PDF and native receipt/access regressions. Tenant publication is
 performed only after the application supports the new registered field/section.
 
+The optional **Balance summary as of issue** section presents booking total,
+received to date and outstanding in a three-column table. Its values reuse the
+accepted receipt financial snapshot. It covers only those three registered
+fields; payment amount, payment facts, allocations and the historical notice
+remain independently required. Original starter layouts remain unchanged.
+
+Highlighted draft notices reserve an additional 6 pt above the banner, including
+continuation-page height calculations. Issued PDF geometry is unchanged.
+The Ewissen receipt adds space above Payment details and uses the new banded
+balance table after allocations. Redundant spacer paragraphs are removed and
+the status notice sits with the terms. The sample remains one page at 9 pt body,
+8 pt terms and five blank signing lines; longer real records still paginate.
+The spacing/table revision passed 62 receipt, layout, panel, appearance, PDF and
+letterhead checks plus targeted lint. Its one-page synthetic PDF was rendered
+and visually inspected; editable wording and the three accepted totals were
+checked against the prior template.
+
 Local verification (2026-12-04): 47 focused document/PDF checks and all 14 native
 receipt tests passed. The broader 137-check run passed 136 checks and exposed an
 incorrect ISO-date expectation in the new test; that assertion was corrected,

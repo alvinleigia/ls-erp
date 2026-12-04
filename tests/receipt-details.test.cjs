@@ -59,3 +59,20 @@ test('focused receipt details table covers payment fields while amounts, balance
  const invalid={...catalog,sections:catalog.sections.map(s=>s.key==='payment-details'?{...s,providedFields:['unregistered.fact']}:s)}
  assert.throws(()=>validateDocumentLayout(layout,invalid),/unavailable field/)
 })
+
+test('balance summary table preserves all three accepted totals and cannot replace the payment or status notice',()=>{
+ const {validateDocumentLayout,resolveDocumentLayout}=require('../platform/documents/layout.ts'),provider=createPaymentReceiptProvider(realEstateReceiptDetails),catalog=provider.templateCatalog
+ const layout=starterDocumentLayout(catalog);assert(!layout.content.some(n=>n.attrs?.key==='balance-summary'))
+ layout.content=layout.content.filter(n=>n.attrs?.key!=='payment');layout.content.push({type:'documentSection',attrs:{key:'payment-details'}},{type:'documentSection',attrs:{key:'balance-summary',boldHeader:true,alignEnd:3}})
+ for(const key of ['payment.amount','payment.notice'])layout.content.push({type:'paragraph',content:[{type:'documentField',attrs:{key}}]})
+ assert.doesNotThrow(()=>validateDocumentLayout(layout,catalog))
+ const sample=provider.sample({...provider.defaults,layout},catalog,{id:'company',name:'Example business'}),summary=sample.blocks.find(b=>b.key==='balance-summary')
+ assert.deepEqual(summary.table,{headings:['Booking total','Received to date','Total outstanding'],widths:[1,1,1],rows:[['INR 5,100,000.00','INR 500,000.00','INR 4,600,000.00']]})
+ assert.throws(()=>resolveDocumentLayout(layout,catalog,{},sample.blocks.filter(b=>b.key!=='balance-summary')),/no accepted source facts/)
+ for(const key of ['payment.amount','payment.notice']){const copy=structuredClone(layout);copy.content=copy.content.filter(n=>!n.content?.some(f=>f.attrs?.key===key));assert.throws(()=>validateDocumentLayout(copy,catalog),/Restore required sections/)}
+ const missing=structuredClone(layout);missing.content=missing.content.filter(n=>n.attrs?.key!=='balance-summary');assert.throws(()=>validateDocumentLayout(missing,catalog),/Restore required sections/)
+ const {receiptBlocks}=require('../modules/receivables/receipt-template.ts'),{formatDecimalCurrency}=require('../lib/formatting.ts')
+ const source={order:{currency:'INR',reference:'SO-QA'},payment:{amount:{toString:()=> '12.34'},receivedOn:new Date('2026-12-04T00:00:00Z'),method:'CASH',reference:null,bankName:null},snapshot:{participants:{format:1,participants:[{role:'CUSTOMER',party:{kind:'PERSON',id:'qa',name:'QA Customer',email:null,phone:null,sourceVersion:1}}]},context:[],dateFormat:'yyyy-MM-dd'},financial:{total:'1000',received:'123.45',outstanding:'876.55'},allocations:[]}
+ const before=JSON.stringify(source),accepted=receiptBlocks(source).find(b=>b.key==='balance-summary')
+ assert.deepEqual(accepted.table.rows[0],['1000','123.45','876.55'].map(value=>formatDecimalCurrency(value,'INR',source.snapshot)));assert.equal(JSON.stringify(source),before)
+})
