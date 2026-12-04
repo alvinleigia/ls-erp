@@ -67,12 +67,12 @@ test('balance summary table preserves all three accepted totals and cannot repla
  for(const key of ['payment.amount','payment.notice'])layout.content.push({type:'paragraph',content:[{type:'documentField',attrs:{key}}]})
  assert.doesNotThrow(()=>validateDocumentLayout(layout,catalog))
  const sample=provider.sample({...provider.defaults,layout},catalog,{id:'company',name:'Example business'}),summary=sample.blocks.find(b=>b.key==='balance-summary')
- assert.deepEqual(summary.table,{headings:['Booking total','Received to date','Total outstanding'],widths:[1,1,1],rows:[['INR 5,100,000.00','INR 500,000.00','INR 4,600,000.00']]})
+ assert.deepEqual(summary.table,{headings:['Booking / order','Booking total','Received to date','Total outstanding'],widths:[2,1,1,1],rows:[['SAMPLE-ORDER','INR 5,100,000.00','INR 500,000.00','INR 4,600,000.00']]})
  assert.throws(()=>resolveDocumentLayout(layout,catalog,{},sample.blocks.filter(b=>b.key!=='balance-summary')),/no accepted source facts/)
  for(const key of ['payment.amount','payment.notice']){const copy=structuredClone(layout);copy.content=copy.content.filter(n=>!n.content?.some(f=>f.attrs?.key===key));assert.throws(()=>validateDocumentLayout(copy,catalog),/Restore required sections/)}
  const missing=structuredClone(layout);missing.content=missing.content.filter(n=>n.attrs?.key!=='balance-summary');assert.throws(()=>validateDocumentLayout(missing,catalog),/Restore required sections/)
  const {receiptBlocks}=require('../modules/receivables/receipt-template.ts'),{formatDecimalCurrency}=require('../lib/formatting.ts')
  const source={order:{currency:'INR',reference:'SO-QA'},payment:{amount:{toString:()=> '12.34'},receivedOn:new Date('2026-12-04T00:00:00Z'),method:'CASH',reference:null,bankName:null},snapshot:{participants:{format:1,participants:[{role:'CUSTOMER',party:{kind:'PERSON',id:'qa',name:'QA Customer',email:null,phone:null,sourceVersion:1}}]},context:[],dateFormat:'yyyy-MM-dd'},financial:{total:'1000',received:'123.45',outstanding:'876.55'},allocations:[]}
  const before=JSON.stringify(source),accepted=receiptBlocks(source).find(b=>b.key==='balance-summary')
- assert.deepEqual(accepted.table.rows[0],['1000','123.45','876.55'].map(value=>formatDecimalCurrency(value,'INR',source.snapshot)));assert.equal(JSON.stringify(source),before)
+ assert.deepEqual(accepted.table.rows[0],['SO-QA',...['1000','123.45','876.55'].map(value=>formatDecimalCurrency(value,'INR',source.snapshot))]);assert.equal(JSON.stringify(source),before)
 })

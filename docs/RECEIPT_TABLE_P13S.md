@@ -27,7 +27,9 @@ plus document/PDF and native receipt/access regressions. Tenant publication is
 performed only after the application supports the new registered field/section.
 
 The optional **Balance summary as of issue** section presents booking total,
-received to date and outstanding in a three-column table. Its values reuse the
+received to date and outstanding beside the booking/order reference. The four
+columns use the same widths as the allocation table: reference left-aligned and
+three monetary columns right-aligned. Its values reuse the
 accepted receipt financial snapshot. It covers only those three registered
 fields; payment amount, payment facts, allocations and the historical notice
 remain independently required. Original starter layouts remain unchanged.
