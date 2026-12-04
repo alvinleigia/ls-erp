@@ -1,5 +1,14 @@
 # Base Conventions
 
+## Receipt presentation (P13S)
+
+- Keep focused payment tables opt-in and leave original receipt starters intact.
+  Provider-owned `providedFields` can satisfy field requirements only for registered
+  fields and accepted source blocks. Amounts, balances and notices remain required.
+- Amount words use canonical decimal strings and currency, never floating-point
+  conversion or new ledger calculations. Keep unsupported precision explicit;
+  archived documents retain their original bytes. See `RECEIPT_TABLE_P13S.md`.
+
 ## Quotation design scopes (P13S)
 
 - Shared document settings accept registered scope adapters; native addon tables

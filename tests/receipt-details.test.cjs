@@ -25,3 +25,37 @@ test('formatted receipt fields can replace the payment section only when every f
  const sample=provider.sample({...provider.defaults,layout},catalog,{id:'company',name:'Example business'});assert(sample.body.some(node=>'runs' in node&&node.runs.some(run=>run.text.includes('Later corrections or refunds'))))
  for(const key of required){const incomplete=structuredClone(layout);incomplete.content=incomplete.content.filter(node=>!node.content?.some(field=>field.type==='documentField'&&field.attrs.key===key));assert.throws(()=>validateDocumentLayout(incomplete,catalog),/Restore required sections/)}
 })
+
+// Presentation values must preserve exact stored decimals, not JavaScript floats.
+test('receipt amount words preserve Indian grouping, paise and sub-paise decimals without rounding',()=>{
+ const {amountInWords}=require('../lib/money-words.ts')
+ assert.equal(amountInWords('500000','INR'),'Indian rupees five lakh only')
+ assert.equal(amountInWords('1911000.5','INR'),'Indian rupees nineteen lakh eleven thousand and fifty paise only')
+ assert.equal(amountInWords('0.01','INR'),'Indian rupees zero and one paise only')
+ assert.equal(amountInWords('0.0001','INR'),'Indian rupees zero point zero zero zero one only')
+ assert.equal(amountInWords('10000000.0000','INR'),'Indian rupees one crore only')
+ assert.equal(amountInWords('0','INR'),'Indian rupees zero only')
+ assert.equal(amountInWords('500000.25','USD'),'USD five hundred thousand point two five only')
+ assert.equal(amountInWords('9007199254740993','USD'),'USD nine quadrillion seven trillion one hundred ninety-nine billion two hundred fifty-four million seven hundred forty thousand nine hundred ninety-three only')
+ for(const v of ['-1','1e6','1,000','1.00001','NaN','1000000000000000000'])assert.throws(()=>amountInWords(v,'INR'))
+ assert.throws(()=>amountInWords('1','inr'))
+})
+
+test('focused receipt details table covers payment fields while amounts, balances and notice remain mandatory',()=>{
+ const {validateDocumentLayout}=require('../platform/documents/layout.ts'),provider=createPaymentReceiptProvider(realEstateReceiptDetails),catalog=provider.templateCatalog
+ const old=starterDocumentLayout(catalog)
+ assert(!old.content.some(n=>n.type==='documentSection'&&n.attrs.key==='payment-details'))
+ const layout=structuredClone(old);layout.content=layout.content.filter(n=>n.type!=='documentSection'||n.attrs.key!=='payment')
+ layout.content.push({type:'documentSection',attrs:{key:'payment-details',hideTitle:true,boldHeader:true}})
+ const remaining=['payment.amount','balance.total','balance.received','balance.outstanding','payment.notice']
+ for(const key of [...remaining,'payment.amount-words'])layout.content.push({type:'paragraph',content:[{type:'documentField',attrs:{key}}]})
+ assert.doesNotThrow(()=>validateDocumentLayout(layout,catalog))
+ for(const key of remaining){const missing=structuredClone(layout);missing.content=missing.content.filter(n=>!n.content?.some(field=>field.attrs?.key===key));assert.throws(()=>validateDocumentLayout(missing,catalog),/Restore required sections/)}
+ const noDetails=structuredClone(layout);noDetails.content=noDetails.content.filter(n=>n.type!=='documentSection'||n.attrs.key!=='payment-details');assert.throws(()=>validateDocumentLayout(noDetails,catalog),/Restore required sections/)
+ const sample=provider.sample({...provider.defaults,layout},catalog,{id:'company',name:'Example business'}),details=sample.blocks.find(n=>n.key==='payment-details')
+ assert.deepEqual(details.table.rows,[['Payment towards','Booking instalment'],['Payment mode','NEFT'],['Payer bank / drawn on','Example Bank'],['Transaction reference','SAMPLE-TXN'],['Payment date','2026-01-01']])
+ assert(sample.body.some(n=>'runs'in n&&n.runs.some(r=>r.text==='Indian rupees five lakh only')))
+ const {resolveDocumentLayout}=require('../platform/documents/layout.ts');assert.throws(()=>resolveDocumentLayout(layout,catalog,{},sample.blocks.filter(b=>b.key!=='payment-details')),/no accepted source facts/)
+ const invalid={...catalog,sections:catalog.sections.map(s=>s.key==='payment-details'?{...s,providedFields:['unregistered.fact']}:s)}
+ assert.throws(()=>validateDocumentLayout(layout,invalid),/unavailable field/)
+})

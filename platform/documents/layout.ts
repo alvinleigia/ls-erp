@@ -49,7 +49,7 @@ export const documentLayoutSchema = z.object({ type: z.literal("doc"), content: 
 })
 export type DocumentLayout = z.infer<typeof documentLayoutSchema>
 export type TemplateField = { key: string; label: string; group?: string; help?: string }
-export type TemplateCatalog = { fields: TemplateField[]; sections: { key: string; label: string; required: boolean; alternativeFields?: string[] }[]; starter?: DocumentLayout }
+export type TemplateCatalog = { fields: TemplateField[]; sections: { key: string; label: string; required: boolean; alternativeFields?: string[]; providedFields?: string[] }[]; starter?: DocumentLayout }
 export const issuerSignatureSection = { key: "issuer-signature", label: "Issuer and signature", required: false }
 export type DocumentRun = { text: string; bold?: boolean; italic?: boolean; underline?: boolean; script?: "super" | "sub"; href?: string; fontSize?: number }
 export type DocumentFlow = ({ type: "paragraph" | "heading"; level?: number; align: "left" | "center" | "right"; runs: DocumentRun[]; documentTitle?: true; paragraphSpacing?: ParagraphSpacing; lineSpacing?: LineSpacing; indent?: number; marker?: string } | { type: "section"; blocks: DocumentBlock[]; compact?: boolean; hideTitle?: boolean; labelsAbove?: boolean; labelValue?: boolean; panel?: boolean; tableColumns?: 2; squareSeparators?: boolean; highlightSummary?: boolean; highlightLastRow?: boolean; boldLabels?: boolean; boldHeader?: boolean; alignEnd?: number } | { type: "columns"; panel?: boolean; balance?: "equal" | "first-wide" | "last-wide"; columns: DocumentFlow[] } | { type: "issuer" } | { type: "pageBreak" } | { type: "rule" })[]
@@ -110,6 +110,12 @@ export function validateDocumentLayout(value: unknown, catalog: TemplateCatalog)
     if (node.type === "documentSection") {
       if (!sections.has(node.attrs.key) || seen.has(node.attrs.key)) throw new BusinessError(400, "Choose each registered document section only once.")
       seen.add(node.attrs.key)
+      // Native sections may guarantee the same facts as individual field tags.
+      // This declaration belongs to the provider, never to editable layout data.
+      for (const key of catalog.sections.find(section => section.key === node.attrs.key)?.providedFields ?? []) {
+        if (!fields.has(key)) throw new BusinessError(400, "This document section declares an unavailable field.")
+        usedFields.add(key)
+      }
     }
   }
   for (const node of textNodes(layout.content)) {
@@ -131,6 +137,7 @@ export function starterDocumentLayout(catalog: TemplateCatalog): DocumentLayout 
 export function resolveDocumentLayout(value: unknown, catalog: TemplateCatalog, values: Record<string, string>, blocks: DocumentBlock[]): DocumentFlow {
   const layout = validateDocumentLayout(value, catalog)
   if (blocks.some(block => !block.key || !catalog.sections.some(section => section.key === block.key))) throw new Error("Unregistered document section")
+  for (const section of catalog.sections) if (section.providedFields?.length && documentLayoutBlocks(layout.content).some(node => node.type === "documentSection" && node.attrs.key === section.key) && !blocks.some(block => block.key === section.key)) throw new BusinessError(409, `The selected section "${section.label}" has no accepted source facts. Review the source before issuing.`)
   function resolve(nodes: DocumentLayout["content"], depth = 0): DocumentFlow { return nodes.flatMap((node): DocumentFlow => {
     if (node.type === "documentColumns") return [{ type: "columns", ...(node.attrs?.balance ? { balance: node.attrs.balance } : {}), ...(node.attrs?.panel ? { panel: true } : {}), columns: node.content.map(column => resolve(column.content)) }]
     if (node.type === "bulletList" || node.type === "orderedList") return node.content.flatMap((item, index) => {

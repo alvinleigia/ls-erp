@@ -1,3 +1,12 @@
+## P13S focused receipt tables and amount words (2026-12-04)
+
+Receipts can insert an optional payment-details table and an exact English
+amount-in-words field through the shared editor. Provider-declared source fields
+preserve mandatory payment/balance/notice checks without changing legacy layouts,
+posting, permissions or archives. The Ewissen design uses paired grey customer/
+booking cards, a banded payment table and a separate digits-and-words row.
+No migration is required. See [RECEIPT_TABLE_P13S.md](RECEIPT_TABLE_P13S.md).
+
 ## P13S on-demand bulk assignment controls (2026-12-04)
 
 Enquiries and Opportunities List now use the shared **Actions > Assign records**

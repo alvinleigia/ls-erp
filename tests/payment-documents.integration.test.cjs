@@ -145,3 +145,21 @@ test('pending charge confirmation invalidates prepared receipts, discloses unpri
  const old=await root.orderReceiptDocument.findUnique({where:{tenantId_id:{tenantId:tenant,id:issued.id}}})
  assert.equal(old.snapshot.evidence.financial.total,'100');assert.equal((await finance.get(f.order.id)).account.version,3)
 })
+
+test('editable payment-details table and amount words use posted receipt facts without changing balances',async()=>{
+ const templates=applicationDocumentTemplates(db,identity(admin)),current=await templates.get(company.id,'payment-receipt'),layout=starterDocumentLayout(receiptTemplateCatalog)
+ layout.content=layout.content.filter(n=>n.type!=='documentSection'||n.attrs.key!=='payment')
+ layout.content.push({type:'documentSection',attrs:{key:'payment-details',boldHeader:true}})
+ for(const key of ['payment.amount','payment.amount-words','balance.total','balance.received','balance.outstanding','payment.notice'])layout.content.push({type:'paragraph',content:[{type:'documentField',attrs:{key}}]})
+ await templates.publish({companyId:company.id,providerKey:'payment-receipt',version:current.version,reviewed:true,content:{...current.content,layout}})
+ try{
+  const f=await fixture(),before=await finance.get(f.order.id),prepared=await docs().prepare(f.payment.id,{providerKey:'payment-receipt'})
+  const detail=prepared.payload.blocks.find(b=>b.key==='payment-details')
+  assert.deepEqual(detail.table.rows.find(r=>r[0]==='Payment towards'),['Payment towards','Initial; Balance'])
+  assert.deepEqual(detail.table.rows.find(r=>r[0]==='Payment date'),['Payment date','2026-01-01'])
+  assert.equal(detail.table.rows.find(r=>r[0]==='Transaction reference')[1],f.payment.reference)
+  assert(prepared.payload.body.some(n=>'runs'in n&&n.runs.some(r=>r.text==='Indian rupees thirty only')))
+  assert.equal(prepared.evidence.amount,'30');assert.equal(prepared.evidence.financial.outstanding,'70')
+  const after=await finance.get(f.order.id);assert.equal(after.account.version,before.account.version);assert.equal(after.paid.toString(),before.paid.toString())
+ }finally{const latest=await templates.get(company.id,'payment-receipt');await templates.publish({companyId:company.id,providerKey:'payment-receipt',version:latest.version,reviewed:true,content:current.content})}
+})
