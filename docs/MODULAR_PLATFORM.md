@@ -1,3 +1,14 @@
+## P13S contextual bulk-selection toolbar (2026-12-05)
+
+Enquiries and Opportunities now replace the normal list controls with one shared
+page-selection bar: count, Assign selected and Cancel. The redundant Actions >
+Cancel menu is removed. Review cancellation retains selected rows; selection
+cancellation restores browsing without a write. Native assignment access, audit,
+conflict checks, batching and page resets remain unchanged. No migration or
+business-data change is required. The optimized build, lint, 13 assignment checks
+and desktop/mobile browser flow passed; screenshots were inspected. Production
+rollout is verified separately. See [BULK_ASSIGNMENT_P13S.md](BULK_ASSIGNMENT_P13S.md).
+
 ## P13S focused receipt tables and amount words (2026-12-04)
 
 Receipts can insert an optional payment-details table and an exact English

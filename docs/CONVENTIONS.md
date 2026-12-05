@@ -79,7 +79,9 @@
   supply scoped adapters. Accept explicit IDs and versions in bounded batches,
   retain current team/office, and reauthorize each atomic audited reassignment.
 - Keep bulk-assignment checkbox columns absent until **Actions > Assign records**
-  is selected. Reuse `AssignmentActions` and exit selection mode on cancellation,
+  is selected. Reuse `AssignmentActions` and `BulkAssignment` with its normal
+  toolbar slot: selection replaces browsing controls with one count/action/Cancel
+  bar, never a duplicate cancel menu. Exit selection mode on cancellation,
   completion, page/filter/refresh or list/board changes. Do not persist selection mode.
 - Bind selection to the current page and page size as well as filters/refresh.
   Clear on navigation; review the selected records and target before confirming.

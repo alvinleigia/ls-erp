@@ -35,9 +35,10 @@ export function useAssignmentSelection(scopeKey: string, pagination: { pageIndex
 }
 type Selection = ReturnType<typeof useAssignmentSelection>
 export function AssignmentActions({ selection, disabled = false }: { selection: Selection; disabled?: boolean }) {
-  return <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline" disabled={disabled}>Actions<ChevronDown className="size-4" aria-hidden="true" /></Button></DropdownMenuTrigger>
+  if (selection.enabled) return null
+  return <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline" disabled={disabled} data-assignment-actions>Actions<ChevronDown className="size-4" aria-hidden="true" /></Button></DropdownMenuTrigger>
     <DropdownMenuContent align="end">
-      {selection.enabled ? <DropdownMenuItem onSelect={selection.cancel}>Cancel selection</DropdownMenuItem> : <DropdownMenuItem onSelect={selection.start}><UserRoundPlus className="mr-2 size-4" aria-hidden="true" />Assign records</DropdownMenuItem>}
+      <DropdownMenuItem onSelect={selection.start}><UserRoundPlus className="mr-2 size-4" aria-hidden="true" />Assign records</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>
 }
@@ -57,12 +58,19 @@ export function assignmentSelectionColumn<T>(selection: Selection, record: (row:
   }
 }
 
-export function BulkAssignment({ selection, endpoint, assigneeEndpoint, label, help, onChanged }: {
-  selection: Selection; endpoint: string; assigneeEndpoint: string; label: string; help?: React.ReactNode; onChanged: () => void;
+export function BulkAssignment({ selection, endpoint, assigneeEndpoint, label, help, onChanged, toolbar }: {
+  selection: Selection; endpoint: string; assigneeEndpoint: string; label: string; help?: React.ReactNode; onChanged: () => void; toolbar?: React.ReactNode;
 }) {
   const [open, setOpen] = React.useState(false), [busy, setBusy] = React.useState(false)
   const [records, setRecords] = React.useState<AssignmentRecord[]>([]), [target, setTarget] = React.useState("")
   const [targetName, setTargetName] = React.useState(""), [results, setResults] = React.useState<AssignmentResult[]>([]), [error, setError] = React.useState("")
+  const toolbarRef = React.useRef<HTMLDivElement>(null)
+  const previousSelection = React.useRef(selection.enabled)
+  React.useEffect(() => {
+    if (previousSelection.current === selection.enabled) return
+    previousSelection.current = selection.enabled
+    if (!open) toolbarRef.current?.querySelector<HTMLButtonElement>(selection.enabled ? "[data-assignment-cancel]" : "[data-assignment-actions]")?.focus()
+  }, [selection.enabled, open])
   const alive = React.useRef(true)
   React.useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   const controlId = React.useId()
@@ -92,13 +100,17 @@ export function BulkAssignment({ selection, endpoint, assigneeEndpoint, label, h
   }
   const assigned = results.filter(row => row.status === "assigned").length, unchanged = results.filter(row => row.status === "unchanged").length
   return <>
-    {selection.enabled && <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/30 px-3 py-2" role="region" aria-label="Selected records">
-      <span className="text-sm font-medium">{selection.selected.length ? `${selection.selected.length} selected on this page` : "Select records on this page to assign"}</span>
-      <Button size="sm" disabled={!selection.selected.length} onClick={begin}><UserRoundPlus className="size-4" />Assign selected</Button>
-      <Button size="sm" variant="ghost" onClick={selection.cancel}>Cancel selection</Button>
+    <div ref={toolbarRef} className="space-y-4">
+    {selection.enabled ? <div className="flex min-h-11 flex-wrap items-center gap-3 rounded-lg border bg-muted/30 px-3 py-2" role="region" aria-label="Selected records">
+      <span className="text-sm font-medium" role="status">{selection.selected.length ? `${selection.selected.length} selected on this page` : "Select records on this page"}</span>
       <InfoHelp title="Record selection">Only records on this page can be selected, up to {ASSIGNMENT_SELECTION_LIMIT}. Changing pages, page size, filters or refreshing clears the selection.</InfoHelp>
-    </div>}
-    <Dialog open={open} onOpenChange={next => { if (!busy) setOpen(next) }}><DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
+      <div className="ml-auto flex flex-wrap items-center gap-2">
+        <Button size="sm" disabled={!selection.selected.length} onClick={begin} data-assignment-review><UserRoundPlus className="size-4" />Assign selected</Button>
+        <Button size="sm" variant="ghost" onClick={selection.cancel} data-assignment-cancel>Cancel</Button>
+      </div>
+    </div> : toolbar}
+    </div>
+    <Dialog open={open} onOpenChange={next => { if (!busy) setOpen(next) }}><DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl" onCloseAutoFocus={event => { event.preventDefault(); toolbarRef.current?.querySelector<HTMLButtonElement>(selection.enabled ? "[data-assignment-review]" : "[data-assignment-actions]")?.focus() }}>
       <DialogHeader><DialogTitle>Assign {label}</DialogTitle><DialogDescription>{records.length} selected on this page. Existing sales teams are kept. Records that changed or fail access checks are skipped.</DialogDescription></DialogHeader>
       {!results.length && <>
         <FormField id={controlId} label="Assign to" help={help}><RecordSelect id={controlId} endpoint={assigneeEndpoint} value={target} disabled={busy} onChange={(value, option) => { setTarget(value); setTargetName(option?.label || "selected staff member") }} /></FormField>

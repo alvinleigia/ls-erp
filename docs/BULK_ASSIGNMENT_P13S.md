@@ -3,9 +3,11 @@
 Enquiries and the opportunity List view support selecting specific records,
 choosing one staff member, reviewing the count and confirming reassignment.
 Checkbox columns are absent by default. Use **Actions > Assign records** to
-enter selection mode; **Cancel selection** (in the menu or selection bar) removes
-the column again. Cancelling the review dialog keeps the current selection so
-staff can adjust it without restarting. Finishing assignment exits selection mode.
+enter selection mode. The shared selection bar replaces the normal search,
+filter, export and Actions toolbar, showing the page-scoped count, **Assign
+selected** and one visible **Cancel** button. Cancel removes the checkbox column
+and restores the normal toolbar without writing any records. Cancelling the review
+dialog keeps the current selection so staff can adjust it without restarting. Finishing assignment exits selection mode.
 Selection is limited to the current page (with a 100-record safety cap) and
 clears and exits selection mode when changing pages, page size, search/filters
 or refreshing. Switching between Kanban and List also exits selection mode.
@@ -15,8 +17,8 @@ pagination after completion. Old rows cannot be selected while a new page loads.
 
 ## Shared contracts
 
-- `components/erp/bulk-assignment.tsx` owns the Actions menu, selection
-  checkboxes, the confirmation dialog, progress and per-record results. Resource adapters supply the endpoint,
+- `components/erp/bulk-assignment.tsx` owns the Actions entry, contextual toolbar,
+  selection checkboxes, confirmation dialog, progress and per-record results. Resource adapters supply the endpoint,
   staff selector and explanation. No industry-specific model is imported.
 - `platform/assignments` validates explicit IDs, optimistic versions and a staff
   ID; requests contain at most 20 distinct records. Each adapter reauthorizes and
@@ -77,3 +79,23 @@ page/page-size/search/refresh/view resets, review cancellation, stale rows,
 TypeScript and targeted lint passed. Desktop and mobile screenshots were inspected,
 including the mobile Actions dropdown and resolved table after cancellation.
 Disposable databases were removed. No migration, hosted write or deployment.
+
+### Contextual selection toolbar (2026-12-05)
+
+Enquiries and Opportunities replace their normal table controls with a single
+shared selection bar. There is no cancellation entry hidden in Actions and no
+second toolbar beneath the original one. Cancelling review retains selection;
+cancelling selection restores browsing. Keyboard focus follows the surviving
+control on entry, cancellation and review close. Pagination/page-size/navigation
+still clear page-bound selections. Browsing controls and opportunity view switches
+return after cancellation; selection is not persisted across reloads. Assignment
+endpoints, authorization, batching, conflicts and audit remain unchanged.
+
+The direct optimized build (including TypeScript), targeted lint and all 13
+assignment contract/runtime-role checks passed. The isolated desktop/mobile
+browser flow passed against that build, including restored keyboard focus,
+review cancellation, hidden browsing controls, both lists, page/page-size/reload
+resets, stale-row results, 20-record batching and denied staff access. Desktop
+and mobile selection screenshots were inspected. Test data used a disposable
+local PostgreSQL database; no hosted records were changed. Production rollout
+is verified separately against the released commit and live alias.

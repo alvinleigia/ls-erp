@@ -134,9 +134,7 @@ export function RecordList({ kind, enquiryId, accountId, extensionReferences, he
     onGlobalFilterChange: value => { setSearch(String(value)); setPagination(previous => ({ ...previous, pageIndex: 0 })) },
   })
   const title = kind === "tasks" ? "Follow-ups" : term(`${recordKey}.plural`, kind === "accounts" ? "Business accounts" : kind === "contacts" ? "Contacts" : "Enquiries")
-  const content = <>
-    {kind === "enquiries" && <RecordDatasetFilter resource="enquiries" />}
-    <TableToolbar table={table} searchPlaceholder={kind === "enquiries" ? "Search title, customer, phone or company…" : `Search ${title.toLowerCase()}…`} showColumnToggle={false}>
+  const toolbar = <TableToolbar table={table} searchPlaceholder={kind === "enquiries" ? "Search title, customer, phone or company…" : `Search ${title.toLowerCase()}…`} showColumnToggle={false}>
       <Select aria-label={`${title} filter`} className={selectClass} value={filter} onValueChange={event => { setFilter(event); setPagination(previous => ({ ...previous, pageIndex: 0 })) }}>
         {kind === "contacts" || kind === "accounts" ? <><option value="">{term(`${recordKey}.plural`, `Active ${kind}`, "Active {label}")}</option><option value="true">{term(`${recordKey}.plural`, `Archived ${kind}`, "Archived {label}")}</option></> : kind === "tasks" ? <><option value="">Open follow-ups</option><option value="overdue">Overdue</option><option value="completed">Completed</option></> : <><option value="">All statuses</option>{enquiryStatuses.map(status => <option key={status} value={status}>{enquiryStatusLabel(status)}</option>)}</>}
       </Select>
@@ -151,8 +149,10 @@ export function RecordList({ kind, enquiryId, accountId, extensionReferences, he
       {mayAssign && <AssignmentActions selection={selection} disabled={loading || loadedQuery !== queryString || !!error} />}
       {kind === "enquiries" && <ExportButton requirement="enquiries.export" href={`/api/crm/enquiries/export?${queryString}`} filename="enquiries.csv" disabled={loading || !!error || !total} />}
     </TableToolbar>
+  const content = <>
+    {kind === "enquiries" && <RecordDatasetFilter resource="enquiries" />}
     {error && <p className="text-destructive" role="alert">{error} <Button variant="link" onClick={() => setRevision(value => value + 1)}>Retry</Button></p>}
-    {mayAssign && <BulkAssignment selection={selection} endpoint="/api/crm/enquiries/assign" assigneeEndpoint="/api/crm/assignees" label={title} onChanged={() => { setRevision(value => value + 1); onChanged?.() }} help="Inherited open follow-ups move with their enquiry. Independently assigned activities, completed calls and linked opportunities keep their existing staff. Customer, project and commercial details are unchanged." />}
+    {mayAssign ? <BulkAssignment toolbar={toolbar} selection={selection} endpoint="/api/crm/enquiries/assign" assigneeEndpoint="/api/crm/assignees" label={title} onChanged={() => { setRevision(value => value + 1); onChanged?.() }} help="Inherited open follow-ups move with their enquiry. Independently assigned activities, completed calls and linked opportunities keep their existing staff. Customer, project and commercial details are unchanged." /> : toolbar}
     <DataTable table={table} loading={loading} emptyMessage={`No ${title.toLowerCase()} found.`} />
     <TablePagination resolved={!error} table={table} totalRows={total} loading={loading} />
   </>
