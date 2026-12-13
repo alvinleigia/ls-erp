@@ -48,6 +48,9 @@ async function fixture(page: Page, options: { manager?: boolean; documents?: boo
     if (path === "/api/crm/pipelines") return route.fulfill({ json: { ...list, items: [pipeline], total: 1 } })
     if (path === "/api/modules") return route.fulfill({ json: { permissions: null, modules: [{ key: "crm", allowed: true, enabled: true }, { key: "salesDocuments", allowed: true, enabled: options.documents !== false }, { key: "paymentPlans", allowed: true, enabled: options.plans !== false }] } })
     if (path === "/api/settings/display") return route.fulfill({ json: { settings: { currency: "INR", locale: "en-IN", dateFormat: "dd/MM/yyyy", timeZone: "Asia/Kolkata" } } })
+    if (path === "/api/crm/custom-fields") return route.fulfill({ json: { ...list, scopeOptions: [
+      { scope: "SALES", label: "Sales", teamScoped: true, module: "crm" },
+    ] } })
     if (path.includes("custom-fields/form")) return route.fulfill({ json: [] })
     if (["lead-sources", "lost-reasons", "activity-types"].some(key => path === `/api/crm/${key}`)) return route.fulfill({ json: { ...list, items: [{ ...common, name: "Configured choice", baseType: "CALL", defaultInstructions: "Call customer" }], total: 1 } })
     if (path.endsWith("/follow-up-preview")) return route.fulfill({ json: { rule: null } })
@@ -154,7 +157,7 @@ test("quotation tabs, versioned save and immutable old versions", async ({ page 
   await page.goto("/crm/quotations/test?revision=1")
   await expect(page.getByRole("button", { name: "Edit details", exact: true })).toBeDisabled()
   await expect(page.getByRole("button", { name: "Edit document details", exact: true })).toHaveCount(0)
-  await expect(page.getByRole("link", { name: "Download saved PDF" })).toHaveAttribute("href", /revision=1/)
+  await expect(page.getByRole("link", { name: "Preview saved draft", exact: true })).toHaveAttribute("href", /revision=1/)
 })
 
 test("optional document modules and staff permissions remain enforced", async ({ page }) => {

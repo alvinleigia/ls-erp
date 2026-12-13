@@ -54,7 +54,7 @@ export function DataTable<TData>({
   const colSpan = Math.max(1, visibleColumns.length)
 
   return (
-    <div className="rounded-xl border bg-card">
+    <div className="erp-card overflow-hidden">
       <Table>
         <TableHeader>
           {table.getHeaderGroups().map((headerGroup) => (
@@ -195,7 +195,7 @@ export function DataTablePagination<TData>({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {compact ? <DropdownSelect label="Rows per page" value={String(pageSize)} options={pageSizeOptions.map(size => ({ value: String(size), label: `${size} / page` }))} onValueChange={value => table.setPageSize(Number(value))} /> : <select
-          className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+          className="erp-field"
           value={pageSize}
           onChange={(event) => table.setPageSize(Number(event.target.value))}
         >

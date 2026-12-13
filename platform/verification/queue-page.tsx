@@ -150,15 +150,15 @@ export function VerificationQueuePage() {
               </p>
             ) : (
               <div className="relative overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="erp-table">
                   <thead>
                     <tr className="border-b text-muted-foreground">
-                      <th className="p-3">Customer</th>
-                      <th className="p-3">Participant role</th>
-                      <th className="p-3">Revision</th>
-                      <th className="p-3">Submitted</th>
-                      <th className="p-3">Requirements</th>
-                      <th className="p-3">
+                      <th>Customer</th>
+                      <th>Participant role</th>
+                      <th>Revision</th>
+                      <th>Submitted</th>
+                      <th>Requirements</th>
+                      <th>
                         <span className="sr-only">Actions</span>
                       </th>
                     </tr>
@@ -166,16 +166,16 @@ export function VerificationQueuePage() {
                   <tbody>
                     {data.rows.map((row) => (
                       <tr key={row.id} className="border-b">
-                        <td className="p-3 font-medium">{row.name}</td>
-                        <td className="p-3">{verificationLabel(row.role)}</td>
-                        <td className="p-3">{row.number}</td>
-                        <td className="whitespace-nowrap p-3">{row.submittedAt.slice(0, 10)}</td>
-                        <td className="p-3">
+                        <td className="font-medium">{row.name}</td>
+                        <td>{verificationLabel(row.role)}</td>
+                        <td>{row.number}</td>
+                        <td className="whitespace-nowrap">{row.submittedAt.slice(0, 10)}</td>
+                        <td>
                           {row.policyVersion === data.policyVersion
                             ? "Current"
                             : "Requirements changed"}
                         </td>
-                        <td className="p-3">
+                        <td>
                           <Button asChild variant="outline">
                             <Link
                               href={`/crm/verification/${row.id}?${new URLSearchParams({ kind: row.subject.kind, customerId: row.subject.id })}`}

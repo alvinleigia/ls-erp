@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
 import { recordOfficeFields } from "@/platform/companies/record-office-fields"
 import { enquiryStatusLabel } from "@/modules/crm/display-labels"
 import { IntroductionSelection, IntroductionDetails } from "@/platform/collaborators/introduction-controls"
@@ -139,7 +140,7 @@ function EnquiryEditorBody({ id, initialContactId, initialReferences }: { id?: s
     <AccessRecordForm id="enquiry-form" onSubmit={save} saving={saving} disabled={loadFailed || custom.blocked} error={error} fingerprint={{ introducedByCollaboratorId, values, referralType, extension: extension.payload, custom: custom.payload }} initialSection="Enquiry details" createSection="Customer"
       overview={enquiry && <>
         <AccessSummarySection title="Customer" fields={[{ label: term("crm.contact.singular", "Contact"), value: <Link href={`/crm/contacts/${enquiry.contact.id}`} className="underline">{enquiry.contact.name}</Link> }, { label: term("crm.account.singular", "Buyer company"), value: enquiry.account?.name }]} />
-        <AccessSummarySection sectionKey="Enquiry details" title={term("crm.enquiry.singular", "Enquiry details", "{label} details")} fields={[...recordOfficeFields(enquiry.office), { label: "Title", value: enquiry.title }, { label: "Status", value: enquiryStatusLabel(enquiry.status) }, { label: "Salesperson", value: enquiry.assignee.name }, { label: "Sales team", value: enquiry.salesTeam?.name }, { label: "Source", value: enquiry.source }, { label: "Target close", value: formatDate(enquiry.targetCloseOn) }, { label: "Requirements", value: enquiry.requirements }, { label: "Lost reason", value: enquiry.lostReasonName }, { label: "Closing note", value: enquiry.outcome }]} />
+        <AccessSummarySection sectionKey="Enquiry details" title={term("crm.enquiry.singular", "Enquiry details", "{label} details")} fields={[...recordOfficeFields(enquiry.office), { label: "Title", value: enquiry.title }, { label: "Status", value: <StatusBadge status={enquiry.status === "CLOSED" ? "LOST" : enquiry.status}>{enquiryStatusLabel(enquiry.status)}</StatusBadge> }, { label: "Salesperson", value: enquiry.assignee.name }, { label: "Sales team", value: enquiry.salesTeam?.name }, { label: "Source", value: enquiry.source }, { label: "Target close", value: formatDate(enquiry.targetCloseOn) }, { label: "Requirements", value: enquiry.requirements }, { label: "Lost reason", value: enquiry.lostReasonName }, { label: "Closing note", value: enquiry.outcome }]} />
         <AccessSummarySection title="Referral (optional)" canEdit={!enquiry.referralRestricted} fields={[{ label: "Referred by", value: enquiry.referralRestricted ? "Restricted" : enquiry.referralContact?.name || enquiry.referralAccount?.name }]} />
         <IntroductionDetails record={enquiry} />
         {extension.summary()} {custom.readOnlySection(<AccessSectionEdit section="Additional information" />)}

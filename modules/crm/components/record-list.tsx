@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
 import { enquiryStatusLabel } from "@/modules/crm/display-labels"
 import { RecordDatasetFilter, useRecordDataset } from "@/components/erp/record-dataset"
 import { AssignmentActions, assignmentSelectionColumn, BulkAssignment, useAssignmentSelection } from "@/components/erp/bulk-assignment"
@@ -112,7 +113,7 @@ export function RecordList({ kind, enquiryId, accountId, extensionReferences, he
       { id: "phone", header: "Phone", cell: ({ row }) => row.original.contact?.phone || "—" },
       { id: "company", header: term("crm.account.singular", "Company"), cell: ({ row }) => row.original.account?.name || "—" },
       { accessorKey: "source", header: "Source", cell: ({ row }) => row.original.source || "—" },
-      { accessorKey: "status", header: "Status", cell: ({ row }) => enquiryStatusLabel(row.original.status || "") },
+      { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status === "CLOSED" ? "LOST" : row.original.status}>{enquiryStatusLabel(row.original.status || "")}</StatusBadge> },
       { accessorKey: "lostReasonName", header: "Lost reason", cell: ({ row }) => row.original.lostReasonName || (row.original.status === "CLOSED" ? "Not recorded (legacy)" : "—") },
       { id: "assignee", header: "Salesperson", cell: ({ row }) => row.original.assignee?.name || "Unnamed user" },
       { id: "targetCloseOn", header: "Target close", cell: ({ row }) => formatDate(row.original.targetCloseOn?.slice(0, 10)) },

@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
 import { callOutcomeFilters, callOutcomeLabels } from "../call-outcomes"
 import { datasetLabels } from "@/platform/reporting/record-dataset"
 import { RecordDatasetFilter, useRecordDataset } from "@/components/erp/record-dataset"
@@ -73,7 +74,7 @@ export function WorkList({ outcome: initialOutcome, callDirection: initialDirect
     { id: "owner", header: "Assigned to", cell: ({ row }) => row.original.assignee.name || "Staff member" },
     { accessorKey: "priority", header: "Priority", cell: ({ row }) => ["", "Low", "Normal", "High"][row.original.priority] },
     { accessorKey: "dueOn", header: "Scheduled", cell: ({ row }) => row.original.startsAt ? `${formatDate(row.original.dueOn.slice(0, 10))} ${wallTime(row.original.startsAt, data?.timeZone || "UTC").slice(11)}` : `${formatDate(row.original.dueOn.slice(0, 10))} · All day` },
-    { accessorKey: "status", header: "Status", cell: ({ row }) => row.original.status.replaceAll("_", " ") },
+    { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status}>{row.original.status.replaceAll("_", " ")}</StatusBadge> },
     ...(state === "completed" ? [{ accessorKey: "completedAt", header: "Completed", cell: ({ row }: { row: { original: CrmWorkRow } }) => row.original.completedAt ? formatDate(row.original.completedAt) : "—" }] : []),
     ...(state === "completed" && type === "CALL" ? [{ accessorKey: "outcome", header: "Outcome", cell: ({ row }: { row: { original: CrmWorkRow } }) => callOutcomeLabels[row.original.outcome as keyof typeof callOutcomeLabels] || "Unclassified" }] : []),
   ], [formatDate, data?.timeZone, term, state, type])

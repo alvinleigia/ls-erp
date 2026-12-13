@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
 import { SectionTabs } from "@/components/erp/section-tabs"
 import { useListState } from "@/components/erp/list-navigation"
 import { inclusiveTaxMinor,percentageMinor,sumRates } from "@/platform/tax/arithmetic"
@@ -551,14 +552,7 @@ export default function ServicesPage() {
           </button>
         ),
         cell: ({ row }) => (
-          <span
-            className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${row.original.status === "ACTIVE"
-              ? "bg-emerald-500/10 text-emerald-500"
-              : "bg-muted text-muted-foreground"
-              }`}
-          >
-            {row.original.status === "ACTIVE" ? "Active" : "Inactive"}
-          </span>
+          <StatusBadge status={row.original.status}>{row.original.status === "ACTIVE" ? "Active" : "Inactive"}</StatusBadge>
         ),
       },
       {
@@ -655,7 +649,7 @@ export default function ServicesPage() {
       </Surface>
       {viewing && <RecordPanel title={viewing.name} description={viewing.type === "PACKAGE" ? "Service package" : "Service details"} onClose={() => setViewing(null)} actions={canEdit ? <Button onClick={() => startEdit(viewing)}>Edit details</Button> : undefined}>
 <SectionTabs scope="service-view" tabs={[
-{ value: "overview", label: "Details", content: <><Section title="Service details"><ReadOnlyFields fields={[{ label: "Category", value: viewing.category.name }, { label: "Type", value: viewing.type === "PACKAGE" ? "Package" : "Standard" }, { label: "Status", value: viewing.status === "ACTIVE" ? "Active" : "Inactive" }, { label: "Duration", value: `${viewing.durationMinutes} minutes` }, { label: "Description", value: viewing.description }]} /></Section></> },
+{ value: "overview", label: "Details", content: <><Section title="Service details"><ReadOnlyFields fields={[{ label: "Category", value: viewing.category.name }, { label: "Type", value: viewing.type === "PACKAGE" ? "Package" : "Standard" }, { label: "Status", value: <StatusBadge status={viewing.status}>{viewing.status === "ACTIVE" ? "Active" : "Inactive"}</StatusBadge> }, { label: "Duration", value: `${viewing.durationMinutes} minutes` }, { label: "Description", value: viewing.description }]} /></Section></> },
 { value: "pricing", label: "Pricing and taxes", content: <><Section title="Pricing and taxes"><ReadOnlyFields fields={[{ label: "Price before tax", value: formatPrice(computeNetPriceCents(viewing)) }, { label: "Tax mode", value: viewing.taxMode === "INCLUSIVE" ? "Inclusive" : "Exclusive" }, { label: "Default taxes", value: taxSummary(viewing).label }, { label: "Tax amount", value: formatPrice(computeTaxCents(viewing)) }, { label: "Total with tax", value: formatPrice(computeTotalWithTax(viewing)) }]} /></Section></> },
 ...(viewing.type === "PACKAGE" ? [{ value: "package", label: "Package items", content: <>{viewing.type === "PACKAGE" && <Section title="Package items"><ul className="space-y-2 text-sm">{viewing.packageItems?.map(item => <li key={item.itemService.id} className="rounded-lg border p-3">{item.itemService.name}</li>)}</ul>{!viewing.packageItems?.length && <p className="text-sm text-muted-foreground">No services in this package.</p>}</Section>}</> }] : [])
 ]} />

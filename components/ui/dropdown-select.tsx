@@ -20,7 +20,7 @@ export function DropdownSelect({ id, label, value, options, onValueChange, disab
   const selectedId = useId()
   return <DropdownMenu>
     <DropdownMenuTrigger asChild>
-      <Button id={id} type="button" variant="outline" disabled={disabled} aria-label={label} aria-invalid={invalid || undefined} aria-describedby={selectedId} className={cn("min-w-0 justify-between font-normal", className)}>
+      <Button data-field-trigger="" id={id} type="button" variant="outline" disabled={disabled} aria-label={label} aria-invalid={invalid || undefined} aria-describedby={selectedId} className={cn("min-w-0 justify-between border-input px-3 font-normal", className)}>
         <span id={selectedId} className="truncate">{options.find(option => option.value === value)?.label ?? value}</span>
         <ChevronDown className="size-4 text-muted-foreground" aria-hidden="true" />
       </Button>

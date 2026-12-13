@@ -149,7 +149,7 @@ const RosterOverrideForm = ({
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Type</Label>
                 <select
-                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  className="erp-field w-full"
                   value={period.kind}
                   onChange={(event) =>
                     onChange({
@@ -602,7 +602,7 @@ export function RosterOverridesEditor({
                       <div className="space-y-1">
                         <Label className="text-xs text-muted-foreground">Type</Label>
                         <select
-                          className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                          className="erp-field w-full"
                           value={period.kind}
                           onChange={(event) =>
                             onChange(

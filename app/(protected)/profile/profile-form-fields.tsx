@@ -61,7 +61,7 @@ export function ProfileFormFields({ values, errors, onChange }: ProfileFormField
 <FormField id="me-gender" label="Gender" error={errors.gender}>
         <select
           id="me-gender"
-          className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+          className="erp-field w-full"
           value={values.gender}
           onChange={(event) => update("gender", event.target.value as ProfileFormValues["gender"])}
         >
@@ -94,7 +94,7 @@ export function ProfileFormFields({ values, errors, onChange }: ProfileFormField
             onChange={(event) => update("postalCode", event.target.value)}
           />
           <select
-            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+            className="erp-field w-full"
             value={values.country}
             onChange={(event) => {
               const country = event.target.value
@@ -118,7 +118,7 @@ export function ProfileFormFields({ values, errors, onChange }: ProfileFormField
           </select>
           {stateOptions ? (
             <select
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              className="erp-field w-full"
               value={values.state}
               onChange={(event) => update("state", event.target.value)}
             >

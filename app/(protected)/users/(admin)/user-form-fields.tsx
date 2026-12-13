@@ -105,7 +105,7 @@ export function UserFormFields({
 <FormField id={`${mode}-gender`} label="Gender" error={errors.gender}>
         <select
           id={`${mode}-gender`}
-          className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+          className="erp-field w-full"
           value={values.gender}
           onChange={(event) => update("gender", event.target.value as UserFormValues["gender"])}
           disabled={!canSelfEdit}
@@ -119,7 +119,7 @@ export function UserFormFields({
 <FormField id={`${mode}-status`} label="Status" error={errors.status}>
         <select
           id={`${mode}-status`}
-          className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+          className="erp-field w-full"
           value={values.status}
           onChange={(event) => update("status", event.target.value as UserFormValues["status"])}
           disabled={mode === "edit" && !canManage}
@@ -132,7 +132,7 @@ export function UserFormFields({
 <FormField id={`${mode}-role`} label={external ? "Account type" : "Role"} error={errors.role}>
         <select
           id={`${mode}-role`}
-          className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+          className="erp-field w-full"
           value={values.role}
           onChange={(event) => {
             const role = event.target.value as Role
@@ -187,7 +187,7 @@ export function UserFormFields({
             disabled={!canSelfEdit}
           />
           <select
-            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+            className="erp-field w-full"
             value={values.country}
             onChange={(event) => {
               const country = event.target.value
@@ -212,7 +212,7 @@ export function UserFormFields({
           </select>
           {stateOptions ? (
             <select
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              className="erp-field w-full"
               value={values.state}
               onChange={(event) => update("state", event.target.value)}
               disabled={!canSelfEdit}

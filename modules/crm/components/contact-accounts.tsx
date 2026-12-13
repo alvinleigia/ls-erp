@@ -1,4 +1,5 @@
 "use client"
+import { ArchiveBadge } from "@/components/erp/status-badge"
 import { useListState } from "@/components/erp/list-navigation"
 import { useTerminology, useTerminologyReader } from "@/platform/terminology/provider"
 import { TablePagination } from "@/components/erp/pagination"
@@ -57,7 +58,7 @@ export function ContactAccounts({ contactId, canEdit, archived }: { contactId: s
   }
   const columns = React.useMemo<ColumnDef<CrmAccountRow>[]>(() => [
     { accessorKey: "name", header: term("crm.account.singular", "Business account"), cell: ({ row }) => <Link className="underline" href={`/crm/accounts/${row.original.id}`}>{row.original.name}</Link> },
-    { accessorKey: "archived", header: "Status", cell: ({ row }) => row.original.archived ? "Archived" : "Active" },
+    { accessorKey: "archived", header: "Status", cell: ({ row }) => <ArchiveBadge archived={row.original.archived} /> },
     ...(canEdit ? [{ id: "actions", header: "Action", cell: ({ row }: { row: { original: CrmAccountRow } }) => <Button variant="outline" size="sm" disabled={saving} onClick={() => setRemoving(row.original)}>Unlink</Button> }] : []),
   ], [canEdit, saving, term])
   const table = useReactTable({ data: data?.items ?? [], columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data?.total ?? 0,

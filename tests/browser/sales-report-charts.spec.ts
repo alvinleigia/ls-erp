@@ -146,3 +146,20 @@ test("charts render legibly in dark/light themes and mobile without page overflo
   await page.screenshot({ path: info.outputPath("sales-charts-mobile.png"), animations: "disabled" })
   expect(errors).toEqual([])
 })
+
+test("sales KPI buttons retain keyboard drill-down and distinguish won from lost", async ({ page }, info) => {
+  const { reads, writes } = await fixture(page)
+  await page.goto("/crm/sales")
+  const won = page.getByRole("button", { name: /^Won opportunities 6$/ })
+  const lost = page.getByRole("button", { name: /^Lost opportunities 2$/ })
+  await expect(won).toBeVisible()
+  const accent = (node: Element) => getComputedStyle(node, "::before").backgroundColor
+  expect(await won.evaluate(accent)).not.toBe(await lost.evaluate(accent))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await won.focus()
+  await page.screenshot({ path: info.outputPath("sales-kpis-mobile.png"), animations: "disabled" })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.keyboard.press("Enter")
+  await expect.poll(() => reads.some(url => url.pathname === "/api/crm/reports/sales/records" && url.searchParams.get("view") === "won")).toBe(true)
+  expect(writes).toEqual([])
+})

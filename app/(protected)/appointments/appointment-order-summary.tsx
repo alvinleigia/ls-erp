@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
 import { SectionTabs } from "@/components/erp/section-tabs"
 import { subtotalAfterLineDiscounts } from "@/modules/appointments/order-pricing"
 import { wallTime } from "@/lib/business-time"
@@ -20,7 +21,7 @@ export function AppointmentOrderSummary({ order, settings }: { order: Appointmen
       { label: "Customer", value: order.customer?.name || order.customer?.email },
       { label: "Date", value: formatDate(order.appointmentDate) },
       { label: "Start time", value: formatTimeFromDate(new Date(order.appointmentStartAt), settings) },
-      { label: "Status", value: order.status },
+      { label: "Status", value: <StatusBadge status={order.status}>{order.status}</StatusBadge> },
       { label: "Customer note", value: order.customerNote },
       { label: "Internal note", value: order.internalNote },
     ]} /></Section>

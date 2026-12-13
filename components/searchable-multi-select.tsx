@@ -62,12 +62,13 @@ export function SearchableMultiSelect({
           role="combobox"
           aria-expanded={open}
           disabled={disabled}
-          className="h-9 w-full justify-between px-3 font-normal"
+          data-field-trigger=""
+          className="h-9 w-full min-w-0 justify-between border-input px-3 font-normal"
         >
           <span className={cn("truncate text-left", !values.length && "text-muted-foreground")}>
             {values.length ? selectedLabels : placeholder}
           </span>
-          <ChevronsUpDownIcon className="h-4 w-4 shrink-0 opacity-60" />
+          <ChevronsUpDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-0">

@@ -1,5 +1,6 @@
 ﻿
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
 import { useListState } from "@/components/erp/list-navigation"
 import { useCurrentResourceAction } from "@/platform/access/view-guard"
 
@@ -493,15 +494,7 @@ export default function ShiftsPage() {
           </button>
         ),
         cell: ({ row }) => (
-          <span
-            className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-              row.original.isActive
-                ? "bg-emerald-500/10 text-emerald-500"
-                : "bg-muted text-muted-foreground"
-            }`}
-          >
-            {row.original.isActive ? "Active" : "Inactive"}
-          </span>
+          <StatusBadge status={row.original.isActive ? "ACTIVE" : "INACTIVE"}>{row.original.isActive ? "Active" : "Inactive"}</StatusBadge>
         ),
       },
       {

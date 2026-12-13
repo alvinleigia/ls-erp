@@ -1,4 +1,5 @@
 "use client"
+import { MetricCard } from "@/components/erp/metric-card"
 import { useListState } from "@/components/erp/list-navigation"
 import { BusinessViewGuard } from "@/platform/access/view-guard"
 
@@ -164,10 +165,10 @@ function CouponUsageContent() {
 
       {context && !loading && !error && <p className="text-sm text-muted-foreground" role="status">{context.office ? `${context.office.companyName} / ${context.office.name}${context.office.active ? "" : " (Closed)"}` : "All readable booking offices"}. Booking creation dates in {context.timeZone}.</p>}
       {!loading && !error && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          { label: "Customers in report", value: summary.totalCustomers }, { label: "With matching coupon use", value: summary.usedCustomers },
-          { label: "No matching coupon use", value: summary.notUsedCustomers }, { label: "Coupon redemptions", value: summary.totalRedemptions },
-        ].map(item => <Surface key={item.label}><p className="text-sm text-muted-foreground">{item.label}</p><p className="text-2xl font-semibold">{item.value}</p></Surface>)}
+        {([
+          { label: "Customers in report", accent: "blue", value: summary.totalCustomers }, { label: "With matching coupon use", accent: "teal", value: summary.usedCustomers },
+          { label: "No matching coupon use", accent: "amber", value: summary.notUsedCustomers }, { label: "Coupon redemptions", accent: "violet", value: summary.totalRedemptions },
+        ] as const).map(item => <MetricCard key={item.label} {...item} />)}
       </div>}
 
       <Surface>

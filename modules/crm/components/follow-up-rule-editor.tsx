@@ -1,4 +1,5 @@
 "use client"
+import { ArchiveBadge } from "@/components/erp/status-badge"
 import { enumLabel } from "@/lib/enum-label"
 import { useTerminology } from "@/platform/terminology/provider"
 import { withRecordView, useRecordView, AccessRecordForm, AccessSummarySection } from "@/platform/access/record-view"
@@ -51,7 +52,7 @@ function FollowUpRuleEditorBody({ id }: { id?: string }) {
 
     <AccessRecordForm id="rule-form" onSubmit={save} saving={saving} disabled={!canManage} error={error} fingerprint={{ name, sourceType, outcome, nextStep, maxDepth, archived }} initialSection="Rule trigger"
       overview={record && <>
-        <AccessSummarySection title="Rule trigger" canEdit={canManage} fields={[{ label: "Name", value: record.name }, { label: "When completing", value: enumLabel(record.sourceType) }, { label: "Outcome", value: enumLabel(record.outcome) }, { label: "Maximum generated follow-ups", value: record.maxDepth }, { label: "Status", value: record.archived ? "Archived" : "Active" }]} />
+        <AccessSummarySection title="Rule trigger" canEdit={canManage} fields={[{ label: "Name", value: record.name }, { label: "When completing", value: enumLabel(record.sourceType) }, { label: "Outcome", value: enumLabel(record.outcome) }, { label: "Maximum generated follow-ups", value: record.maxDepth }, { label: "Status", value: <ArchiveBadge archived={record.archived} /> }]} />
         <AccessSummarySection sectionKey="Suggested next activity" title={term("crm.activity.singular", "Suggested next activity", "Suggested next {label}")} canEdit={canManage} fields={[{ label: "Title", value: record.nextStep.title }, { label: "Type", value: enumLabel(record.nextStep.type) }, { label: "Days after completion", value: record.nextStep.dayOffset }, { label: "Instructions", value: record.nextStep.description }, { label: "Reminder time", value: record.nextStep.reminderTime }]} />
       </>}><fieldset disabled={!canManage || saving} className="space-y-5"><Section title="Rule trigger"><FormField id="rule-name" label="Rule name" error={errors.name}><Input id="rule-name" required maxLength={150} value={name} onChange={event => setName(event.target.value)} /></FormField>
       <div className="grid gap-4 sm:grid-cols-2"><FormField id="rule-type" label="When completing (base behaviour)" error={errors.sourceType}><Select id="rule-type" className={`${selectClass} w-full`} value={sourceType} onValueChange={event => { const type = event as FollowUpRuleRow["sourceType"]; setSourceType(type); setOutcome(workOutcomes[type][0]) }}>{workTypes.map(type => <option value={type} key={type}>{enumLabel(type)}</option>)}</Select></FormField><FormField id="rule-outcome" label="With outcome" error={errors.outcome}><Select id="rule-outcome" className={`${selectClass} w-full`} value={outcome} onValueChange={event => setOutcome(event)}>{workOutcomes[sourceType].map(value => <option key={value} value={value}>{enumLabel(value)}</option>)}</Select></FormField></div>

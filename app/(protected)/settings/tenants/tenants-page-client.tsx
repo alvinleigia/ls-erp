@@ -649,7 +649,7 @@ export default function TenantsPageClient({
           <FormField id="tenant-status" label="Status">
             <select
               id="tenant-status"
-              className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+              className="erp-field"
               value={statusFilter}
               onChange={(event) => setStatusFilter(event.target.value as "all" | TenantStatus)}
             >
@@ -740,7 +740,7 @@ export default function TenantsPageClient({
             >
               <select
                 id="tenant-organization"
-                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                className="erp-field"
                 value={formValues.organizationId}
                 onChange={(event) =>
                   setFormValues((prev) => ({
@@ -851,7 +851,7 @@ export default function TenantsPageClient({
             >
               <select
                 id="tenant-organization-edit"
-                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                className="erp-field"
                 value={organizationValue}
                 onChange={(event) => setOrganizationValue(event.target.value)}
               >
@@ -980,7 +980,7 @@ export default function TenantsPageClient({
             <FormField id="tenant-admin-status" label="Status" error={adminErrors.status}>
               <select
                 id="tenant-admin-status"
-                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                className="erp-field"
                 value={adminEditValues.status}
                 onChange={(event) =>
                   setAdminEditValues((prev) => ({

@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
 import { enumLabel } from "@/lib/enum-label"
 import { useListState } from "@/components/erp/list-navigation"
 
@@ -350,7 +351,7 @@ export default function UsersPage() {
             <SortIndicator value={column.getIsSorted()} />
           </button>
         ),
-        cell: ({ row }) => row.original.status ?? "ACTIVE",
+        cell: ({ row }) => <StatusBadge status={row.original.status ?? "ACTIVE"}>{row.original.status ?? "ACTIVE"}</StatusBadge>,
         filterFn: (row, id, value) => (value ? row.getValue(id) === value : true),
       },
       {
@@ -442,7 +443,7 @@ export default function UsersPage() {
 
       <DataTableToolbar table={table} searchPlaceholder="Search by name, email, or phone">
         <select
-          className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+          className="erp-field"
           value={roleFilter}
           onChange={(event) => handleRoleFilter(event.target.value as Role | "all")}
         >
@@ -452,7 +453,7 @@ export default function UsersPage() {
           ))}
         </select>
         <select
-          className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+          className="erp-field"
           value={statusFilter}
           onChange={(event) => handleStatusFilter(event.target.value as UserStatus | "all")}
         >

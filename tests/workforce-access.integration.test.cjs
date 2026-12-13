@@ -60,7 +60,7 @@ test('every Leaves/Shifts endpoint denies disabled, revoked and absent modules b
  }
  for(const key of ['leaves','shifts'])await root.query('INSERT INTO "TenantModule" ("tenantId",key,allowed,enabled,"updatedAt") VALUES ($1,$2,true,true,now())',[a,key])
 })
-test('read-only permissions deny every mutation and role ceilings prevent staff management',async()=>{
+test('read-only permissions deny every mutation and migrated staff rules prevent management',async()=>{
  const resources=['leaveRequests','leaveApprovals','leaveDefinitions','leaveGroups','shiftTemplates','shiftSchedules','shiftPlans','shiftRoster']
  await perms(resources.map(r=>`${r}.read`))
  for(const e of endpoints.filter(e=>e.method!=='GET'&&!e.key.endsWith('impact-preview')))assert.equal((await call(e.key,e.method,{},'missing','MANAGER')).status,403,`${e.method} ${e.key}`)
@@ -81,6 +81,31 @@ test('definition and template writes enforce status permission, tenant isolation
  assert.equal((await call('leaves/definitions/[id]','PATCH',{name:'Foreign'},definition.id,'ADMIN',b)).status,404)
  const audit=(await root.query('SELECT * FROM "AuditLog" WHERE "entityId"=$1 AND event=\'workforce.leaveDefinitions.edit\'',[definition.id])).rows[0]
  assert.equal(audit.before.name,'Annual leave');assert.equal(audit.after.name,'Updated annual leave');assert.equal(audit.actorUserId,a+'_manager');assert.ok(audit.requestId)
+})
+test('staff module permissions match direct leave definition access before, during and after delegated read',async()=>{
+ const modules=require('../app/api/modules/route.ts')
+ const permissions=async()=>sessions.run(session(a,'STAFF'),async()=>{
+  const response=await modules.GET(new Request(`http://${a}.localhost/api/modules`,{headers:{host:`${a}.localhost`}}))
+  return (await ok(response)).permissions
+ })
+ const user=[a,a+'_staff']
+ const {rules}=(await root.query('SELECT rules FROM "TenantUserAccess" WHERE "tenantId"=$1 AND "userId"=$2',user)).rows[0]
+ const setRules=rules=>root.query('UPDATE "TenantUserAccess" SET rules=$3 WHERE "tenantId"=$1 AND "userId"=$2',[...user,rules])
+ const detail=()=>call('leaves/definitions/[id]','GET',undefined,definition.id,'STAFF')
+ const original=await permissions()
+ assert.ok(Array.isArray(original) && original.includes('leaveRequests.read'))
+ assert.ok(!original.includes('leaveDefinitions.read'))
+ assert.equal((await detail()).status,403)
+ try{
+  await setRules({...rules,'leaveDefinitions.read':'ALL'})
+  assert.deepEqual((await permissions()).filter(p=>p.startsWith('leaveDefinitions.')),['leaveDefinitions.read'])
+  await ok(await call('leaves/definitions','GET',undefined,undefined,'STAFF'))
+  await ok(await detail())
+  assert.equal((await call('leaves/definitions','POST',{},undefined,'STAFF')).status,403)
+  for(const method of ['PATCH','DELETE'])assert.equal((await call('leaves/definitions/[id]',method,{},definition.id,'STAFF')).status,403)
+ }finally{await setRules(rules)}
+ assert.deepEqual(await permissions(),original)
+ assert.equal((await detail()).status,403)
 })
 test('own leave access and approval rights retain direct-report scope, prevent self review and stale role escalation',async()=>{
  for(const [id,profile] of [['own',a+'_profile'],['manager',a+'_managerprofile']])await root.query('INSERT INTO "LeaveRequest" (id,"tenantId","staffProfileId","leaveDefinitionId","startDate","endDate","daysCount",reason,"updatedAt") VALUES ($1,$2,$3,$4,\'2030-10-07\',\'2030-10-07\',1,\'Test\',now())',[a+'_'+id,a,profile,definition.id])

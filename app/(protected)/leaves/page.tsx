@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
 import { enumLabel } from "@/lib/enum-label"
 import { useListState } from "@/components/erp/list-navigation"
 import { useDateFormatter } from "@/hooks/use-date-formatter"
@@ -233,6 +234,7 @@ export default function LeavesPage() {
       },
       {
         accessorKey: "status",
+        cell: ({ row }) => <StatusBadge status={row.original.status}>{row.original.status}</StatusBadge>,
         meta: { label: "Status" },
         header: "Status",
       },

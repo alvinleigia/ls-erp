@@ -393,7 +393,7 @@ export default function SeedsPage() {
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
           Clear mode
           <select
-            className="h-9 rounded-md border bg-background px-3 text-sm text-foreground"
+            className="erp-field"
             value={clearMode}
             onChange={(event) => setClearMode(event.target.value as ClearMode)}
           >

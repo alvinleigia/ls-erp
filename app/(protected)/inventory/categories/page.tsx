@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
 import { useListState } from "@/components/erp/list-navigation"
 
 import { CategoryView } from "@/modules/inventory/record-view"
@@ -208,7 +209,7 @@ export default function InventoryCategoriesPage() {
         accessorKey: "status",
         meta: { label: "Status" },
         header: "Status",
-        cell: ({ row }) => (row.original.status === "ACTIVE" ? "Active" : "Inactive"),
+        cell: ({ row }) => <StatusBadge status={row.original.status}>{row.original.status === "ACTIVE" ? "Active" : "Inactive"}</StatusBadge>,
       },
       {
         id: "actions",

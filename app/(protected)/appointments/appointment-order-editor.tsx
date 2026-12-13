@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
 import { useCreationOfficeSnapshot } from "@/platform/companies/creation-snapshot"
 import { useBusinessModules } from "@/platform/module-provider"
 
@@ -56,26 +57,22 @@ const formatCouponScopeLabel = (coupon: CouponRow) => {
 
 const ORDER_STATUS_META: Record<
   AppointmentOrderStatus,
-  { label: string; badgeClass: string; helperText: string }
+  { label: string; helperText: string }
 > = {
   DRAFT: {
     label: "Draft",
-    badgeClass: "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
     helperText: "Draft booking. Confirm to lock the schedule and mark it as active.",
   },
   CONFIRMED: {
     label: "Confirmed",
-    badgeClass: "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300",
     helperText: "Confirmed booking. Save changes to update details while keeping status confirmed.",
   },
   COMPLETED: {
     label: "Completed",
-    badgeClass: "border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300",
     helperText: "Completed booking. This record is read-only.",
   },
   CANCELED: {
     label: "Canceled",
-    badgeClass: "border-rose-500/30 bg-rose-500/10 text-rose-800 dark:text-rose-300",
     helperText: "Canceled booking. This record is read-only.",
   },
 }
@@ -665,7 +662,7 @@ export function AppointmentOrderEditor({ mode, appointmentId }: AppointmentOrder
   </>
   if (loadError) return <div className={pageClass}><PageHeader title="Booking" backHref="/appointments" /><p role="alert" className="text-destructive">{loadError}</p></div>
   return <div className={pageClass}>
-    <PageHeader title={mode === "create" ? "New booking" : "Booking"} description={canWrite ? currentStatusMeta.helperText : "View saved booking details and pricing."} badge={<span className={`rounded-full border px-2 py-0.5 text-xs ${currentStatusMeta.badgeClass}`}>{currentStatusMeta.label}</span>} actions={mode === "create" ? <>
+    <PageHeader title={mode === "create" ? "New booking" : "Booking"} description={canWrite ? currentStatusMeta.helperText : "View saved booking details and pricing."} badge={<StatusBadge status={currentStatus}>{currentStatusMeta.label}</StatusBadge>} actions={mode === "create" ? <>
       <Button variant="outline" disabled={saving} onClick={closeCreate}>Cancel</Button>
       <Button variant="outline" disabled={!canWrite || !pricingPreview} loading={saving} onClick={() => void handleSave("draft")}>Save draft</Button>
       <Button disabled={!canWrite || !pricingPreview} loading={saving} onClick={() => void handleSave("confirm")}>Confirm booking</Button>

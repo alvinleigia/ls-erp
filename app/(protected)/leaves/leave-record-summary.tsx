@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
 import { SectionTabs } from "@/components/erp/section-tabs"
 
 import { Section } from "@/components/erp/section"
@@ -13,7 +14,7 @@ export function LeaveDefinitionSummary({ row }: { row: LeaveDefinitionRow }) {
 { value: "overview", label: "Details", content: <><Section title="Leave details"><ReadOnlyFields fields={[
       { label: "Code", value: row.code }, { label: "Name", value: row.name },
       { label: "Leave type", value: row.leaveType }, { label: "Allowed users", value: row.allowedUsers },
-      { label: "Status", value: row.status }, { label: "Sort order", value: row.sortOrder },
+      { label: "Status", value: <StatusBadge status={row.status}>{row.status}</StatusBadge> }, { label: "Sort order", value: row.sortOrder },
     ]} /></Section></> },
 { value: "rules", label: "Request rules", content: <><Section title="Request rules"><ReadOnlyFields fields={[
       { label: "Minimum days per request", value: row.minDaysPerRequest }, { label: "Maximum days per request", value: row.maxDaysPerRequest },
@@ -37,7 +38,7 @@ export function LeaveGroupSummary({ row }: { row: LeaveGroupRow }) {
 <SectionTabs scope="leave-group-view" tabs={[
 { value: "overview", label: "Details", content: <><Section title="Group details"><ReadOnlyFields fields={[
       { label: "Code", value: row.code }, { label: "Name", value: row.name },
-      { label: "Description", value: row.description }, { label: "Status", value: row.status }, { label: "Sort order", value: row.sortOrder },
+      { label: "Description", value: row.description }, { label: "Status", value: <StatusBadge status={row.status}>{row.status}</StatusBadge> }, { label: "Sort order", value: row.sortOrder },
     ]} /></Section></> },
 { value: "assignments", label: "Leaves and staff", content: <><Section title="Leaves and staff"><ReadOnlyFields fields={[
       { label: "Leave definitions", value: row.leaveDefinitions.map(item => `${item.code} - ${item.name}`).join("\n") || "None" },

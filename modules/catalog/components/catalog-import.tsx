@@ -1,4 +1,6 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
+import { MetricCard } from "@/components/erp/metric-card"
 import * as React from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -73,7 +75,6 @@ export function CatalogImport() {
   const correctionCount = (current?.counts.INVALID || 0) + (current?.counts.DUPLICATE || 0)
   const total = Object.values(current?.counts || {}).reduce((sum, count) => sum + count, 0)
   const done = total - (current?.counts[current.status === "VALIDATING" ? "PENDING" : "READY"] || 0)
-  const tableClass = "w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr]:border-b"
   return <div className={pageClass}>
     <AccessPageHeader title="Import products and units" backHref="/catalog" description="Download the standard template, fill Items and validate it. Import creates new inventory only. Existing codes, errors and duplicates go into the correction file." />
     {error && <p role="alert" className="break-words text-destructive">{error}</p>}
@@ -91,7 +92,9 @@ export function CatalogImport() {
       { value: "review", label: "2. Review and import", content: !result || !current ? <Surface><p>Upload a template or open a saved import.</p></Surface> : <Surface>
         <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex min-w-0 items-center gap-2"><h2 className="min-w-0 break-all font-semibold">{result.fileName}</h2><InfoHelp title="Import rules">New inventory only. Existing item codes are skipped. Setup, permissions and references are checked again during import. Correct downloaded error rows, keep their headings, and upload them as a new file.</InfoHelp></div><span role="status">{labels[current.status]}</span></div>
         {result.defaultCurrency && <p className="text-sm">Currency for blank cells: {result.defaultCurrency}</p>}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">{["PENDING", "READY", "INVALID", "DUPLICATE", "IMPORTED"].map(status => <div key={status} className="rounded-lg border p-3"><span className="text-sm text-muted-foreground">{labels[status]}</span><strong className="block text-xl">{current.counts[status] || 0}</strong></div>)}</div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">{([
+          ["PENDING", "amber"], ["READY", "blue"], ["INVALID", "rose"], ["DUPLICATE", "violet"], ["IMPORTED", "teal"],
+        ] as const).map(([status, accent]) => <MetricCard key={status} label={labels[status]} value={current.counts[status] || 0} accent={accent} />)}</div>
         {busy && <div className="space-y-2"><progress aria-label="Import progress" max={Math.max(1, total)} value={done} className="w-full" /><p className="text-sm">{current.status === "VALIDATING" ? "Validating" : "Processing"} rows. Progress is saved after each batch.</p></div>}
         <div className="flex flex-wrap items-center gap-2">
           {!result.canProcess && <p role="status">This earlier import is read-only. Download the current template and re-upload any remaining rows.</p>}{current.status === "VALIDATING" && <Button disabled={busy || !result.canProcess} onClick={() => work(() => process(result.id, "validate"))}>Resume validation</Button>}
@@ -100,11 +103,11 @@ export function CatalogImport() {
           {!!correctionCount && <Button variant="outline" asChild><a href={`/api/catalog/imports/${result.id}/errors`}>Download corrections ({correctionCount})</a></Button>}
           <Button variant="outline" disabled={busy} onClick={() => work(() => refresh())}>Refresh</Button>
         </div>
-        <div className="overflow-x-auto"><table className={tableClass}><thead><tr><th>Row</th><th>Code</th><th>Name</th><th>Result</th><th>Issues</th></tr></thead><tbody>{result.items.map(row => <tr key={row.rowNumber}><td>{row.rowNumber}</td><td>{row.values[0]}</td><td className="max-w-64 break-words">{row.values[1]}</td><td>{labels[row.status]}</td><td className="min-w-48 max-w-96 break-words">{row.errors.map(issue => `${issue.field}: ${issue.message}`).join("; ") || "-"}</td></tr>)}</tbody></table></div>
+        <div className="overflow-x-auto"><table className="erp-table"><thead><tr><th>Row</th><th>Code</th><th>Name</th><th>Result</th><th>Issues</th></tr></thead><tbody>{result.items.map(row => <tr key={row.rowNumber}><td>{row.rowNumber}</td><td>{row.values[0]}</td><td className="max-w-64 break-words">{row.values[1]}</td><td><StatusBadge status={row.status}>{labels[row.status]}</StatusBadge></td><td className="min-w-48 max-w-96 break-words">{row.errors.map(issue => `${issue.field}: ${issue.message}`).join("; ") || "-"}</td></tr>)}</tbody></table></div>
         <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm">{result.total} rows | Page {selection.page} of {Math.max(1, Math.ceil(result.total / 20))}</span><div className="flex gap-2"><Button variant="outline" disabled={busy || selection.page <= 1} onClick={() => setSelection({ ...selection, page: selection.page - 1 })}>Previous</Button><Button variant="outline" disabled={busy || selection.page * 20 >= result.total} onClick={() => setSelection({ ...selection, page: selection.page + 1 })}>Next</Button></div></div>
       </Surface> },
       { value: "history", label: "Saved imports", content: <Surface>
-        <div className="overflow-x-auto"><table className={tableClass}><thead><tr><th>File</th><th>Template</th><th>Status</th><th /></tr></thead><tbody>{history.items.map(row => <tr key={row.id}><td className="break-all">{row.fileName}</td><td>{options.find(option => option.key === row.profile)?.label || row.profile}</td><td>{labels[row.status]}</td><td><Button variant="outline" disabled={busy} onClick={() => { setSelection({ id: row.id, page: 1 }); setTab("review") }}>Open</Button></td></tr>)}</tbody></table></div>
+        <div className="overflow-x-auto"><table className="erp-table"><thead><tr><th>File</th><th>Template</th><th>Status</th><th /></tr></thead><tbody>{history.items.map(row => <tr key={row.id}><td className="break-all">{row.fileName}</td><td>{options.find(option => option.key === row.profile)?.label || row.profile}</td><td><StatusBadge status={row.status}>{labels[row.status]}</StatusBadge></td><td><Button variant="outline" disabled={busy} onClick={() => { setSelection({ id: row.id, page: 1 }); setTab("review") }}>Open</Button></td></tr>)}</tbody></table></div>
         {!history.items.length && <p>No saved imports.</p>}<div className="flex justify-end gap-2"><Button variant="outline" disabled={historyPage <= 1} onClick={() => setHistoryPage(p => p - 1)}>Previous</Button><Button variant="outline" disabled={historyPage * 20 >= history.total} onClick={() => setHistoryPage(p => p + 1)}>Next</Button></div>
       </Surface> },
     ]} />

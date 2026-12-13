@@ -32,11 +32,21 @@ for (const [path, resource, action] of views) for (const mode of ["disabled", "d
     expect(writes).toHaveLength(0)
   })
 }
-test("staff cannot open definition management even with legacy unrestricted permissions", async ({ page }) => {
-  const { queries } = await fixture(page)
-  await page.goto("/leaves?role=STAFF")
+for (const path of ["/leaves", "/leaves/leave", "/leaves/new"]) test(`migrated staff with a full profile cannot open ${path} without definition access`, async ({ page }) => {
+  const { queries, writes } = await fixture(page)
+  await page.goto(`${path}?role=STAFF`)
   await expect(page.getByRole("heading", { name: "Access unavailable" })).toBeVisible()
   expect(queries.filter(q => q.pathname.startsWith("/api/leaves"))).toHaveLength(0)
+  expect(writes).toHaveLength(0)
+})
+test("staff with delegated definition read access cannot create or delete definitions", async ({ page }) => {
+  const { writes } = await fixture(page, { "leaveDefinitions.read": "ALL" })
+  await page.goto("/leaves?role=STAFF")
+  await expect(page.getByRole("row").filter({ hasText: "Annual leave" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "New leave definition" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Record actions" }).first().click()
+  await expect(page.getByRole("menuitem", { name: "Delete", exact: true })).toBeDisabled()
+  expect(writes).toHaveLength(0)
 })
 test("detail edit controls and status transitions obey separate permissions", async ({ page }) => {
   await fixture(page)

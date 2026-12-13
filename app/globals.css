@@ -66,11 +66,13 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
+  --chart-1: var(--color-blue-600);
+  --chart-2: var(--color-teal-600);
+  --chart-3: var(--color-violet-600);
+  --chart-4: var(--color-amber-600);
+  --chart-5: var(--color-rose-600);
+  --chart-6: var(--color-cyan-600);
+  --chart-7: var(--color-slate-500);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -100,11 +102,13 @@
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
+  --chart-1: var(--color-blue-400);
+  --chart-2: var(--color-teal-400);
+  --chart-3: var(--color-violet-400);
+  --chart-4: var(--color-amber-400);
+  --chart-5: var(--color-rose-400);
+  --chart-6: var(--color-cyan-400);
+  --chart-7: var(--color-slate-400);
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.488 0.243 264.376);
@@ -121,6 +125,82 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+}
+
+@layer components {
+  .erp-workspace {
+    @apply bg-slate-50 text-slate-950 dark:bg-[#101216] dark:text-slate-100;
+    --muted-foreground: var(--color-slate-600);
+    --border: var(--color-slate-200);
+    --ring: var(--chart-1);
+    font-family: var(--font-geist-sans, ui-sans-serif), system-ui, sans-serif;
+  }
+  .dark .erp-workspace {
+    --muted-foreground: var(--color-slate-400);
+    --border: var(--color-slate-700);
+    --card: #191c22;
+    --card-foreground: var(--color-slate-100);
+    --muted: var(--color-slate-800);
+  }
+  .erp-card {
+    @apply min-w-0 rounded-xl border bg-card text-card-foreground;
+    box-shadow: 0 1px 2px rgb(15 23 42 / 5%), 0 3px 10px rgb(15 23 42 / 2%);
+  }
+
+  .erp-metric-grid {
+    @apply grid gap-3;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+    @media (width >= 40rem) {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    }
+  }
+
+  .erp-metric {
+    @apply relative flex flex-col items-start gap-1.5 p-3.5 text-left sm:gap-2 sm:p-5;
+    overflow-wrap: anywhere;
+    background-image: linear-gradient(115deg, color-mix(in oklab, var(--metric-accent) 6%, transparent), transparent 65%);
+  }
+
+  .erp-metric::before {
+    content: "";
+    @apply pointer-events-none absolute inset-y-4 start-0 w-[3px] rounded-e-full;
+    background: color-mix(in oklab, var(--metric-accent) 70%, transparent);
+  }
+
+  .erp-table {
+    @apply w-full caption-bottom text-left text-sm tabular-nums;
+  }
+  .erp-table > thead {
+    @apply border-b bg-slate-50 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300;
+  }
+  .erp-table > thead > tr > th {
+    @apply h-10 px-3 py-2 text-left text-[0.8125rem] font-semibold;
+  }
+  .erp-table > tbody > tr {
+    @apply border-b transition-colors last:border-0 hover:bg-muted/40;
+  }
+  .erp-table > tbody > tr > :is(th, td) {
+    @apply px-3 py-2.5;
+  }
+
+  .erp-field, [data-field-trigger] {
+    --input: var(--color-slate-300);
+    --ring: var(--chart-1);
+  }
+  .dark :is(.erp-field, [data-field-trigger]) {
+    --input: rgb(148 163 184 / 35%);
+  }
+  .erp-field {
+    @apply min-w-0 rounded-md border border-input bg-background px-3 text-base shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:bg-input/30;
+    @apply focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50;
+    @apply aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40;
+  }
+  select.erp-field {
+    @apply h-9;
+  }
+  [data-field-error] :is(.erp-field, [data-field-trigger]) {
+    @apply border-destructive;
   }
 }
 

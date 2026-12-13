@@ -1,14 +1,18 @@
 ﻿import { type Page } from "@playwright/test"
+import { allPermissions } from "../../platform/access/catalog"
+import type { RecordRules } from "../../platform/access/rules"
+import { assignedPermissions } from "../../platform/access/server"
+import { materializeRules } from "../helpers/resource-policy-data.cjs"
 
 const definition = { id: "leave", code: "AL", name: "Annual leave", leaveType: "PAID", allowedUsers: "ALL", minDaysPerRequest: 1, maxDaysPerRequest: 10, maxPendingRequests: 2, noticeDays: 3, priorEntryAllowed: true, allowCarryForward: true, allowWithOtherLeaves: false, weekOffSingleSideAllowed: false, weekOffBothSideAllowed: true, holidaySingleSideAllowed: false, holidayBothSideAllowed: true, status: "ACTIVE", sortOrder: 1, nonClubbableWith: [], updatedAt: "2030-01-01", createdAt: "2030-01-01" }
 const staff = { id: "staff", name: "Sam", email: "sam@example.test", staffProfile: { schedulingMode: "STANDARD" } }
 const flexStaff = { ...staff, id: "flex", name: "Flex Staff", staffProfile: { schedulingMode: "FLEXIBLE" } }
-const group = { id: "group", code: "TEAM", name: "Team leave", description: "Saved group notes", assignmentMode: "SELECTED_STAFF", status: "ACTIVE", sortOrder: 1, leaveDefinitions: [definition], assignedStaff: [{ id: "profile", userId: "staff", name: "Sam", email: staff.email }] }
+const group = { id: "group", updatedAt: "2030-01-01T09:00:00Z", code: "TEAM", name: "Team leave", description: "Saved group notes", assignmentMode: "SELECTED_STAFF", status: "ACTIVE", sortOrder: 1, leaveDefinitions: [definition], assignedStaff: [{ id: "profile", userId: "staff", name: "Sam", email: staff.email }] }
 const request = { id: "request", staffProfileId: "profile", leaveDefinitionId: "leave", staff: { ...staff, userId: "staff" }, leaveDefinition: definition, startDate: "2030-10-07", endDate: "2030-10-08", daysCount: 2, reason: "Family trip", status: "PENDING", createdAt: "2030-10-01", updatedAt: "2030-10-01" }
 const template = { id: "template", name: "Day shift", description: "Standard hours", color: "#2563eb", isActive: true, startTime: "09:00", endTime: "17:00", breaks: [{ startTime: "12:00", endTime: "13:00", sortOrder: 0 }], updatedAt: "2030-01-01" }
 const schedule = { id: "schedule", name: "Team schedule", isDefault: false, startDate: "2030-10-07", weekOffDay1: "SUNDAY", weekOffDay2: "SATURDAY", weekOff2Weeks: [2, 4], blocks: [{ id: "block", templateId: "template", repeatDays: 5, template }], assignments: [{ id: "assignment", startDate: "2030-10-07", endDate: null, staffProfile: { user: staff } }], updatedAt: "2030-01-01" }
 export const pattern = { id: "pattern", staffId: "flex", staffProfileId: "flex-profile", staffName: "Flex Staff", staffEmail: "flex@example.test", name: "Flexible mornings", cycleLengthWeeks: 1, validFrom: "2030-10-07", validTo: null, isActive: true, isCurrentlyEffective: false, updatedAt: "2030-01-01", weeks: [{ weekIndex: 1, days: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"].map(day => ({ day, isOff: day !== "MONDAY", slots: day === "MONDAY" ? [{ startTime: "09:00", endTime: "12:00", breaks: [] }] : [] })) }] }
-export async function fixture(page: Page) {
+export async function fixture(page: Page, ruleOverrides: RecordRules = {}) {
   const writes: { path: string; method: string; body: Record<string, unknown> }[] = [], queries: URL[] = []
   const state = { fail: false, conflict: false }
   await page.route("**/api/**", async route => {
@@ -21,7 +25,16 @@ export async function fixture(page: Page) {
       if (path.endsWith("impact-preview")) return route.fulfill({ json: { preview: { window: { startDate: "2030-10-07", endDate: null }, estimatedBookedHoursInWindow: 3, affectedAppointmentsCount: 0, overlappingActivePatternsCount: 0, notes: [] } } })
       return route.fulfill({ json: { ok: true, item: { ...(path.includes("definitions") ? definition : path.includes("groups") ? group : request), ...body } } })
     }
-    if (path === "/api/modules") return route.fulfill({ json: { modules: ["leaves","shifts","appointments","services"].map(key => ({ key, allowed: true, enabled: true })), permissions: null } })
+    if (path === "/api/modules") {
+      // Match the migrated accounts used by the workforce API tests. A full
+      // profile is still bounded by the user's per-action record rules.
+      const role = new URL(page.url()).searchParams.get("role") || "MANAGER"
+      const permissions = assignedPermissions({
+        role, recordRules: { ...materializeRules(role), ...ruleOverrides },
+        accessAssignments: [{ roleId: "workforce", role: { archived: false, permissions: allPermissions } }],
+      })
+      return route.fulfill({ json: { modules: ["leaves","shifts","appointments","services"].map(key => ({ key, allowed: true, enabled: true })), permissions: permissions ?? null } })
+    }
     if (path === "/api/shifts/staff-choices") return route.fulfill({ json: { items: [staff, flexStaff].map(row=>({...row,eligible:true,retained:false})), selected: [staff,flexStaff].filter(row=>(url.searchParams.get("selected")||"").split(",").includes(row.id)), total: 2, totalPages: 1 } })
     if (path === "/api/workspace/office") return route.fulfill({ json: { creationOffice: { id: "office" }, version: 1 } })
     queries.push(url)

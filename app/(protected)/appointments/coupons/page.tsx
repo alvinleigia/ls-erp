@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
 import { SectionTabs } from "@/components/erp/section-tabs"
 import { useListState } from "@/components/erp/list-navigation"
 import { useBusinessModules } from "@/platform/module-provider"
@@ -402,6 +403,7 @@ export default function AppointmentCouponsPage() {
         meta: { label: "Status" },
         header: "Status",
         accessorFn: (row) => (row.isActive ? "Active" : "Inactive"),
+        cell: ({ row }) => <StatusBadge status={row.original.isActive ? "ACTIVE" : "INACTIVE"}>{row.original.isActive ? "Active" : "Inactive"}</StatusBadge>,
       },
       {
         id: "actions",
@@ -453,7 +455,7 @@ export default function AppointmentCouponsPage() {
     <Surface><TableToolbar table={table} searchPlaceholder="Search coupons"><Button variant="outline" disabled={loading} onClick={() => void loadCoupons()}>Refresh</Button></TableToolbar><DataTable table={table} loading={loading} emptyMessage="No coupons found." /><TablePagination table={table} totalRows={totalRows} loading={loading} /></Surface>
     {viewing && <RecordPanel title={viewing.code} description={viewing.name || "Appointment coupon"} onClose={() => setViewing(null)} actions={<Button disabled={!canEdit} onClick={() => openEdit(viewing)}>Edit details</Button>}>
 <SectionTabs scope="coupon-detail" keepMounted tabs={[
-{ value: "overview", label: "Discount", content: <><Section title="Discount"><ReadOnlyFields fields={[{ label: "Type", value: viewing.discountType }, { label: "Value", value: viewing.discountType === "PERCENT" ? `${viewing.discountValue}%` : formatMoney(Math.round(viewing.discountValue * 100)) }, { label: "Applies to", value: formatAppliesTo(viewing.appliesTo) }, { label: "Stacking", value: viewing.stackingMode }, { label: "Minimum subtotal", value: formatMoney(viewing.minSubtotalCents) }, { label: "Status", value: viewing.isActive ? "Active" : "Inactive" }]} /></Section></> },
+{ value: "overview", label: "Discount", content: <><Section title="Discount"><ReadOnlyFields fields={[{ label: "Type", value: viewing.discountType }, { label: "Value", value: viewing.discountType === "PERCENT" ? `${viewing.discountValue}%` : formatMoney(Math.round(viewing.discountValue * 100)) }, { label: "Applies to", value: formatAppliesTo(viewing.appliesTo) }, { label: "Stacking", value: viewing.stackingMode }, { label: "Minimum subtotal", value: formatMoney(viewing.minSubtotalCents) }, { label: "Status", value: <StatusBadge status={viewing.isActive ? "ACTIVE" : "INACTIVE"}>{viewing.isActive ? "Active" : "Inactive"}</StatusBadge> }]} /></Section></> },
 { value: "eligibility", label: "Eligibility", content: <><Section title="Eligibility"><ReadOnlyFields fields={[{ label: "Services", value: viewing.allowedServiceIds.map(id => serviceOptions.find(item => item.value === id)?.label || "Selected service").join(", ") || "All services" }, { label: "Categories", value: viewing.allowedCategoryIds.map(id => serviceCategoryOptions.find(item => item.value === id)?.label || "Selected category").join(", ") || "All categories" }, { label: "Products", value: viewing.allowedProductIds.map(id => productOptions.find(item => item.value === id)?.label || "Selected product").join(", ") || "All products" }]} /></Section></> },
 { value: "validity", label: "Validity and limits", content: <><Section title="Validity and limits"><ReadOnlyFields fields={[{ label: "Valid from", value: viewing.validFrom ? formatDate(viewing.validFrom) : "No start date" }, { label: "Valid to", value: viewing.validTo ? formatDate(viewing.validTo) : "No end date" }, { label: "Maximum uses", value: viewing.maxUses ?? "Unlimited" }, { label: "Per customer", value: viewing.maxUsesPerCustomer ?? "Unlimited" }, { label: "Used", value: viewing.usedCount }]} /></Section></> }
 ]} />

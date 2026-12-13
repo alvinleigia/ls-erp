@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
 import { useListState } from "@/components/erp/list-navigation"
 
 import * as React from "react"
@@ -297,14 +298,7 @@ export default function ServiceCategoriesPage() {
           </button>
         ),
         cell: ({ row }) => (
-          <span
-            className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${row.original.status === "ACTIVE"
-              ? "bg-emerald-500/10 text-emerald-500"
-              : "bg-muted text-muted-foreground"
-              }`}
-          >
-            {row.original.status === "ACTIVE" ? "Active" : "Inactive"}
-          </span>
+          <StatusBadge status={row.original.status}>{row.original.status === "ACTIVE" ? "Active" : "Inactive"}</StatusBadge>
         ),
       },
       {
@@ -401,7 +395,7 @@ export default function ServiceCategoriesPage() {
         <TablePagination table={table} totalRows={totalRows} loading={loading} />
       </Surface>
       {viewing && <RecordPanel title={viewing.name} description="Service category" onClose={() => setViewing(null)} actions={canEdit ? <Button onClick={() => startEdit(viewing)}>Edit details</Button> : undefined}>
-        <Section title="Category details"><ReadOnlyFields fields={[{ label: "Name", value: viewing.name }, { label: "Status", value: viewing.status === "ACTIVE" ? "Active" : "Inactive" }, { label: "Sort order", value: viewing.sortOrder }, { label: "Description", value: viewing.description }, { label: "Created", value: formatDate(viewing.createdAt) }]} /></Section>
+        <Section title="Category details"><ReadOnlyFields fields={[{ label: "Name", value: viewing.name }, { label: "Status", value: <StatusBadge status={viewing.status}>{viewing.status === "ACTIVE" ? "Active" : "Inactive"}</StatusBadge> }, { label: "Sort order", value: viewing.sortOrder }, { label: "Description", value: viewing.description }, { label: "Created", value: formatDate(viewing.createdAt) }]} /></Section>
       </RecordPanel>}
       {deleteOpen && deleteTarget && <ConfirmAction title="Delete category" description={`Delete "${deleteTarget.name}"? Categories linked to services are made inactive instead.`} label="Delete" destructive busy={deleting} onCancel={() => { setDeleteOpen(false); setDeleteTarget(null) }} onConfirm={() => void confirmDelete()} />}
       {createOpen && <DraftPanel disabled={!canCreate} title="New category" description="Create a service category." fingerprint={newCategory} error={formError} saving={saving} saveLabel="Create category" onClose={() => setCreateOpen(false)} onSubmit={() => void createCategory()}>

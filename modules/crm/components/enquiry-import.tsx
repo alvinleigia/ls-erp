@@ -1,4 +1,6 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
+import { MetricCard } from "@/components/erp/metric-card"
 import { useListState } from "@/components/erp/list-navigation"
 import * as React from "react"
 import { useCreationOfficeSnapshot } from "@/platform/companies/creation-snapshot"
@@ -23,7 +25,7 @@ type Batch = { id: string; fileName: string; headers: string[]; status: string; 
 type History = { items: { id: string; fileName: string; status: string; createdAt: string; _count: { rows: number } }[]; total: number; page: number }
 const endpoint = "/api/crm/enquiry-imports"
 const labels: Record<string, string> = { MAPPING: "Map columns", VALIDATING: "Validating", REVIEW: "Ready for review", IMPORTING: "Importing", COMPLETE: "Complete", PENDING: "Pending", READY: "Ready", INVALID: "Error", DUPLICATE: "Duplicate", IMPORTED: "Imported" }
-function ImportStatus({ value }: { value: string }) { return <span className={`inline-flex rounded-md px-2 py-1 text-xs font-medium ${value === "INVALID" ? "bg-destructive/10 text-destructive" : "bg-muted text-foreground"}`}>{labels[value]}</span> }
+function ImportStatus({ value }: { value: string }) { return <StatusBadge status={value}>{labels[value]}</StatusBadge> }
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(url, { cache: "no-store", ...options })
   const body = await response.json()
@@ -153,7 +155,10 @@ export function EnquiryImport() {
           <div className="flex justify-end"><Button disabled={busy} loading={busy} onClick={() => process("validate")}>Validate rows</Button></div>
         </Section>
       </> : <>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[["Ready", ready], ["Errors", batch.counts.INVALID || 0], ["Duplicates", batch.counts.DUPLICATE || 0], ["Imported", batch.counts.IMPORTED || 0]].map(([label, n]) => <div key={label} className="rounded-xl border bg-card p-4"><p className="text-sm text-muted-foreground">{label}</p><p className="mt-2 text-2xl font-semibold">{n}</p></div>)}</div>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{([
+          ["Ready", ready, "blue"], ["Errors", batch.counts.INVALID || 0, "rose"],
+          ["Duplicates", batch.counts.DUPLICATE || 0, "amber"], ["Imported", batch.counts.IMPORTED || 0, "teal"],
+        ] as const).map(([label, n, accent]) => <MetricCard key={label} label={label} value={n} accent={accent} />)}</div>
         <Section title={batch.status === "COMPLETE" ? "Import results" : "Review your rows"} description="Duplicate emails or phone numbers are skipped, including duplicates already in this business. No existing records are updated.">
           {batch.status === "COMPLETE" && <p role="status" className="flex items-center gap-2 text-sm"><CheckCircle2 className="size-4" />{batch.counts.IMPORTED || 0} {batch.counts.IMPORTED === 1 ? term("crm.enquiry.singular", "enquiry") : term("crm.enquiry.plural", "enquiries")} imported. {failed} {failed === 1 ? "row" : "rows"} skipped.</p>}
           {(busy || batch.status === "VALIDATING" || batch.status === "IMPORTING") && <p role="status" className="text-sm text-muted-foreground">{busy ? "Processing" : "Processing paused"} · {batch.status === "VALIDATING" ? totalRows - (batch.counts.PENDING || 0) : batch.counts.IMPORTED || 0} rows processed. You can reopen this import to resume.</p>}

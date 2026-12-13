@@ -69,6 +69,7 @@ test("coupon editor cannot archive and denied coupon reports do not fetch record
  await page.getByRole("button", { name: "Record actions" }).click()
  await expect(page.getByRole("menuitem", { name: "Delete", exact: true })).toBeDisabled()
  await page.getByRole("menuitem", { name: "Edit", exact: true }).click()
+ await page.getByRole("tab", { name: "Validity and limits", exact: true }).click()
  await expect(page.getByRole("checkbox", { name: "Active", exact: true })).toBeDisabled()
  await page.setViewportSize({ width: 390, height: 844 })
  await expect(page.getByRole("button", { name: "Save changes", exact: true })).toBeInViewport()

@@ -4,7 +4,6 @@ import * as React from "react"
 import { Trash2Icon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { TimePicker } from "@/components/ui/time-picker"
 import type { TimeFormat } from "@/types/scheduling"
@@ -149,7 +148,7 @@ export function WeeklyOverridesEditor({
                           <div className="space-y-1">
                             <Label className="text-xs text-muted-foreground">Type</Label>
                             <select
-                              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                              className="erp-field w-full"
                               value={period.kind}
                               onChange={(event) =>
                                 onChange(

@@ -47,7 +47,7 @@ import {
 import { useFormErrors } from "@/hooks/use-form-errors"
 import { useDateFormatter } from "@/hooks/use-date-formatter"
 import { weekdayToSchedulerFirstDay } from "@/lib/formatting"
-import { cn } from "@/lib/utils"
+import { StatusBadge, statusColor } from "@/components/erp/status-badge"
 import type { ListResponse } from "@/types/api"
 import type { DateRange } from "react-day-picker"
 import type {
@@ -100,15 +100,6 @@ const APPOINTMENT_STATUS_OPTIONS: Array<AppointmentStatus | "all"> = [
   "NO_SHOW",
 ]
 
-const STATUS_COLORS: Record<AppointmentStatus, string> = {
-  SCHEDULED: "#0ea5e9",
-  CONFIRMED: "#22c55e",
-  IN_PROGRESS: "#f59e0b",
-  COMPLETED: "#64748b",
-  CANCELED: "#ef4444",
-  NO_SHOW: "#e11d48",
-}
-
 const canRescheduleAppointment = (status: AppointmentStatus) =>
   status === "SCHEDULED" || status === "CONFIRMED"
 
@@ -117,15 +108,6 @@ const canCancelAppointment = (status: AppointmentStatus) =>
 
 const canEditAppointment = (status: AppointmentStatus) =>
   status === "SCHEDULED" || status === "CONFIRMED"
-
-const STATUS_BADGE_CLASS: Record<AppointmentStatus, string> = {
-  SCHEDULED: "bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-500/30",
-  CONFIRMED: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30",
-  IN_PROGRESS: "bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30",
-  COMPLETED: "bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30",
-  CANCELED: "bg-rose-500/15 text-rose-800 dark:text-rose-300 border-rose-500/30",
-  NO_SHOW: "bg-pink-500/15 text-pink-800 dark:text-pink-300 border-pink-500/30",
-}
 
 const APPOINTMENT_STATUS_META: Record<AppointmentStatus, { label: string; helperText: string }> = {
   SCHEDULED: {
@@ -647,7 +629,7 @@ export default function AppointmentsPage() {
           StartTime: new Date(appointment.startAt),
           EndTime: new Date(appointment.endAt),
           Status: appointment.status,
-          CategoryColor: STATUS_COLORS[appointment.status],
+          CategoryColor: statusColor(appointment.status, "calendar"),
         }
       }),
     [calendarAppointments]
@@ -874,14 +856,7 @@ export default function AppointmentsPage() {
           </button>
         ),
         cell: ({ row }) => (
-          <span
-            className={cn(
-              "inline-flex rounded-full border px-2 py-0.5 text-xs font-medium",
-              STATUS_BADGE_CLASS[row.original.status]
-            )}
-          >
-            {APPOINTMENT_STATUS_META[row.original.status].label}
-          </span>
+          <StatusBadge status={row.original.status}>{APPOINTMENT_STATUS_META[row.original.status].label}</StatusBadge>
         ),
       },
       {
@@ -1097,14 +1072,7 @@ export default function AppointmentsPage() {
                   </p>
                 </div>
                 <div className="mt-2">
-                  <span
-                    className={cn(
-                      "inline-flex rounded-full border px-2 py-0.5 text-xs font-medium",
-                      STATUS_BADGE_CLASS[quickInfoTarget.status]
-                    )}
-                  >
-                    {APPOINTMENT_STATUS_META[quickInfoTarget.status].label}
-                  </span>
+                  <StatusBadge status={quickInfoTarget.status}>{APPOINTMENT_STATUS_META[quickInfoTarget.status].label}</StatusBadge>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {APPOINTMENT_STATUS_META[quickInfoTarget.status].helperText}
                   </p>
@@ -1116,13 +1084,13 @@ export default function AppointmentsPage() {
                   <p className="text-muted-foreground">Loading...</p>
                 ) : quickInfoData?.lines.length ? (
                   <div className="mt-2 overflow-x-auto">
-                    <table className="min-w-full text-xs">
+                    <table className="erp-table text-xs">
                       <thead>
                         <tr className="text-left text-muted-foreground">
-                          <th className="py-1 pr-3 font-medium">Service</th>
-                          <th className="py-1 pr-3 font-medium">Attendant</th>
-                          <th className="py-1 pr-3 font-medium">Qty</th>
-                          <th className="py-1 font-medium">Line total</th>
+                          <th className="py-1 pr-3">Service</th>
+                          <th className="py-1 pr-3">Attendant</th>
+                          <th className="py-1 pr-3">Qty</th>
+                          <th className="py-1">Line total</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1216,7 +1184,7 @@ export default function AppointmentsPage() {
               {availabilityChecking ? (
                 <p className="text-muted-foreground">Checking slot availability...</p>
               ) : availability ? (
-                <p className={availability.available ? "text-green-500" : "text-destructive"}>
+                <p className={availability.available ? "text-teal-800 dark:text-teal-300" : "text-destructive"}>
                   {availability.available
                     ? "Slot available"
                     : availability.reason ?? "Slot unavailable"}

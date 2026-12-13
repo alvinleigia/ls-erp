@@ -1,4 +1,5 @@
 "use client"
+import { ArchiveBadge } from "@/components/erp/status-badge"
 import { enumLabel } from "@/lib/enum-label"
 import { useTerminology } from "@/platform/terminology/provider"
 import { withRecordView, useRecordView, AccessRecordForm, AccessSummarySection } from "@/platform/access/record-view"
@@ -68,7 +69,7 @@ function PipelineEditorBody({ id, template }: { id?: string; template?: Pipeline
   return <div className={pageClass}>
       <AccessPageHeader title={id ? "Configure pipeline" : "New pipeline"} backHref="/crm/pipelines" backLabel="Back to pipelines" actions={<AccessFormActions form="pipeline-form" cancelHref="/crm/pipelines" saving={saving} disabled={false} canSave={canManage} saveLabel="Save pipeline" />} />
     <AccessRecordForm id="pipeline-form" saving={saving} error={error} disabled={!canManage} fingerprint={values} initialSection="Pipeline configuration"
-      overview={record && <AccessSummarySection title="Pipeline configuration" canEdit={canManage} fields={[{ label: "Name", value: record.name }, { label: "Status", value: record.archived ? "Archived" : "Active" }, { label: "Default conversion stage", value: record.stages.find(stage => stage.isConversionDefault)?.name || "Automatic (first active open stage)" }]}><ol className="divide-y">{record.stages.map(stage => <li key={stage.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm"><span>{stage.name}{stage.archived ? " (archived)" : ""}</span><span>{stage.kind} / {stage.probability}%</span></li>)}</ol></AccessSummarySection>} onSubmit={event => { event.preventDefault(); if (record && ((!record.archived && values.archived) || values.stages.some(stage => stage.archived && record.stages.some(old => old.id === stage.id && !old.archived)))) setConfirm(true); else void persist() }}>
+      overview={record && <AccessSummarySection title="Pipeline configuration" canEdit={canManage} fields={[{ label: "Name", value: record.name }, { label: "Status", value: <ArchiveBadge archived={record.archived} /> }, { label: "Default conversion stage", value: record.stages.find(stage => stage.isConversionDefault)?.name || "Automatic (first active open stage)" }]}><ol className="divide-y">{record.stages.map(stage => <li key={stage.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm"><span>{stage.name}{stage.archived ? " (archived)" : ""}</span><span>{stage.kind} / {stage.probability}%</span></li>)}</ol></AccessSummarySection>} onSubmit={event => { event.preventDefault(); if (record && ((!record.archived && values.archived) || values.stages.some(stage => stage.archived && record.stages.some(old => old.id === stage.id && !old.archived)))) setConfirm(true); else void persist() }}>
 
 
       {!canManage && <p>Your access profile does not include pipeline configuration.</p>}

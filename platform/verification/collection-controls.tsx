@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
 import * as React from "react"
 import { Button } from "@/components/ui/button"
 import { Select } from "@/components/erp/controls"
@@ -71,7 +72,7 @@ export function VerificationCollection({ kind, id }: VerificationSubject) {
     {progress && uploadPercent === null && <p role="status" className="text-sm">{progress}</p>}
     {!view && !error && <p>Loading verification…</p>}
     {view && <>
-      <div className="flex flex-wrap items-center justify-between gap-2"><span className="rounded-full bg-muted px-3 py-1 text-sm font-medium">{statusLabel}</span>{view.canReadSubmissions && <span className="text-xs text-muted-foreground">Upload documents → Submit for review → Decision</span>}</div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><StatusBadge status={view.case && view.reviewStatusAvailable ? view.status : undefined}>{statusLabel}</StatusBadge>{view.canReadSubmissions && <span className="text-xs text-muted-foreground">Upload documents → Submit for review → Decision</span>}</div>
       {!view.policyVersion && <p>Ask a tenant administrator to publish verification requirements before collection.</p>}
       {!view.case && view.canStart && <Button type="button" disabled={busy || !view.policyVersion} loading={busy} onClick={() => void act(() => request("/api/verification/cases", { kind, id }))}>Start verification</Button>}
       {view.case && <div role="tablist" aria-label="Verification sections" className="flex gap-2 overflow-x-auto border-b pb-2 [&>button]:shrink-0">{[["evidence", "Documents", "1"], ...(view.canReadSubmissions ? [["review", "Details & review", "2"]] : []), ...(view.canReadHolds || view.canCleanup ? [["retention", "File management", ""]] : [])].map(([value, label, step]) => <Button key={value} id={`${panelId}-${value}-tab`} type="button" role="tab" aria-controls={`${panelId}-${value}`} aria-selected={tab === value} variant={tab === value ? "secondary" : "ghost"} onClick={() => openTab(value)}>{step && <span aria-hidden="true" className="text-xs text-muted-foreground">{step}.</span>}{label}</Button>)}</div>}

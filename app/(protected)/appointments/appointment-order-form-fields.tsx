@@ -196,7 +196,7 @@ export function AppointmentOrderFormFields({
                     {couponHints.map((hint) => (
                       <p
                         key={hint.code}
-                        className={`text-xs ${hint.eligible ? "text-emerald-600" : "text-amber-700"}`}
+                        className={`text-xs ${hint.eligible ? "text-teal-800 dark:text-teal-300" : "text-amber-900 dark:text-amber-300"}`}
                       >
                         {hint.code}:{" "}
                         {hint.eligible

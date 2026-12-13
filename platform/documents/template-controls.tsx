@@ -75,7 +75,7 @@ export function DocumentTemplateControls(){
 </div>
 {!readOnly&&<div className="mt-6 space-y-4 border-t pt-5">
         <h3 className="text-sm font-semibold">Preview and publish</h3>
-        {success&&<div role="status" className="flex items-start gap-2 text-sm"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true"/><p className="font-medium">{success}</p></div>}
+        {success&&<div role="status" className="flex items-start gap-2 text-sm"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-teal-800 dark:text-teal-300" aria-hidden="true"/><p className="font-medium">{success}</p></div>}
         {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
         <label className="flex items-center gap-2"><Checkbox checked={content.enabled} disabled={busy||readOnly} onChange={e=>change('enabled',e.target.checked)}/>{row.scope?"Use this project override":"Enable new issuance with this version"}</label>
         <p id={statusId} className="text-sm text-muted-foreground">{hasDraft?`Review the wording, company details and enablement before publishing version ${row.version+1}.`:'All changes are published. Edit the template to create a new version.'}</p>

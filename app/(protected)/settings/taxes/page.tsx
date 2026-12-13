@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
 import { useListState } from "@/components/erp/list-navigation"
 import { useCurrentResourceAction } from "@/platform/access/view-guard"
 
@@ -177,6 +178,7 @@ export default function SettingsTaxesPage() {
         meta: { label: "Status" },
         header: "Status",
         accessorFn: (row) => (row.isActive ? "Active" : "Inactive"),
+        cell: ({ row }) => <StatusBadge status={row.original.isActive ? "ACTIVE" : "INACTIVE"}>{row.original.isActive ? "Active" : "Inactive"}</StatusBadge>,
       },
       {
         id: "actions",

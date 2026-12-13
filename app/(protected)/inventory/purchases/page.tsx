@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
 import { SectionTabs } from "@/components/erp/section-tabs"
 import { useListState } from "@/components/erp/list-navigation"
 
@@ -261,7 +262,7 @@ export default function InventoryPurchasesPage() {
         header: "Supplier",
       },
       { accessorKey: "orderDate", meta: { label: "Order date" }, header: "Order date", cell: ({ row }) => formatDate(row.original.orderDate) },
-      { accessorKey: "status", meta: { label: "Status" }, header: "Status" },
+      { accessorKey: "status", cell: ({ row }) => <StatusBadge status={row.original.status}>{row.original.status}</StatusBadge>, meta: { label: "Status" }, header: "Status" },
       {
         accessorKey: "totalCents",
         meta: { label: "Total" },

@@ -1,4 +1,8 @@
 "use client"
+import { DonutFrame, DonutKey } from "@/components/erp/donut"
+import { statusColor } from "@/components/erp/status-badge"
+import { barTooltip, chartAxis, chartColors, chartGrid, chartTooltip } from "@/components/erp/chart-theme"
+import { MetricCard } from "@/components/erp/metric-card"
 import { SectionTabs } from "@/components/erp/section-tabs"
 import { useListState } from "@/components/erp/list-navigation"
 
@@ -22,6 +26,10 @@ import {
   YAxis,
 } from "recharts"
 import {
+  ChartNoAxesColumn,
+  ChartPie,
+  ChartSpline,
+  PackageSearch,
   CalendarClockIcon,
   CreditCardIcon,
   ScissorsIcon,
@@ -110,26 +118,6 @@ type DashboardSummary = {
   generatedAt: string
 }
 
-const pieColors = ["#22c55e", "#38bdf8", "#f59e0b", "#f97316", "#ef4444", "#a855f7"]
-const chartTooltipContentStyle = {
-  backgroundColor: "var(--popover)",
-  opacity: 1,
-  border: "1px solid var(--border)",
-  borderRadius: "0.5rem",
-  boxShadow: "0 10px 25px rgba(0, 0, 0, 0.28)",
-  color: "var(--popover-foreground)",
-  padding: "8px 10px",
-}
-const chartTooltipLabelStyle = {
-  color: "var(--muted-foreground)",
-  fontSize: "12px",
-}
-const chartTooltipItemStyle = {
-  color: "var(--popover-foreground)",
-  fontSize: "12px",
-  fontWeight: 500,
-}
-
 const normalizeStatusLabel = (status: string) =>
   status
     .toLowerCase()
@@ -147,6 +135,10 @@ const toDateOnlyLocal = (value: Date) => {
   const month = String(value.getMonth() + 1).padStart(2, "0")
   const day = String(value.getDate()).padStart(2, "0")
   return `${year}-${month}-${day}`
+}
+
+function MobileColumn({ children }: { children: string }) {
+  return <span aria-hidden="true" className="block text-xs font-normal text-muted-foreground sm:hidden">{children}</span>
 }
 
 export default function DashboardPage() {
@@ -254,6 +246,7 @@ export default function DashboardPage() {
     return [
       {
         label: "Revenue",
+        accent: "teal" as const,
         visible: summary.visibility.appointments,
         value: formatCurrencyFromCents(summary.kpis.revenueCents, settings),
         hint: `Today ${formatCurrencyFromCents(summary.kpis.revenueTodayCents, settings)}`,
@@ -261,6 +254,7 @@ export default function DashboardPage() {
       },
       {
         label: "Appointments",
+        accent: "blue" as const,
         visible: summary.visibility.appointments,
         value: String(summary.kpis.appointments),
         hint: `Today ${summary.kpis.appointmentsToday}`,
@@ -268,6 +262,7 @@ export default function DashboardPage() {
       },
       {
         label: "Unique customers",
+        accent: "violet" as const,
         visible: summary.visibility.appointments,
         value: String(summary.kpis.distinctCustomers),
         hint: `${summary.kpis.activeStaff} active staff`,
@@ -275,6 +270,7 @@ export default function DashboardPage() {
       },
       {
         label: "Pending leaves",
+        accent: "amber" as const,
         visible: summary.visibility.leaves,
         value: String(summary.kpis.pendingLeaves),
         hint: "Awaiting approval",
@@ -282,6 +278,7 @@ export default function DashboardPage() {
       },
       {
         label: "Active services",
+        accent: "teal" as const,
         visible: summary.visibility.services,
         value: String(summary.kpis.activeServices),
         hint: "Available services",
@@ -312,8 +309,8 @@ export default function DashboardPage() {
   return (
     <div className={`${pageClass} [contain:inline-size]`}>
       <PageHeader title="Dashboard" description="Business activity, bookings and operational summaries."  help={(!(loading || modulesLoading)) && (!(error)) && (summary) && (Object.keys(attributionQuery(attribution)).length > 0) && <div><p className="font-medium">Dashboard filters</p>Sales filters apply to CRM and document widgets and project sales counts. Operational and project-directory totals keep their own scope. User type follows the current sales owner or activity assignee; partner origin follows saved source evidence.</div>}/>
-      <Surface>
-        <div className="flex flex-wrap items-center gap-3">
+      <Surface className="flex flex-wrap items-center justify-between gap-3 space-y-0">
+        <div className="flex flex-wrap items-center gap-2">
           {!modulesLoading && hasPeriod && <>
           <Select aria-label="Period" value={range} onValueChange={value => {
             setRange(value as typeof range)
@@ -335,29 +332,24 @@ export default function DashboardPage() {
       {loading || modulesLoading ? <p role="status" className="text-sm text-muted-foreground">Loading metrics...</p> : error ? <Surface><p role="alert" className="text-sm text-destructive">{error}</p></Surface> : summary && <>{!hasSales && !Object.values(summary.visibility).some(Boolean) && <Surface>
           <p className="font-medium">No dashboard summaries available for your current modules.</p>
           <p className="text-sm text-muted-foreground">Open a module from the sidebar to get started.</p>
-        </Surface>}{summary.salesFilters.omitted.map(message => <p key={message} role="status" className="text-sm text-muted-foreground">{message}</p>)}<SectionTabs scope="dashboard-sections" keepMounted tabs={[...(summary.sales.enquiries || summary.sales.opportunities || summary.sales.activities?[{value:"sales",label:"CRM and sales",content:<><SalesWidgets data={summary.sales} settings={settings} context={summary.salesFilters} section="crm"/></>}]:[]),...(summary.sales.projects?[{value:"projects",label:"Projects",content:<><SalesWidgets data={summary.sales} settings={settings} context={summary.salesFilters} section="projects"/></>}]:[]),...(summary.sales.quotations || summary.sales.paymentPlans?[{value:"documents",label:"Sales documents",content:<><SalesWidgets data={summary.sales} settings={settings} context={summary.salesFilters} section="documents"/></>}]:[]),...(Object.values(summary.visibility).some(Boolean)?[{value:"operations",label:"Operations",content:<>{headerCards.length > 0 && <div className="grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]">
-          {headerCards.map(card => <Surface key={card.label}>
-            <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground"><span>{card.label}</span><card.icon className="size-4" aria-hidden="true" /></div>
-            <p className="text-2xl font-semibold">{card.value}</p><p className="text-xs text-muted-foreground">{card.hint}</p>
-          </Surface>)}
+        </Surface>}{summary.salesFilters.omitted.map(message => <p key={message} role="status" className="text-sm text-muted-foreground">{message}</p>)}<SectionTabs scope="dashboard-sections" keepMounted tabs={[...(summary.sales.enquiries || summary.sales.opportunities || summary.sales.activities?[{value:"sales",label:"CRM and sales",content:<><SalesWidgets data={summary.sales} settings={settings} context={summary.salesFilters} section="crm"/></>}]:[]),...(summary.sales.projects?[{value:"projects",label:"Projects",content:<><SalesWidgets data={summary.sales} settings={settings} context={summary.salesFilters} section="projects"/></>}]:[]),...(summary.sales.quotations || summary.sales.paymentPlans?[{value:"documents",label:"Sales documents",content:<><SalesWidgets data={summary.sales} settings={settings} context={summary.salesFilters} section="documents"/></>}]:[]),...(Object.values(summary.visibility).some(Boolean)?[{value:"operations",label:"Operations",content:<>{headerCards.length > 0 && <div className="erp-metric-grid">
+          {headerCards.map(card => <MetricCard key={card.label} label={card.label} value={card.value} hint={card.hint} icon={card.icon} accent={card.accent} />)}
         </div>}
 {summary.visibility.appointments && <section className="grid gap-6 lg:grid-cols-[1.7fr_1fr]">
-        <Section title="Revenue trend" description="Revenue and booking volume by day"><div className="h-64 w-full">
+        <Section icon={ChartSpline} title="Revenue trend" description="Revenue and booking volume by day" className="grid grid-rows-[auto_1fr]"><div className="h-full min-h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={revenueSeries}>
                 <defs>
                   <linearGradient id="dashboardRevenueFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#22c55e" stopOpacity={0.4} />
-                    <stop offset="100%" stopColor="#22c55e" stopOpacity={0.05} />
+                    <stop offset="0%" stopColor={chartColors[1]} stopOpacity={0.4} />
+                    <stop offset="100%" stopColor={chartColors[1]} stopOpacity={0.05} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#2a2a2a" />
-                <XAxis dataKey="label" stroke="#9ca3af" fontSize={12} />
-                <YAxis stroke="#9ca3af" fontSize={12} />
+                <CartesianGrid {...chartGrid} />
+                <XAxis dataKey="label" {...chartAxis} />
+                <YAxis {...chartAxis} />
                 <Tooltip
-                  contentStyle={chartTooltipContentStyle}
-                  labelStyle={chartTooltipLabelStyle}
-                  itemStyle={chartTooltipItemStyle}
+                  {...chartTooltip}
                   formatter={(value, name) => {
                     if (name === "revenue") {
                       return [formatCurrencyFromCents(Math.round(Number(value) * 100), settings), "Revenue"]
@@ -365,67 +357,49 @@ export default function DashboardPage() {
                     return [String(value), "Bookings"]
                   }}
                 />
-                <Area type="monotone" dataKey="revenue" stroke="#22c55e" strokeWidth={2} fill="url(#dashboardRevenueFill)" />
+                <Area dot={revenueSeries.length <= 31 ? { r: 3, fill: chartColors[1], stroke: "var(--card)", strokeWidth: 1.5 } : false} isAnimationActive={false} type="monotone" dataKey="revenue" stroke={chartColors[1]} strokeWidth={2} fill="url(#dashboardRevenueFill)" />
               </AreaChart>
             </ResponsiveContainer>
           </div></Section>
 
-        <Section title="Appointment status mix" description="Status distribution in selected range"><div className="h-52">
+        <Section icon={ChartPie} title="Appointment status mix" description="Status distribution in selected range">
+          <DonutFrame total={summary.kpis.appointments}>
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={summary?.appointmentStatus ?? []} dataKey="count" nameKey="status" innerRadius={42} outerRadius={72} paddingAngle={3}>
-                  {(summary?.appointmentStatus ?? []).map((_, index) => (
-                    <Cell key={`status-${index}`} fill={pieColors[index % pieColors.length]} />
+                <Pie isAnimationActive={false} data={summary?.appointmentStatus ?? []} dataKey="count" nameKey="status" innerRadius="57%" outerRadius="86%" paddingAngle={2}>
+                  {(summary?.appointmentStatus ?? []).map(row => (
+                    <Cell key={row.status} fill={statusColor(row.status)} stroke="var(--card)" />
                   ))}
                 </Pie>
-                <Tooltip
-                  content={({ active, payload }) => {
-                    if (!active || !payload || payload.length === 0) return null
-                    const row = payload[0] as { value?: number; payload?: { status?: string } }
-                    const label = normalizeStatusLabel(String(row.payload?.status || "Status"))
-                    return (
-                      <div className="rounded-md border bg-popover px-2 py-1 text-popover-foreground shadow-lg">
-                        <div className="text-xs font-medium">
-                          {label}: {row.value ?? 0}
-                        </div>
-                      </div>
-                    )
-                  }}
-                />
+                <Tooltip {...chartTooltip} formatter={(value, name) => [value, normalizeStatusLabel(String(name || "Status"))]} />
               </PieChart>
             </ResponsiveContainer>
-          </div>
-<div className="space-y-1 text-xs text-muted-foreground">
-            {(summary?.appointmentStatus ?? []).slice(0, 5).map((row) => (
-              <div key={row.status} className="flex items-center justify-between">
-                <span>{normalizeStatusLabel(row.status)}</span>
-                <span className="font-medium text-foreground">{row.count}</span>
-              </div>
+          </DonutFrame>
+          <ul className="space-y-2">
+            {summary.appointmentStatus.map(row => (
+              <DonutKey key={row.status} color={statusColor(row.status)} label={normalizeStatusLabel(row.status)}>{row.count}</DonutKey>
             ))}
-          </div></Section>
+          </ul>
+        </Section>
       </section>}
 {summary.visibility.appointments && <section className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
-        <Section title="Daily bookings" description="Booking count by day"><div className="h-64 min-w-0">
+        <Section icon={ChartNoAxesColumn} title="Daily bookings" description="Booking count by day"><div className="h-64 min-w-0">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={summary?.series.daily ?? []}
                 margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
                 barCategoryGap="18%"
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#2a2a2a" />
-                <XAxis dataKey="label" stroke="#9ca3af" fontSize={12} />
-                <YAxis stroke="#9ca3af" fontSize={12} allowDecimals={false} />
-                <Tooltip
-                  contentStyle={chartTooltipContentStyle}
-                  labelStyle={chartTooltipLabelStyle}
-                  itemStyle={chartTooltipItemStyle}
-                />
-                <Bar dataKey="bookings" fill="#38bdf8" radius={[6, 6, 0, 0]} />
+                <CartesianGrid {...chartGrid} />
+                <XAxis dataKey="label" {...chartAxis} />
+                <YAxis {...chartAxis} allowDecimals={false} />
+                <Tooltip {...barTooltip} />
+                <Bar isAnimationActive={false} dataKey="bookings" maxBarSize={44} fill={chartColors[0]} radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div></Section>
 
-        <Section title="Staff load" description="Booked time in selected range (8h/day baseline)"><div className="space-y-3">
+        <Section icon={UsersIcon} title="Staff load" description="Booked time in selected range (8h/day baseline)"><div className="space-y-3">
             {(summary?.staffUtilization ?? []).length === 0 ? (
               <div className="text-sm text-muted-foreground">No staff bookings in selected range.</div>
             ) : (
@@ -436,7 +410,7 @@ export default function DashboardPage() {
                     <span className="text-xs text-muted-foreground">{staff.bookings} bookings</span>
                   </div>
                   <div className="mt-2 h-2 rounded-full bg-muted">
-                    <div className="h-2 rounded-full bg-emerald-500" style={{ width: `${staff.utilizationPercent}%` }} />
+                    <div className="h-2 rounded-full bg-chart-2" style={{ width: `${staff.utilizationPercent}%` }} />
                   </div>
                   <div className="mt-1 text-xs text-muted-foreground">
                     {Math.round(staff.bookedMinutes / 60)}h {staff.bookedMinutes % 60}m booked ({staff.utilizationPercent}%)
@@ -447,32 +421,32 @@ export default function DashboardPage() {
           </div></Section>
       </section>}
 {(summary.visibility.appointments || summary.visibility.inventory) && <section className={`grid gap-6 ${summary.visibility.appointments && summary.visibility.inventory ? "xl:grid-cols-3" : ""}`}>
-        {summary.visibility.appointments && <Section title="Upcoming appointments" description="Next confirmed/scheduled slots" className={summary.visibility.inventory ? "xl:col-span-2" : undefined}><div className="overflow-x-auto">
-            <table className="min-w-[32rem] w-full text-sm">
-              <thead className="text-xs uppercase text-muted-foreground">
+        {summary.visibility.appointments && <Section icon={CalendarClockIcon} title="Upcoming appointments" description="Next confirmed/scheduled slots" className={summary.visibility.inventory ? "xl:col-span-2" : undefined}><div className="overflow-x-auto">
+            <table className="erp-table max-sm:block sm:min-w-[32rem]">
+              <thead className="max-sm:sr-only">
                 <tr className="border-b">
-                  <th className="py-3 text-left">Date</th>
-                  <th className="py-3 text-left">Time</th>
-                  <th className="py-3 text-left">Customer</th>
-                  <th className="py-3 text-left">Service</th>
-                  <th className="py-3 text-left">Staff</th>
-                  <th className="py-3 text-right">Value</th>
+                  <th>Date</th>
+                  <th>Time</th>
+                  <th>Customer</th>
+                  <th>Service</th>
+                  <th>Staff</th>
+                  <th className="text-right">Value</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="max-sm:block">
                 {(summary?.upcomingAppointments ?? []).length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-5 text-center text-muted-foreground">No upcoming appointments.</td>
                   </tr>
                 ) : (
                   (summary?.upcomingAppointments ?? []).map((row) => (
-                    <tr key={row.id} className="border-b last:border-0">
-                      <td className="py-3 text-muted-foreground">{formatUpcomingDate(row.startAt)}</td>
-                      <td className="py-3 text-muted-foreground">{formatUpcomingTime(row.startAt)}</td>
-                      <td className="py-3 font-medium">{row.customerName}</td>
-                      <td className="py-3 text-muted-foreground">{row.serviceName}</td>
-                      <td className="py-3 text-muted-foreground">{row.staffName}</td>
-                      <td className="py-3 text-right font-semibold">{formatCurrencyFromCents(row.priceCents, settings)}</td>
+                    <tr key={row.id} className="border-b last:border-0 max-sm:grid max-sm:grid-cols-2 max-sm:gap-x-3 max-sm:gap-y-2 max-sm:py-3 max-sm:first:pt-0 max-sm:last:pb-0 max-sm:[&>td]:p-0 max-sm:[&>td]:text-left max-sm:[overflow-wrap:anywhere]">
+                      <td className="text-muted-foreground"><MobileColumn>Date</MobileColumn>{formatUpcomingDate(row.startAt)}</td>
+                      <td className="text-muted-foreground"><MobileColumn>Time</MobileColumn>{formatUpcomingTime(row.startAt)}</td>
+                      <td className="font-medium"><MobileColumn>Customer</MobileColumn>{row.customerName}</td>
+                      <td className="text-muted-foreground"><MobileColumn>Service</MobileColumn>{row.serviceName}</td>
+                      <td className="text-muted-foreground"><MobileColumn>Staff</MobileColumn>{row.staffName}</td>
+                      <td className="text-right font-semibold"><MobileColumn>Value</MobileColumn>{formatCurrencyFromCents(row.priceCents, settings)}</td>
                     </tr>
                   ))
                 )}
@@ -480,7 +454,7 @@ export default function DashboardPage() {
             </table>
           </div></Section>}
 
-        {summary.visibility.inventory && <Section title="Low stock alerts" description={summary.stockOffice ? `Stock office: ${summary.stockOffice.companyName} / ${summary.stockOffice.name}${summary.stockOffice.active ? "" : " (Closed)"}. Products at or below reorder point.` : "Products at or below reorder point"} descriptionDisplay="inline"><div className="space-y-3">
+        {summary.visibility.inventory && <Section icon={PackageSearch} title="Low stock alerts" description={summary.stockOffice ? `Stock office: ${summary.stockOffice.companyName} / ${summary.stockOffice.name}${summary.stockOffice.active ? "" : " (Closed)"}. Products at or below reorder point.` : "Products at or below reorder point"} descriptionDisplay="inline"><div className="space-y-3">
             {(summary?.lowStock ?? []).length === 0 ? (
               <div className="text-sm text-muted-foreground">No low stock items.</div>
             ) : (
@@ -500,13 +474,13 @@ export default function DashboardPage() {
             )}
           </div></Section>}
       </section>}
-{summary.visibility.appointments && summary.visibility.services && <Section title="Top services" description="Revenue leaders in selected range"><div className="overflow-x-auto">
-          <table className="min-w-[32rem] w-full text-sm">
-            <thead className="text-xs uppercase text-muted-foreground">
+{summary.visibility.appointments && summary.visibility.services && <Section icon={ScissorsIcon} title="Top services" description="Revenue leaders in selected range"><div className="overflow-x-auto">
+          <table className="erp-table max-sm:[&_td]:px-1.5 max-sm:[&_th]:px-1.5">
+            <thead>
               <tr className="border-b">
-                <th className="py-3 text-left">Service</th>
-                <th className="py-3 text-right">Bookings</th>
-                <th className="py-3 text-right">Revenue</th>
+                <th>Service</th>
+                <th className="text-right">Bookings</th>
+                <th className="text-right">Revenue</th>
               </tr>
             </thead>
             <tbody>
@@ -517,9 +491,9 @@ export default function DashboardPage() {
               ) : (
                 (summary?.topServices ?? []).map((row) => (
                   <tr key={row.serviceId} className="border-b last:border-0">
-                    <td className="py-3 font-medium">{row.name}</td>
-                    <td className="py-3 text-right">{row.bookings}</td>
-                    <td className="py-3 text-right font-semibold">{formatCurrencyFromCents(row.revenueCents, settings)}</td>
+                    <td className="font-medium">{row.name}</td>
+                    <td className="text-right">{row.bookings}</td>
+                    <td className="text-right font-semibold">{formatCurrencyFromCents(row.revenueCents, settings)}</td>
                   </tr>
                 ))
               )}

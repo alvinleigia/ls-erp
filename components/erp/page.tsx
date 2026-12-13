@@ -14,7 +14,7 @@ import { InfoHelp } from "./info-help"
 export const pageClass = "mx-auto w-full min-w-0 max-w-6xl space-y-6"
 
 export function Surface({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("min-w-0 space-y-4 rounded-xl border bg-card p-4 shadow-sm sm:p-5", className)}>{children}</div>
+  return <div className={cn("erp-card space-y-4 p-4 sm:p-5", className)}>{children}</div>
 }
 
 export function PageHeader({ title, description, descriptionDisplay = "help", help, backHref, backLabel = "Back", actions, badge, backLink }: {

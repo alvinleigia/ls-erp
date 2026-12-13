@@ -43,7 +43,7 @@ export default async function ProtectedLayout({
       <div className="flex min-h-screen w-full min-w-0">
         <AppSidebar key={sidebarLogo || "default"} brandingLogo={sidebarLogo} brandingName={branding.name || tenant.name} />
 
-        <main className="min-w-0 flex-1 p-6">
+        <main className="erp-workspace min-w-0 flex-1 p-4 sm:p-6">
           <div className="flex min-w-0 items-center justify-between gap-3"><SidebarTrigger />{businessWorkspace && <WorkspaceOfficeSelector key={`${tenant.id}:${session.user.id}`} tenantId={tenant.id} userId={session.user.id} />}</div>
           <div className="mt-6">{children}</div>
         </main>

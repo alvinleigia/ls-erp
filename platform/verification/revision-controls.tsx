@@ -1,4 +1,5 @@
 "use client"
+import { Textarea } from "@/components/erp/controls"
 import * as React from "react"
 import { Button } from "@/components/ui/button"
 import { Section } from "@/components/erp/section"
@@ -241,8 +242,8 @@ export function VerificationRevision({
                 )}
                 <label className="block text-sm">
                   Decision reason
-                  <textarea
-                    className="mt-1 block w-full rounded-md border bg-background p-2"
+                  <Textarea
+                    className="mt-1 block min-h-16"
                     maxLength={1000}
                     value={reason}
                     disabled={busy}

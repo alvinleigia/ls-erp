@@ -2,6 +2,7 @@ import * as React from "react"
 import { Slot } from "@radix-ui/react-slot"
 import { cva, type VariantProps } from "class-variance-authority"
 import {
+  type LucideIcon,
   ArrowLeft,
   Ban,
   Check,
@@ -12,6 +13,7 @@ import {
   Mail,
   Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   Search,
@@ -81,23 +83,26 @@ const derivePlainTextChildren = (children: React.ReactNode): string | null => {
   return result.trim()
 }
 
+const actionIcon = (Icon: LucideIcon) => <Icon aria-hidden="true" className="size-4" />
+
 const iconForLabel = (label: string) => {
   const value = label.toLowerCase()
-  if (value.startsWith("add") || value.startsWith("new") || value.startsWith("create")) return <Plus className="h-4 w-4" />
-  if (value.startsWith("save") || value.startsWith("update")) return <Save className="h-4 w-4" />
-  if (value.startsWith("edit")) return <Pencil className="h-4 w-4" />
-  if (value.startsWith("delete") || value.startsWith("remove")) return <Trash2 className="h-4 w-4" />
-  if (value.startsWith("cancel") || value.startsWith("close")) return <X className="h-4 w-4" />
-  if (value.startsWith("back")) return <ArrowLeft className="h-4 w-4" />
-  if (value.startsWith("search")) return <Search className="h-4 w-4" />
-  if (value.startsWith("filter")) return <Filter className="h-4 w-4" />
-  if (value.startsWith("apply") || value.startsWith("confirm") || value.startsWith("mark")) return <Check className="h-4 w-4" />
-  if (value.startsWith("send") || value.startsWith("submit") || value.startsWith("invite")) return <Send className="h-4 w-4" />
-  if (value.startsWith("email")) return <Mail className="h-4 w-4" />
-  if (value.startsWith("copy")) return <Copy className="h-4 w-4" />
-  if (value.startsWith("reset")) return <RotateCcw className="h-4 w-4" />
-  if (value.startsWith("revoke")) return <Ban className="h-4 w-4" />
-  if (value.startsWith("view")) return <Eye className="h-4 w-4" />
+  if (value.startsWith("add") || value.startsWith("new") || value.startsWith("create")) return actionIcon(Plus)
+  if (value.startsWith("save") || value.startsWith("update")) return actionIcon(Save)
+  if (value.startsWith("edit")) return actionIcon(Pencil)
+  if (value.startsWith("delete") || value.startsWith("remove")) return actionIcon(Trash2)
+  if (value.startsWith("cancel") || value.startsWith("close")) return actionIcon(X)
+  if (value.startsWith("back")) return actionIcon(ArrowLeft)
+  if (value.startsWith("search")) return actionIcon(Search)
+  if (value.startsWith("filter")) return actionIcon(Filter)
+  if (value.startsWith("apply") || value.startsWith("confirm") || value.startsWith("mark")) return actionIcon(Check)
+  if (value.startsWith("send") || value.startsWith("submit") || value.startsWith("invite")) return actionIcon(Send)
+  if (value.startsWith("email")) return actionIcon(Mail)
+  if (value.startsWith("copy")) return actionIcon(Copy)
+  if (value === "refresh") return actionIcon(RefreshCw)
+  if (value.startsWith("reset")) return actionIcon(RotateCcw)
+  if (value.startsWith("revoke")) return actionIcon(Ban)
+  if (value.startsWith("view")) return actionIcon(Eye)
   return null
 }
 
@@ -148,7 +153,7 @@ function Button({
       disabled={loading || disabled}
       {...props}
     >
-      {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+      {loading ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
       {!loading ? autoIconNode : null}
       {loading && loadingText ? loadingText : children}
     </Comp>

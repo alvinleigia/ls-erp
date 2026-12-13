@@ -1,4 +1,5 @@
 "use client"
+import { ArchiveBadge } from "@/components/erp/status-badge"
 import { InfoHelp } from "@/components/erp/info-help"
 import { withRecordView, useRecordView, AccessRecordForm, AccessSummarySection } from "@/platform/access/record-view"
 import * as React from "react"
@@ -44,7 +45,7 @@ function PropertyChoiceEditorBody({ kind, id }: { kind: ChoiceKind; id?: string 
   }
   return <div className={pageClass}><AccessPageHeader title={id ? value.name || "Choice" : "New choice"} description={choiceTitles[kind]} backHref={backHref} actions={<AccessFormActions form="choice-form" cancelHref={backHref} canSave={canManage && !loading} saving={saving} saveLabel="Save choice"><Button variant="outline" disabled={saving} onClick={() => setRevision(value => value + 1)}>Refresh</Button></AccessFormActions>} descriptionDisplay="inline" />
     {loading ? <p>Loading choice…</p> : <AccessRecordForm id="choice-form" saving={saving} error={error} disabled={!canManage} fingerprint={value} initialSection="Choice details"
-      overview={<AccessSummarySection title="Choice details" canEdit={canManage} fields={[{ label: "Name", value: value.name }, { label: "Display order", value: value.position }, { label: "Default", value: value.isDefault ? "Yes" : "No" }, { label: "Status", value: value.archived ? "Archived" : "Active" }]} />} onSubmit={event => { event.preventDefault(); if (id && value.archived !== originalArchived) setConfirm(true); else void save() }}>
+      overview={<AccessSummarySection title="Choice details" canEdit={canManage} fields={[{ label: "Name", value: value.name }, { label: "Display order", value: value.position }, { label: "Default", value: value.isDefault ? "Yes" : "No" }, { label: "Status", value: <ArchiveBadge archived={value.archived} /> }]} />} onSubmit={event => { event.preventDefault(); if (id && value.archived !== originalArchived) setConfirm(true); else void save() }}>
       <Section title="Choice details" description="Defaults apply to new records. Renaming a choice preserves labels already saved on records."><fieldset disabled={!canManage || saving} className="grid gap-4 sm:grid-cols-2">
         <FormField id="choice-name" label="Name"><Input id="choice-name" required maxLength={100} value={value.name} onChange={event => setValue({ ...value, name: event.target.value })} /></FormField>
         <FormField id="choice-order" label="Display order"><Input id="choice-order" type="number" required min={0} max={1000000} value={value.position} onChange={event => setValue({ ...value, position: Number(event.target.value) })} /><p className="text-xs text-muted-foreground">Lower numbers appear first.</p></FormField>

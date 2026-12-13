@@ -2,7 +2,7 @@ import { defaultRecordRules } from "@/platform/access/rules"
 import { test, expect } from "@playwright/test"
 
 test("role template permissions and assignment are reviewable on desktop and mobile", async ({ page }) => {
- const writes: { name?: string; salesRecordScope?: string; permissions?: string[]; roleIds?: string[]; version?: number; moduleKey?: string }[] = []
+ const writes: { name?: string; rules?: ReturnType<typeof defaultRecordRules>; permissions?: string[]; roleIds?: string[]; version?: number; moduleKey?: string }[] = []
  let saved: { id: string; name: string; permissions: string[]; archived: boolean; version: number } | null = null
  await page.route("**/api/**", async route => {
   const path = new URL(route.request().url()).pathname, method = route.request().method()
@@ -38,7 +38,7 @@ test("role template permissions and assignment are reviewable on desktop and mob
  await page.getByRole("option", { name: "Sales observer", exact: true }).click()
  await page.getByRole("button", { name: "Save changes", exact: true }).click()
  await expect(page.getByRole("dialog")).toHaveCount(0)
- expect(writes[1]).toEqual({ roleIds: ["role-1"], version: 0, salesRecordScope: "OWN", projectRecordScope: "OWN" })
+ expect(writes[1]).toEqual({ roleIds: ["role-1"], version: 0, rules: defaultRecordRules() })
 })
 
 test("denied CRM direct view does not mount its data requests", async ({ page }) => {
@@ -72,7 +72,7 @@ test("read-only contact hides edit, create and inaccessible sections",async({pag
 for (const admin of [true, false]) test(`team-manager designation is ${admin ? "editable by admin" : "read-only for managers"}`, async ({ page }) => {
  let isManager = !admin, version = 2
  const writes: unknown[] = []
- const team = () => ({ id: "scope-team", name: "Property sales", workflow: "ENQUIRY_FIRST", archived: false, version, canManage: true, canManageTeamAccess: admin })
+ const team = () => ({ id: "scope-team", name: "Property sales", workflow: "ENQUIRY_FIRST", archived: false, version, canManage: true, canReadMembers: true, canAssign: true, canManageTeamAccess: admin })
  await page.route("**/api/**", async route => {
   const path = new URL(route.request().url()).pathname
   if (path === "/api/modules") return route.fulfill({ json: { permissions: null, modules: [{ key: "crm", allowed: true, enabled: true }] } })

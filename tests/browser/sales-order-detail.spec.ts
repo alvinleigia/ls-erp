@@ -41,7 +41,7 @@ test("order sections load on demand and preserve the selected tab in its URL", a
   expect(state.reads.some(path => /\/(documents|reservations|receivables|invoices)$/.test(path))).toBe(false)
   await page.screenshot({ path: test.info().outputPath("overview-desktop.png"), fullPage: true, animations: "disabled" })
   await page.getByRole("tab", { name: "Customers", exact: true }).click()
-  await expect(page.getByRole("tabpanel")).toContainText("Additional Customer")
+  await expect(page.getByRole("tabpanel", { name: "Customers", exact: true })).toContainText("Additional Customer")
   await expect(page.getByRole("heading", { name: "Price and discount", exact: true })).toHaveCount(0)
   await page.getByRole("tab", { name: "Documents", exact: true }).click()
   await expect(page.getByRole("link", { name: "Download issued PDF", exact: true })).toBeVisible()

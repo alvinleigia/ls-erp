@@ -69,8 +69,9 @@ function textNodes(nodes: DocumentLayout["content"]): TextNode[] {
   return documentLayoutBlocks(nodes).flatMap((node): TextNode[] => node.type === "paragraph" || node.type === "heading" ? [node] : node.type === "bulletList" || node.type === "orderedList" ? node.content.flatMap(item => textNodes(item.content)) : [])
 }
 
-// JSON object key order is not an edit. Keep array order and actual values.
-export const documentValueKey = (value: unknown) => JSON.stringify(value, (key, item) => ["paragraphSpacing", "lineSpacing", "documentTitle", "hideTitle", "balance", "panel", "labelsAbove", "labelValue", "tableColumns", "squareSeparators", "highlightSummary", "highlightLastRow", "boldLabels", "boldHeader", "alignEnd"].includes(key) && item == null ? undefined : item && typeof item === "object" && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item)
+// The editor fills omitted optional attributes with null. Ignore those defaults
+// and object key order, while preserving explicit formatting and array order.
+export const documentValueKey = (value: unknown) => JSON.stringify(value, (key, item) => ["textAlign", "paragraphSpacing", "lineSpacing", "documentTitle", "hideTitle", "balance", "panel", "labelsAbove", "labelValue", "tableColumns", "squareSeparators", "highlightSummary", "highlightLastRow", "boldLabels", "boldHeader", "alignEnd"].includes(key) && item == null ? undefined : item && typeof item === "object" && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item)
 
 // Open old wording tokens as ordinary editable text, retaining their marks,
 // alignment and newlines. This is an unsaved editing view, never a stored rewrite.

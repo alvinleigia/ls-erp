@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/erp/controls"
@@ -36,7 +37,7 @@ function OrderDetailBody({ id, renderPanels }: { id: string; renderPanels: (snap
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
   const label = term("salesOrders.order.singular", "sales order")
-  return <div className={pageClass}><AccessPageHeader title={row?.title || label} backHref="/sales-orders" badge={row && <span className="rounded bg-muted px-2 py-1 text-sm">{orderStatus(row.status)}</span>} actions={row && <><Button variant="outline" disabled={busy} onClick={() => { setError(""); load().catch(e => setError(e.message)) }}>Refresh</Button>{row.canConfirm && <Button onClick={() => { setError(""); setAction("confirm") }}>Confirm {label}</Button>}{row.canCancel && <Button variant="outline" onClick={() => { setError(""); setAction("cancel") }}>Cancel {label}</Button>}</>} />
+  return <div className={pageClass}><AccessPageHeader title={row?.title || label} backHref="/sales-orders" badge={row && <StatusBadge status={row.status}>{orderStatus(row.status)}</StatusBadge>} actions={row && <><Button variant="outline" disabled={busy} onClick={() => { setError(""); load().catch(e => setError(e.message)) }}>Refresh</Button>{row.canConfirm && <Button onClick={() => { setError(""); setAction("confirm") }}>Confirm {label}</Button>}{row.canCancel && <Button variant="outline" onClick={() => { setError(""); setAction("cancel") }}>Cancel {label}</Button>}</>} />
     {error && !action && <p role="alert" className="text-destructive">{error}</p>}
     {!row && !error && <p>Loading order...</p>}
     {row && <><Surface><dl aria-label="Order summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[{ label: "Reference", value: row.reference || "Not recorded" }, { label: "Customer", value: row.customerName }, { label: term("salesOrders.order.singular", "Order date", "{label} date"), value: formatDateOnly(row.orderedOn) }, { label: "Consideration", value: formatDecimalCurrency(row.consideration, row.currency) }].map(field => <div key={field.label} className="min-w-0"><dt className="text-sm text-muted-foreground">{field.label}</dt><dd className="mt-1 break-words font-medium">{field.value}</dd></div>)}</dl><div className="flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-sm text-muted-foreground"><Link className="underline" href={`/crm/quotations/${row.quotationId}?revision=${row.revision}`}>Quotation revision {row.revision}</Link><span>Created {formatDateTime(row.createdAt)}</span></div><p className="text-sm text-muted-foreground">Saved quotation terms are fixed. Changes require a replacement order.</p></Surface>

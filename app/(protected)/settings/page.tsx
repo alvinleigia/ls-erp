@@ -281,7 +281,7 @@ export default function SettingsPage() {
           <FormField id="settings-locale" label="Locale" error={errors.locale}>
             <select
               id="settings-locale"
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              className="erp-field w-full"
               value={form.locale}
               onChange={(event) => updateField("locale", event.target.value)}
             >
@@ -295,7 +295,7 @@ export default function SettingsPage() {
           <FormField id="settings-currency" label="Currency" error={errors.currency}>
             <select
               id="settings-currency"
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              className="erp-field w-full"
               value={form.currency}
               onChange={(event) => updateField("currency", event.target.value)}
             >
@@ -309,7 +309,7 @@ export default function SettingsPage() {
           <FormField id="settings-timezone" label="Time zone" error={errors.timeZone}>
             <select
               id="settings-timezone"
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              className="erp-field w-full"
               value={form.timeZone}
               onChange={(event) => updateField("timeZone", event.target.value)}
             >
@@ -327,7 +327,7 @@ export default function SettingsPage() {
           >
             <select
               id="settings-date-format"
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              className="erp-field w-full"
               value={form.dateFormat}
               onChange={(event) => updateField("dateFormat", event.target.value)}
             >
@@ -345,7 +345,7 @@ export default function SettingsPage() {
           >
             <select
               id="settings-time-format"
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              className="erp-field w-full"
               value={form.timeFormat}
               onChange={(event) => updateField("timeFormat", event.target.value)}
             >
@@ -363,7 +363,7 @@ export default function SettingsPage() {
           >
             <select
               id="settings-first-day"
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              className="erp-field w-full"
               value={form.firstDayOfWeek}
               onChange={(event) => updateField("firstDayOfWeek", event.target.value)}
             >
@@ -382,7 +382,7 @@ export default function SettingsPage() {
           >
             <select
               id="settings-currency-placement"
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              className="erp-field w-full"
               value={form.currencySymbolPlacement}
               onChange={(event) =>
                 updateField("currencySymbolPlacement", event.target.value)
@@ -402,7 +402,7 @@ export default function SettingsPage() {
           >
             <select
               id="settings-number-format"
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              className="erp-field w-full"
               value={form.numberFormat}
               onChange={(event) => updateField("numberFormat", event.target.value)}
             >
@@ -506,7 +506,7 @@ export default function SettingsPage() {
                     >
                       <InlineField label="Type">
                         <select
-                          className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                          className="erp-field w-full"
                           value={period.kind}
                           onChange={(event) =>
                             updatePeriod(dayIndex, periodIndex, (current) => ({
@@ -660,7 +660,7 @@ export default function SettingsPage() {
                       >
                         <InlineField label="Type">
                           <select
-                            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                            className="erp-field w-full"
                             value={period.kind}
                             onChange={(event) =>
                               updateOverridePeriod(

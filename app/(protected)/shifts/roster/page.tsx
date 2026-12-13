@@ -1740,21 +1740,21 @@ export default function RosterPage() {
             </div>
             <div className="flex items-center gap-3">
               <span className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-sm bg-sky-600" />
+                <span className="h-2.5 w-2.5 rounded-sm bg-blue-700" />
                 Shift
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-sm bg-amber-500" />
+                <span className="h-2.5 w-2.5 rounded-sm bg-amber-800" />
                 Leave
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-sm bg-red-300" />
+                <span className="h-2.5 w-2.5 rounded-sm bg-rose-500" />
                 Unavailable
               </span>
             </div>
           </div>
           <div className="overflow-x-auto">
-            <table className="min-w-full border-collapse text-sm">
+            <table className="erp-table border-collapse">
               <thead>
                 <tr>
                   <th className="w-44 border p-2 text-left font-medium">Staff</th>
@@ -1789,7 +1789,7 @@ export default function RosterPage() {
                         if (history.source === "LEAVE") {
                           return (
                             <td key={`${member.id}-${dateKey}`} className="border p-2 align-top">
-                              <div className="rounded bg-amber-500 px-2 py-1 text-xs font-medium text-white">
+                              <div className="rounded bg-amber-800 px-2 py-1 text-xs font-medium text-white">
                                 {history.leaveDefinitionCode ?? "LEAVE"} -{" "}
                                 {history.leaveDefinitionName ?? "Leave"}
                               </div>
@@ -1803,7 +1803,7 @@ export default function RosterPage() {
                         }
                         if (history.source === "UNAVAILABLE") {
                           return (
-                            <td key={`${member.id}-${dateKey}`} className="border bg-red-50 p-2 align-top text-xs text-red-700">
+                            <td key={`${member.id}-${dateKey}`} className="border bg-rose-500/10 p-2 align-top text-xs text-rose-800 dark:text-rose-300">
                               Unavailable
                             </td>
                           )
@@ -1813,7 +1813,7 @@ export default function RosterPage() {
                       if (leave) {
                         return (
                           <td key={`${member.id}-${dateKey}`} className="border p-2 align-top">
-                            <div className="rounded bg-amber-500 px-2 py-1 text-xs font-medium text-white">
+                            <div className="rounded bg-amber-800 px-2 py-1 text-xs font-medium text-white">
                               {leave.leaveDefinitionCode} - {leave.leaveDefinitionName}
                             </div>
                             {leave.reason ? (
@@ -1827,7 +1827,7 @@ export default function RosterPage() {
                         return (
                           <td
                             key={`${member.id}-${dateKey}`}
-                            className={rosterDay.canEdit ? "cursor-pointer border bg-red-50 p-2 align-top text-xs text-red-700" : "border bg-red-50 p-2 align-top text-xs text-red-700"}
+                            className={rosterDay.canEdit ? "cursor-pointer border bg-rose-500/10 p-2 align-top text-xs text-rose-800 dark:text-rose-300" : "border bg-rose-500/10 p-2 align-top text-xs text-rose-800 dark:text-rose-300"}
                             onClick={() => openOverrideEditor(member.id, day)}
                           >
                             Unavailable
@@ -1853,7 +1853,7 @@ export default function RosterPage() {
                           className={rosterDay.canEdit ? "cursor-pointer border p-2 align-top" : "border p-2 align-top"}
                           onClick={() => openOverrideEditor(member.id, day)}
                         >
-                          <div className="rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white">
+                          <div className="rounded bg-blue-700 px-2 py-1 text-xs font-medium text-white">
                             {history?.templateName || "Working hours"}
                           </div>
                           <div className="mt-1 text-xs text-muted-foreground">

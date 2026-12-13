@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
 import { enumLabel } from "@/lib/enum-label"
 import { useListState } from "@/components/erp/list-navigation"
 import { useCreationOfficeSnapshot } from "@/platform/companies/creation-snapshot"
@@ -287,6 +288,7 @@ export default function LeaveRequestsPage() {
       },
       {
         accessorKey: "status",
+        cell: ({ row }) => <StatusBadge status={row.original.status}>{row.original.status}</StatusBadge>,
         meta: { label: "Status" },
         header: ({ column }) => (
           <button

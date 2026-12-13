@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
 import { enumLabel } from "@/lib/enum-label"
 import { useCreationOfficeSnapshot } from "@/platform/companies/creation-snapshot"
 import { useTerminology, useTerminologyReader } from "@/platform/terminology/provider"
@@ -156,7 +157,7 @@ function WorkEditorBody({ id, initial = {} }: { id?: string; initial?: Initial }
     {contact?.id === contactId && <div className="flex flex-wrap items-center gap-4 rounded-xl border p-4"><strong>{contact.name}</strong>{contact.phone && <a className="underline" href={`tel:${contact.phone}`}>{contact.phone}</a>}{contact.email && <span>{contact.email}</span>}{record?.parent && <Link className="text-sm underline" href={`/crm/${record.parent.kind === "enquiry" ? "enquiries" : "opportunities"}/${record.parent.id}`}>{record.parent.title}</Link>}{record && <span className="text-sm">{record.status.replaceAll("_", " ")}</span>}</div>}
     <AccessRecordForm id="work-form" onSubmit={save} initialSection="Activity details" saving={saving} disabled={!editable} error={error} fingerprint={{ values, status: record?.status }} overview={record && <><AccessSummarySection sectionKey="Activity details" title={term("crm.activity.singular", "Activity details", "{label} details")} canEdit={editable} fields={[
       { label: term("crm.activity.singular", "Activity title", "{label} title"), value: record?.title }, { label: term("crm.activity.singular", "Activity type", "{label} type"), value: record?.activityTypeName || record?.type },
-      { label: "Assigned staff", value: record?.assignee.name }, { label: "Status", value: record?.status.replaceAll("_", " ") },
+      { label: "Assigned staff", value: record?.assignee.name }, { label: "Status", value: record && <StatusBadge status={record.status}>{record.status.replaceAll("_", " ")}</StatusBadge> },
       { label: "Priority", value: record?.priority === 1 ? "Low" : record?.priority === 3 ? "High" : "Normal" },
       { label: "Due date", value: formatDateForDisplay(record?.dueOn, historyFormat.dateFormat) }, { label: `Scheduled time (${timeZone})`, value: record?.startsAt ? `${wallTime(record.startsAt, timeZone).replace("T", " ")}${record.endsAt ? ` to ${wallTime(record.endsAt, timeZone).replace("T", " ")}` : ""}` : "All day" },
       { label: `Reminder (${timeZone})`, value: record?.reminderAt ? wallTime(record.reminderAt, timeZone).replace("T", " ") : "None" },

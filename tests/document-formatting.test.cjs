@@ -9,6 +9,13 @@ const catalog={fields:[{key:'customer.name',label:'Customer'}],sections:[{key:'p
 const required={type:'documentSection',attrs:{key:'participants'}},layout=(...content)=>({type:'doc',content:[...content,required]})
 const document=body=>({format:1,title:'Standard formatting check',reference:'TEST/001',date:'2026-11-05',sourceReference:'TEST',company:{id:'test',name:'Example Company'},issuer:{address:'',contact:'',signatory:'Test'},branding:null,opening:'',terms:'',blocks:[],body,showSignatory:false})
 
+test('editor default alignment is unchanged while explicit section alignment is an edit',()=>{
+ const section=textAlign=>({...required,attrs:{...required.attrs,textAlign}})
+ const saved=documentValueKey(required)
+ assert.equal(documentValueKey(section(null)),saved)
+ for(const align of ['left','center','right'])assert.notEqual(documentValueKey(section(align)),saved)
+})
+
 test('H1–H6 and numeric spacing validate and preserve zero through resolution and inline wording',()=>{
  const {headingFontSize}=require('../platform/documents/typography.ts')
  for(let level=1;level<=6;level++){

@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
 import { SectionTabs } from "@/components/erp/section-tabs"
 import { useListState } from "@/components/erp/list-navigation"
 import { WorkforceStaffPicker } from "@/components/workforce/staff-picker"
@@ -1157,9 +1158,7 @@ export default function ShiftRecurringPlansPage() {
         accessorKey: "status",
         header: "Status",
         cell: ({ row }) => (
-          <span className={row.original.isActive ? "text-emerald-500 font-medium" : "text-muted-foreground"}>
-            {row.original.isActive ? "ACTIVE" : "INACTIVE"}
-          </span>
+          <StatusBadge status={row.original.isActive ? "ACTIVE" : "INACTIVE"}>{row.original.isActive ? "ACTIVE" : "INACTIVE"}</StatusBadge>
         ),
       },
       {

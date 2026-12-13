@@ -316,7 +316,7 @@ export default function InvitesPage() {
 
       <DataTableToolbar table={table} searchPlaceholder="Search by email">
         <select
-          className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+          className="erp-field"
           value={statusFilter}
           onChange={(event) =>
             setStatusFilter(

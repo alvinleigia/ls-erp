@@ -65,6 +65,74 @@ test("dashboard keeps server metrics and applies only complete custom periods", 
   expect(writes).toEqual([])
 })
 
+test("shared KPI accents and chart marks remain visible across themes and screen sizes", async ({ page, baseURL }, info) => {
+  test.skip(baseURL !== "http://127.0.0.1:3012", "Uses intercepted local dashboard fixtures")
+  const { writes } = await fixture(page)
+  await page.goto("/dashboard")
+  const cards = page.locator(".erp-metric")
+  await expect(cards).toHaveCount(4)
+  await expect(cards.first()).toContainText("1,234.00")
+  const pie = page.getByRole("region", { name: "Appointment status mix" }).locator("path.recharts-sector")
+  const bar = page.getByRole("region", { name: "Daily bookings" }).locator(".recharts-bar-rectangle path")
+  for (const dark of [true, false]) {
+    await page.evaluate(enabled => document.documentElement.classList.toggle("dark", enabled), dark)
+    const accents = await cards.evaluateAll(nodes => nodes.map(node => getComputedStyle(node, "::before").backgroundColor))
+    expect(new Set(accents).size).toBeGreaterThanOrEqual(3)
+    expect(accents).not.toContain("rgba(0, 0, 0, 0)")
+    await expect(pie).toBeVisible()
+    await expect(bar).toBeVisible()
+    expect(await pie.evaluate(node => node.getBoundingClientRect().width)).toBeGreaterThan(100)
+    expect(await bar.evaluate(node => node.getBoundingClientRect().height)).toBeGreaterThan(50)
+    const marker = page.getByText("Confirmed", { exact: true }).locator("span")
+    expect(await marker.evaluate(node => getComputedStyle(node).backgroundColor)).toBe(await pie.evaluate(node => getComputedStyle(node).fill))
+  }
+  await page.screenshot({ path: info.outputPath("dashboard-light.png"), fullPage: true, animations: "disabled" })
+  await page.setViewportSize({ width: 375, height: 812 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath("dashboard-light-mobile.png"), animations: "disabled" })
+  expect(writes).toEqual([])
+})
+
+test("dashboard keeps all six appointment statuses distinct and fits mobile KPI pairs", async ({ page, baseURL }, info) => {
+  test.skip(baseURL !== "http://127.0.0.1:3012", "Uses intercepted local dashboard fixtures")
+  const { writes } = await fixture(page)
+  const statuses = ["COMPLETED", "CONFIRMED", "SCHEDULED", "IN_PROGRESS", "CANCELED", "NO_SHOW"]
+  const appointmentStatus = statuses.map((status, i) => ({ status, count: [12, 9, 6, 4, 2, 1][i] }))
+  const daily = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((label, i) => ({
+    date: `2030-10-${String(i + 7).padStart(2, "0")}`, label,
+    bookings: [3, 4, 3, 6, 5, 8, 5][i], revenueCents: [12500, 16800, 12500, 20000, 14800, 29000, 17800][i],
+  }))
+  await page.route("**/api/dashboard/summary**", route => route.fulfill({ json: {
+    ...summary, kpis: { ...summary.kpis, appointments: 34 }, appointmentStatus, series: { daily },
+  } }))
+  await page.goto("/dashboard")
+  const chart = page.getByRole("region", { name: "Appointment status mix" })
+  const slices = chart.locator("path.recharts-sector")
+  const keys = chart.getByRole("listitem")
+  await expect(keys).toHaveCount(6)
+  await expect(slices).toHaveCount(6)
+  await expect(chart.getByText("34", { exact: true })).toBeVisible()
+  for (const dark of [true, false]) {
+    await page.evaluate(enabled => document.documentElement.classList.toggle("dark", enabled), dark)
+    const colors = await slices.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).fill))
+    expect(new Set(colors).size).toBe(6)
+    expect(await keys.locator('[aria-hidden="true"]').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor))).toEqual(colors)
+    await page.screenshot({ path: info.outputPath(`operations-${dark ? "dark" : "light"}.png`), fullPage: true, animations: "disabled" })
+  }
+  await page.setViewportSize({ width: 375, height: 812 })
+  const cards = page.locator(".erp-metric")
+  const tops = await cards.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top))
+  expect(new Set(tops).size).toBe(2)
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  for (const name of ["Upcoming appointments", "Top services"]) {
+    const table = page.getByRole("region", { name }).locator("table")
+    await expect(table).toBeVisible()
+    expect(await table.evaluate(node => node.scrollWidth <= node.parentElement!.clientWidth)).toBe(true)
+  }
+  await page.screenshot({ path: info.outputPath("operations-mobile.png"), fullPage: true, animations: "disabled" })
+  expect(writes).toEqual([])
+})
+
 test("dashboard failure hides stale widgets and refresh recovers on mobile", async ({ page }) => {
   const { state } = await fixture(page)
   await page.setViewportSize({ width: 390, height: 844 })

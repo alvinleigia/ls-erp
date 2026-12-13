@@ -1,4 +1,5 @@
 "use client"
+import { StatusBadge } from "@/components/erp/status-badge"
 import { enumLabel } from "@/lib/enum-label"
 import { useListState } from "@/components/erp/list-navigation"
 import { useDateFormatter } from "@/hooks/use-date-formatter"
@@ -191,7 +192,7 @@ export default function LeaveGroupsPage() {
         cell: ({ row }) => <Link className="font-medium underline underline-offset-4" href={`/leaves/groups/${row.original.id}`}>{row.original.name}</Link>,
       },
       { accessorKey: "assignmentMode", meta: { label: "Assignment" }, header: "Assignment" },
-      { accessorKey: "status", meta: { label: "Status" }, header: "Status" },
+      { accessorKey: "status", cell: ({ row }) => <StatusBadge status={row.original.status}>{row.original.status}</StatusBadge>, meta: { label: "Status" }, header: "Status" },
       {
         id: "leaves",
         meta: { label: "Leaves" },

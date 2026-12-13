@@ -587,27 +587,27 @@ export default function OrganizationsPageClient({
 <div className="space-y-3">
               <h2 className="text-sm font-semibold">Current members</h2>
               <div className="overflow-x-auto rounded-md border">
-                <table className="min-w-full text-sm">
+                <table className="erp-table">
                   <thead className="bg-muted/40">
                     <tr>
-                      <th className="px-3 py-2 text-left font-medium">Name</th>
-                      <th className="px-3 py-2 text-left font-medium">Email</th>
-                      <th className="px-3 py-2 text-left font-medium">Role</th>
-                      <th className="px-3 py-2 text-left font-medium">User status</th>
-                      <th className="px-3 py-2 text-left font-medium">Created</th>
-                      <th className="px-3 py-2 text-left font-medium">Actions</th>
+                      <th>Name</th>
+                      <th>Email</th>
+                      <th>Role</th>
+                      <th>User status</th>
+                      <th>Created</th>
+                      <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {membersLoading ? (
                       <tr>
-                        <td className="px-3 py-4 text-muted-foreground" colSpan={6}>
+                        <td className="py-4 text-muted-foreground" colSpan={6}>
                           Loading members...
                         </td>
                       </tr>
                     ) : memberItems.length === 0 ? (
                       <tr>
-                        <td className="px-3 py-4 text-muted-foreground" colSpan={6}>
+                        <td className="py-4 text-muted-foreground" colSpan={6}>
                           No members found.
                         </td>
                       </tr>
@@ -623,12 +623,12 @@ export default function OrganizationsPageClient({
 
                         return (
                           <tr key={member.id} className="border-t">
-                            <td className="px-3 py-2">{member.name || "-"}</td>
-                            <td className="px-3 py-2">{member.email}</td>
-                            <td className="px-3 py-2">{member.role}</td>
-                            <td className="px-3 py-2">{member.userStatus}</td>
-                            <td className="px-3 py-2">{formatDateTime(member.createdAt)}</td>
-                            <td className="px-3 py-2">
+                            <td>{member.name || "-"}</td>
+                            <td>{member.email}</td>
+                            <td>{member.role}</td>
+                            <td>{member.userStatus}</td>
+                            <td>{formatDateTime(member.createdAt)}</td>
+                            <td>
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                   <Button
@@ -716,7 +716,7 @@ export default function OrganizationsPageClient({
                   <FormField id="member-role" label="Membership role" error={memberErrors.role}>
                     <select
                       id="member-role"
-                      className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                      className="erp-field"
                       value={memberFormValues.role}
                       onChange={(event) =>
                         setMemberFormValues((prev) => ({
@@ -808,7 +808,7 @@ export default function OrganizationsPageClient({
             <FormField id="member-edit-role" label="Membership role" error={memberEditErrors.role}>
               <select
                 id="member-edit-role"
-                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                className="erp-field"
                 value={memberEditValues.role}
                 onChange={(event) =>
                   setMemberEditValues((prev) => ({
@@ -825,7 +825,7 @@ export default function OrganizationsPageClient({
             <FormField id="member-edit-status" label="User status" error={memberEditErrors.status}>
               <select
                 id="member-edit-status"
-                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                className="erp-field"
                 value={memberEditValues.status}
                 onChange={(event) =>
                   setMemberEditValues((prev) => ({

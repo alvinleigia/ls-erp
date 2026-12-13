@@ -1,5 +1,6 @@
 "use client"
 
+import { StatusBadge } from "@/components/erp/status-badge"
 import * as React from "react"
 import Link from "@/platform/access/link"
 import { ArrowLeft, ArrowUpRight, Files, RefreshCw } from "lucide-react"
@@ -53,7 +54,7 @@ export function ContactRelated({ contactId }: { contactId: string }) {
   function choose(next: ContactRelatedKind) { setKind(next); setSourceId(""); setPagination({ pageIndex: 0, pageSize: 10 }) }
   const columns: ColumnDef<ContactRelatedRow>[] = [
     { accessorKey: "title", header: "Record", cell: ({ row: { original: row } }) => <div className="min-w-48"><Link className="font-medium underline underline-offset-4" href={row.href}>{row.title}</Link>{row.reference && <p className="mt-1 text-sm text-muted-foreground">{row.reference}</p>}</div> },
-    { accessorKey: "status", header: "Status", cell: ({ row }) => <span className="whitespace-nowrap">{statusLabel(row.original.status) || "—"}</span> },
+    { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status}>{statusLabel(row.original.status) || "—"}</StatusBadge> },
     { accessorKey: "relationship", header: "Contact role", cell: ({ row }) => <span className="whitespace-nowrap">{row.original.relationship || "—"}</span> },
     { accessorKey: "responsible", header: "Responsible", cell: ({ row }) => <span className="whitespace-nowrap">{row.original.responsible || "—"}</span> },
     { accessorKey: "context", header: "Context", cell: ({ row }) => <div className="min-w-48 max-w-xs whitespace-normal">{row.original.context || "—"}</div> },
