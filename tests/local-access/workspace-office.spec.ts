@@ -34,8 +34,29 @@ test("self selector pages eligible offices, cancels safely, syncs tabs and prese
     await tab.goto("/dashboard");await expect(tab.getByRole("button",{name:"Change creation office",exact:true})).toContainText("Central office")
     const contact=await json(staff.context,"/api/crm/contacts",201,"POST",{name:"Workspace customer"})
     const first=await json(staff.context,"/api/crm/enquiries",201,"POST",{title:"Central workspace record",contactId:contact.id,assignedUserId:f.users.staff.id})
-    await page.getByRole("button",{name:"Change creation office",exact:true}).focus();await page.keyboard.press("Enter")
-    await expect(page.getByRole("combobox",{name:"Office for new records",exact:true})).toBeVisible();await page.keyboard.press("Escape");await expect(page.getByRole("dialog")).toHaveCount(0)
+    const trigger = page.getByRole("button",{name:"Change creation office",exact:true})
+    await expect(trigger).toContainText("Central office")
+    await trigger.focus()
+    // Hold the fresh context until the opening animation finishes. Replacing either
+    // portal node here replays the slide or backdrop fade on a slow connection.
+    let release!: () => void
+    const pending = new Promise<void>(resolve => { release = resolve })
+    await page.route("**/api/workspace/office", async route => { await pending; await route.continue() }, { times: 1 })
+    await page.keyboard.press("Enter")
+    const panel = page.locator('[data-slot="sheet-content"]')
+    const backdrop = page.locator('[data-slot="sheet-overlay"]')
+    try {
+      await expect(panel.getByRole("status")).toContainText("Loading creation office")
+      await expect(backdrop).toBeVisible()
+      const originalPanel = await panel.evaluateHandle(node => node)
+      const originalBackdrop = await backdrop.evaluateHandle(node => node)
+      await panel.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)).then(() => undefined))
+      release()
+      await expect(panel.getByRole("combobox",{name:"Office for new records",exact:true})).toBeVisible()
+      expect(await panel.evaluate((node, original) => node === original, originalPanel)).toBe(true)
+      expect(await backdrop.evaluate((node, original) => node === original, originalBackdrop)).toBe(true)
+    } finally { release() }
+    await page.keyboard.press("Escape");await expect(page.getByRole("dialog")).toHaveCount(0)
     await open(page)
     await expect(page.getByText("26 eligible offices",{exact:true})).toBeVisible()
     await page.getByRole("combobox",{name:"Office for new records",exact:true}).click();await page.getByPlaceholder("Type to search...").fill("Outside office")
