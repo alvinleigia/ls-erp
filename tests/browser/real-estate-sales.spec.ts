@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test"
+import { formatDateForDisplay } from "../../lib/date"
 
 test.beforeEach(async ({ baseURL, request }) => {
   test.skip(process.env.CRM_BROWSER_LOCAL_WRITES !== "1" || baseURL !== "http://intake-upgrade-a.localhost:3001", "Requires the disposable local sales fixture.")
@@ -54,7 +55,8 @@ test("project to qualified lead, conversion, site visit and won opportunity uses
   await page.getByRole("button", { name: "Save enquiry", exact: true }).click()
   await expect.poll(async () => (await (await request.get(`/api/crm/enquiries/${leadId}`)).json()).status).toBe("QUALIFIED")
   await page.getByRole("link", { name: "Convert to opportunity", exact: true }).click()
-  await expect(page.getByLabel("Expected close date", { exact: true })).toHaveValue("2026-12-15")
+  const { settings } = await (await request.get("/api/settings/display")).json()
+  await expect(page.getByLabel("Expected close date", { exact: true })).toHaveValue(formatDateForDisplay("2026-12-15", settings.dateFormat))
   await expect(page.getByLabel("Project (optional)", { exact: true })).toBeDisabled()
   await expect(page.getByLabel("Minimum budget", { exact: true })).toHaveValue("7500000")
   await page.getByLabel("Pipeline", { exact: true }).click()

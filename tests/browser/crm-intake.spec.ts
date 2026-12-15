@@ -72,7 +72,7 @@ test("enquiry edits preserve restricted referral context and send versioned inta
   const { writes } = await fixture(page, { restricted: true })
   await page.goto("/crm/enquiries/intake-enquiry")
   await expect(page.getByText("Referral details are restricted.", { exact: false })).toBeVisible()
-  await expect(page.getByLabel("Target close date (optional)", { exact: true })).toHaveValue("2026-12-06")
+  await expect(page.getByLabel("Target close date (optional)", { exact: true })).toHaveValue("12/06/2026")
   await page.getByLabel("Enquiry title", { exact: true }).fill("Updated requirement")
   await page.screenshot({ path: info.outputPath("intake-desktop.png"), fullPage: true })
   await page.getByRole("button", { name: "Save enquiry", exact: true }).click()
@@ -126,7 +126,7 @@ test("enquiry filters preserve query context across pagination and reset to page
 test("conversion prefills company and target-close date from the enquiry", async ({ page }) => {
   await fixture(page)
   await page.goto("/crm/opportunities/new?enquiryId=intake-enquiry")
-  await expect(page.getByLabel("Expected close date", { exact: true })).toHaveValue("2026-12-06")
+  await expect(page.getByLabel("Expected close date", { exact: true })).toHaveValue("12/06/2026")
   await expect(page.getByRole("combobox", { name: "Business account (optional)", exact: true })).toContainText("Example Company")
   await expect(page.getByLabel("Opportunity title", { exact: true })).toHaveValue("Office requirement")
 })

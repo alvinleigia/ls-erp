@@ -24,3 +24,23 @@ test("tenant wall times round trip and reject invalid or ambiguous dates", () =>
   assert.throws(() => wallTimeToInstant("2030-03-10T02:30", "America/New_York"), /does not exist/)
   assert.throws(() => wallTimeToInstant("2030-11-03T01:30", "America/New_York"), /occurs twice/)
 })
+
+const { displayInputDate, inputDateFormat, parseInputDate } = require("../lib/date-input.ts")
+test("date fields preserve calendar days in each configured format", () => {
+  for (const [format, shown] of Object.entries({
+    "dd-MM-yyyy": "10-02-2026", "dd/MM/yyyy": "10/02/2026",
+    "MM/dd/yyyy": "02/10/2026", "yyyy-MM-dd": "2026-02-10",
+  })) {
+    assert.equal(inputDateFormat(format), format)
+    assert.equal(displayInputDate("2026-02-10", format), shown)
+    assert.equal(parseInputDate(shown, format), "2026-02-10")
+    assert.equal(parseInputDate("2026-02-10", format), "2026-02-10")
+    assert.equal(parseInputDate("", format), "")
+    assert.equal(parseInputDate(displayInputDate("0001-01-01", format), format), "0001-01-01")
+  }
+  assert.equal(inputDateFormat(undefined), "yyyy-MM-dd")
+  assert.equal(parseInputDate("29-02-2028", "dd-MM-yyyy"), "2028-02-29")
+  for (const invalid of ["31-04-2026", "29-02-2026", "10/02/2026", "10-02-", "2026-13-02", "01-01-0000"]) {
+    assert.equal(parseInputDate(invalid, "dd-MM-yyyy"), null)
+  }
+})

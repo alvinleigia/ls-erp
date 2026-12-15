@@ -4,7 +4,7 @@ import { calculateQuotation } from "../../modules/sales-documents/quotation-calc
 
 test.beforeEach(({ baseURL }) => { test.skip(baseURL !== "http://127.0.0.1:3012", "Isolated component host only; all APIs intercepted.") })
 
-async function fixture(page: Page, options: { manager?: boolean; documents?: boolean; plans?: boolean; conversionDefault?: boolean } = {}) {
+async function fixture(page: Page, options: { dateFormat?: string; manager?: boolean; documents?: boolean; plans?: boolean; conversionDefault?: boolean } = {}) {
   const manager = options.manager !== false
   const common = { id: "test", version: 2, archived: false, canManage: manager, canEdit: manager }
   const contact = { ...common, name: "Alex Taylor", email: "alex@example.com", phone: "+919876543210" }
@@ -22,7 +22,7 @@ async function fixture(page: Page, options: { manager?: boolean; documents?: boo
   const team = { ...common, name: "Property team", workflow: "ENQUIRY_FIRST" }
   const field = { ...common, scope: "SALES", code: "budget", name: "Budget", type: "NUMBER", helpText: "Customer budget", position: 0, required: false, visibility: "ALL", editability: "ALL", filterable: true, maxLength: 2000, minimum: "0", maximum: null, defaultValue: null, salesTeamId: null, options: [] }
   const content = { ...emptyQuotationContent, title: "Apartment quotation", currency: "INR", supplierName: "Leiweissen", bookingDate: "2026-09-29", lines: [{ description: "Apartment", quantity: "1", unit: "unit", rate: "5000000" }], instalments: [{ label: "Booking", percent: "20", days: 0, note: "On acceptance" }, { label: "Balance", percent: "80", days: 30, note: "" }] }
-  const snapshot = { content, calculation: calculateQuotation(content), customer: contact, opportunity: opportunity.title, actor: "Test Admin", context: [{ label: "Project", value: "Green Meadows" }], locale: "en-IN", dateFormat: "dd/MM/yyyy", numberFormat: "US_UK", currencySymbolPlacement: "BEFORE", template: null }
+  const snapshot = { content, calculation: calculateQuotation(content), customer: contact, opportunity: opportunity.title, actor: "Test Admin", context: [{ label: "Project", value: "Green Meadows" }], locale: "en-IN", dateFormat: options.dateFormat ?? "dd/MM/yyyy", numberFormat: "US_UK", currencySymbolPlacement: "BEFORE", template: null }
   const quote = { ...common, title: content.title, opportunityId: "test", revision: 2, snapshot, paymentPlansEnabled: options.plans !== false }
   const template = { ...common, name: "Apartment template", content: { ...content, bookingDate: "" }, paymentPlansEnabled: options.plans !== false }
   const rows: Record<string, object> = { contacts: contact, accounts: account, enquiries: enquiry, opportunities: opportunity, pipelines: pipeline, "activity-plans": plan, "follow-up-rules": rule, work, "sales-teams": team, "custom-fields": field, quotations: quote, "quotation-templates": template }
@@ -47,7 +47,7 @@ async function fixture(page: Page, options: { manager?: boolean; documents?: boo
     if (path === "/api/real-estate/choices/property-categories/test") return route.fulfill({ json: { ...common, name: "Apartment", position: 0, isDefault: true } })
     if (path === "/api/crm/pipelines") return route.fulfill({ json: { ...list, items: [pipeline], total: 1 } })
     if (path === "/api/modules") return route.fulfill({ json: { permissions: null, modules: [{ key: "crm", allowed: true, enabled: true }, { key: "salesDocuments", allowed: true, enabled: options.documents !== false }, { key: "paymentPlans", allowed: true, enabled: options.plans !== false }] } })
-    if (path === "/api/settings/display") return route.fulfill({ json: { settings: { currency: "INR", locale: "en-IN", dateFormat: "dd/MM/yyyy", timeZone: "Asia/Kolkata" } } })
+    if (path === "/api/settings/display") return route.fulfill({ json: { settings: { currency: "INR", locale: "en-IN", dateFormat: options.dateFormat ?? "dd/MM/yyyy", timeZone: "Asia/Kolkata" } } })
     if (path === "/api/crm/custom-fields") return route.fulfill({ json: { ...list, scopeOptions: [
       { scope: "SALES", label: "Sales", teamScoped: true, module: "crm" },
     ] } })
@@ -135,6 +135,49 @@ test("enquiry save, lazy history, version conflict and responsive panel", async 
   await page.getByRole("button", { name: "Save changes", exact: true }).click()
   await expect(page.getByRole("dialog").getByRole("alert").first()).toHaveText("This record changed. Refresh before saving.")
   await expect(page.getByLabel("Enquiry title", { exact: true })).toHaveValue("Keep draft on conflict")
+})
+
+test("quotation dates use the tenant format for typing and calendar changes, with ISO submissions", async ({ page }, info) => {
+  const state = await fixture(page, { dateFormat: "dd-MM-yyyy" })
+  await page.goto("/crm/quotations/test")
+  await page.getByRole("button", { name: "Edit document details", exact: true }).click()
+  const booking = page.getByLabel("Booking date (optional)", { exact: true })
+  const valid = page.getByLabel("Valid until (optional)", { exact: true })
+  await expect(booking).toHaveValue("29-09-2026")
+  await expect(valid).toHaveAttribute("placeholder", "DD-MM-YYYY")
+  await valid.fill("2026-11-30")
+  await expect(valid).toHaveValue("30-11-2026")
+  await valid.fill("")
+  await expect(valid).toHaveValue("")
+  await booking.fill("31-02-2026")
+  await page.getByRole("button", { name: "Save new version" }).click()
+  await expect(page.getByText("Enter a valid date (DD-MM-YYYY).")).toBeVisible()
+  expect(state.writes).toHaveLength(0)
+  await booking.clear()
+  await booking.pressSequentially("10-02-2026")
+  await valid.locator("..").locator('input[type="date"]').fill("2026-03-18")
+  await expect(valid).toHaveValue("18-03-2026")
+  await expect(booking).toHaveValue("10-02-2026")
+  await page.locator("details[open]").first().screenshot({ path: info.outputPath("tenant-dates.png") })
+  await page.getByRole("button", { name: "Save new version" }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  expect(state.writes[0].body.content).toMatchObject({ bookingDate: "2026-02-10", validUntil: "2026-03-18" })
+  await expect(page.getByText("10-02-2026", { exact: true }).first()).toBeVisible()
+})
+
+test("mobile quotation dates distinguish day-first and month-first formats", async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const state = await fixture(page, { dateFormat: "MM/dd/yyyy" })
+  await page.goto("/crm/quotations/test")
+  await page.getByRole("button", { name: "Edit document details", exact: true }).click()
+  const booking = page.getByLabel("Booking date (optional)", { exact: true })
+  await expect(booking).toHaveValue("09/29/2026")
+  await booking.fill("02/10/2026")
+  await expect(booking).toHaveValue("02/10/2026")
+  await page.locator("details[open]").first().screenshot({ path: info.outputPath("mobile-dates.png") })
+  await page.getByRole("button", { name: "Save new version" }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  expect(state.writes[0].body.content).toMatchObject({ bookingDate: "2026-02-10" })
 })
 
 test("quotation tabs, versioned save and immutable old versions", async ({ page }, info) => {

@@ -1,8 +1,10 @@
 import * as React from "react"
 
+import { DateInput } from "./date-input"
 import { cn } from "@/lib/utils"
 
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
+  if (type === "date") return <DateInput {...props} className={className} />
   return (
     <input
       type={type}

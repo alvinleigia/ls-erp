@@ -8,11 +8,12 @@ import { toast } from "sonner"
 import { Trash2Icon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { DateInput } from "@/components/ui/date-input"
 import { TimePicker } from "@/components/ui/time-picker"
 import { FormField } from "@/components/form-field"
 import { Label } from "@/components/ui/label"
 import { useFormErrors } from "@/hooks/use-form-errors"
+import { updateDateDisplaySettings } from "@/hooks/use-date-formatter"
 import {
   CURRENCY_OPTIONS,
   LOCALE_OPTIONS,
@@ -92,6 +93,7 @@ export default function SettingsPage() {
         emailDelivery?: EmailDeliveryStatus
       }
       const settings = data.settings ?? {}
+      if (data.settings) updateDateDisplaySettings(data.settings)
       setEmailDelivery(data.emailDelivery ?? null)
       setForm({
         ...defaultSettings,
@@ -251,6 +253,7 @@ export default function SettingsPage() {
       emailDelivery?: EmailDeliveryStatus
     }
     const settings = data.settings ?? {}
+    if (data.settings) updateDateDisplaySettings(data.settings)
     setEmailDelivery(data.emailDelivery ?? null)
     setForm({
       ...defaultSettings,
@@ -596,11 +599,9 @@ export default function SettingsPage() {
               <div key={`${override.date}-${overrideIndex}`} className="rounded-lg border p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <InlineField label="Date">
-                    <Input
-                      type="date"
-                      defaultValue={override.date}
-                      onBlur={(event) => {
-                        const nextDate = event.currentTarget.value
+                    <DateInput
+                      value={override.date}
+                      onDateCommit={nextDate => {
                         if (!nextDate || nextDate === override.date) {
                           return
                         }
@@ -611,7 +612,6 @@ export default function SettingsPage() {
                           )
                         ) {
                           toast.error("That date already has an override.")
-                          event.currentTarget.value = override.date
                           return
                         }
                         updateOverride(overrideIndex, (current) => ({

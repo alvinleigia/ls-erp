@@ -1051,6 +1051,7 @@ isolated navigation, lazy loading, module/access, confirmation and mobile checks
 - Validate working hours/overrides: start < end and no overlapping periods.
 - **Date storage:** persist date-only values as Postgres `DATE` (Prisma `DateTime @db.Date`) and use ISO `YYYY-MM-DD` in APIs.
 - **Date display:** format dates for UI using `settings.dateFormat` (use `lib/date.ts` helpers).
+- For calendar dates use the shared `<Input type="date">` with an ISO value and change handler. It displays the business date format, accepts an explicit ISO paste and keeps the native calendar picker. Use `DateInput` with `onDateCommit` for override rows that commit on blur. Keep date-and-time controls separate.
 - Use settings for formatting (no hard-coded currency/locale).
 - Settings selectors for locale/currency/time zone should use shared constants from `lib/constants/localization.ts` (with custom-value fallback when existing data is outside curated options).
 - Settings API is dynamic (no caching).

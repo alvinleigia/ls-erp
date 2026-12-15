@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { DateInput } from "@/components/ui/date-input"
 import { Label } from "@/components/ui/label"
 import { TimePicker } from "@/components/ui/time-picker"
 import { useDateFormatter } from "@/hooks/use-date-formatter"
@@ -97,11 +98,9 @@ const RosterOverrideForm = ({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
           <Label className="text-xs text-muted-foreground">Date</Label>
-          <Input
-            type="date"
-            defaultValue={override.date}
-            onBlur={(event) => {
-              const nextDate = event.currentTarget.value
+          <DateInput
+            value={override.date}
+            onDateCommit={nextDate => {
               if (!nextDate || nextDate === override.date) {
                 return
               }
@@ -528,11 +527,9 @@ export function RosterOverridesEditor({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-1">
                   <Label className="text-xs text-muted-foreground">Date</Label>
-                  <Input
-                    type="date"
-                    defaultValue={override.date}
-                    onBlur={(event) => {
-                      const nextDate = event.currentTarget.value
+                  <DateInput
+                    value={override.date}
+                    onDateCommit={nextDate => {
                       if (!nextDate || nextDate === override.date) {
                         return
                       }
@@ -543,7 +540,6 @@ export function RosterOverridesEditor({
                         )
                       ) {
                         toast.error("That date already has an override.")
-                        event.currentTarget.value = override.date
                         return
                       }
                       onChange(

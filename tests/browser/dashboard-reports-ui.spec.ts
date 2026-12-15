@@ -45,7 +45,7 @@ test("dashboard keeps server metrics and applies only complete custom periods", 
   await expect.poll(() => queries.filter(url => url.pathname === "/api/dashboard/summary").at(-1)?.searchParams.get("range")).toBe("month")
   await page.getByRole("button", { name: "Custom date range" }).click()
   await page.getByLabel("From", { exact: true }).fill("2030-10-01")
-  await expect(page.getByLabel("From", { exact: true })).toHaveValue("2030-10-01")
+  await expect(page.getByLabel("From", { exact: true })).toHaveValue("01/10/2030")
   expect(queries.some(url => url.searchParams.get("range") === "custom")).toBe(false)
   await page.getByLabel("To", { exact: true }).fill("2030-10-10")
   await expect.poll(() => queries.at(-1)?.searchParams.get("endDate")).toBe("2030-10-10")
