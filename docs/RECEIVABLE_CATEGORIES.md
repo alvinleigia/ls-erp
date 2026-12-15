@@ -4,9 +4,18 @@
 
 In **Sales Orders → Payments → Open receivables**, review both the date and category on each line. The accepted quotation determines which amounts form the consideration. Included charges stay within that amount. For an order without instalments, the order consideration is one line.
 
-Choose the correct category for each separate charge. The default is **Additional charges**. The other choices are **Statutory charges**, **Maintenance**, **Taxes**, **Deposits** and **Other charges**. Review these choices against the accepted agreement before confirming. The category and due date are frozen. A blank date excludes a line from overdue totals and payment demands. A previously unpriced charge gets its category when the positive amount is confirmed. A zero confirmation adds no line.
+Choose the correct category for each separate charge. The default is **Additional charges**. The other choices are **Statutory charges**, **Maintenance**, **Taxes**, **Deposits** and **Other charges**. Review these choices against the accepted agreement before confirming. The category and original due date are preserved. Authorised managers can revise the due date on an outstanding line. A blank date excludes a line from overdue totals and payment demands. A previously unpriced charge gets its category when the positive amount is confirmed. A zero confirmation adds no line.
 
 The category describes a receivable owed to the issuing business. It does not change the agreement, calculate tax, post a ledger entry or record an external payment to an authority. Reconcile any direct payments and the actual agreed amounts before opening a schedule. Never enter a payment to a third party as money received by the company.
+
+## Changing dates
+
+On the order, open **Payments → Schedule → Manage dates**. This requires an administrator or manager with permission to create receivables on that order. Choose the action that matches the customer's agreement.
+
+- **Reschedule due date** sets a missing due date or revises the date for the remaining balance. Ageing, new demands and future automatic allocations use the approved date. A scheduled line cannot be made undated.
+- **Expected payment** records or clears a promise. New collection follow-ups suggest the earliest expected date on outstanding lines, or today if that date has passed. Review the date before saving. Existing activities, due dates and amounts stay unchanged. No messages are sent.
+
+Enter a reason for each change. Date history shows the previous and new dates, user, time and reason. Fully paid lines and cancelled orders cannot be rescheduled. To correct an actual payment, use the payment correction process. Original schedule lines, accepted terms, posted allocations and issued PDFs remain intact. If the balance changes while editing, refresh and review before trying again.
 
 ## Recording money already received
 

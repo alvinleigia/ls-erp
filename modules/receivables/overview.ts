@@ -14,8 +14,13 @@ export function receivableOverviewSet(tenantId: string, visibleOrderIds: Prisma.
     JOIN "OrderReceipt" p ON p."tenantId"=a."tenantId" AND p.id=a."paymentId" AND p."orderId"=a."orderId"
     WHERE a."tenantId"=${tenantId} AND p.status='POSTED' AND a."orderId" IN (SELECT id FROM orders) GROUP BY a."lineId"
   ), lines AS (
-    SELECT o.*, l.amount, coalesce(p.amount,0) AS paid, l.amount-coalesce(p.amount,0) AS balance, l."dueOn", ${today}::date-l."dueOn" AS age
+    SELECT o.*, l.amount, coalesce(p.amount,0) AS paid, l.amount-coalesce(p.amount,0) AS balance, coalesce(d."newOn",l."dueOn") AS "dueOn", ${today}::date-coalesce(d."newOn",l."dueOn") AS age
     FROM orders o JOIN "OrderReceivableLine" l ON l."tenantId"=${tenantId} AND l."orderId"=o.id LEFT JOIN paid p ON p."lineId"=l.id
+    LEFT JOIN LATERAL (
+      SELECT "newOn" FROM "OrderReceivableDateChange" c
+      WHERE c."tenantId"=l."tenantId" AND c."orderId"=l."orderId" AND c."lineId"=l.id AND c.kind='DUE'
+      ORDER BY c."accountVersion" DESC LIMIT 1
+    ) d ON true
     ${q.category === "UNCLASSIFIED" ? Prisma.sql`WHERE l.category IS NULL` : q.category ? Prisma.sql`WHERE l.category=${q.category}` : Prisma.empty}
   ), balances AS (
     SELECT id AS "orderId", title, "customerName", currency, "pendingCharges", sum(amount) AS total, sum(paid) AS paid, sum(balance) AS outstanding,

@@ -17,7 +17,7 @@ async function read<T>(url: string, signal?: AbortSignal): Promise<T> {
   if (!response.ok) throw Error(data.error || "Unable to load collection follow-ups.")
   return data
 }
-export function CollectionFollowUps({ orderId }: { orderId: string }) {
+export function CollectionFollowUps({ orderId, expectedOn }: { orderId: string; expectedOn?: string }) {
   const { data: session } = useSession(), { formatDateOnly } = useDateFormatter()
   const [context, setContext] = useState<Context>(), [list, setList] = useState<WorkListResponse>()
   const [page, setPage] = useState(1), [all, setAll] = useState(false), [error, setError] = useState("")
@@ -33,7 +33,8 @@ export function CollectionFollowUps({ orderId }: { orderId: string }) {
   useEffect(() => { const c = new AbortController(); load(c.signal).catch(e => { if (!c.signal.aborted) { setContext(undefined); setList(undefined); setError(e.message) } }); return () => c.abort() }, [load])
   function begin() {
     if (!context) return
-    clearErrors(); setError(""); setValues({ ...emptyWork, title: "Collection follow-up", type: "CALL", callDirection: "OUTBOUND", assignedUserId: context.currentUserId, dueOn: wallTime(new Date(), context.timeZone).slice(0, 10) }); setOpen(true)
+    const today = wallTime(new Date(), context.timeZone).slice(0, 10)
+    clearErrors(); setError(""); setValues({ ...emptyWork, title: "Collection follow-up", type: "CALL", callDirection: "OUTBOUND", assignedUserId: context.currentUserId, dueOn: expectedOn && expectedOn > today ? expectedOn : today }); setOpen(true)
   }
   async function save(event: React.FormEvent) {
     event.preventDefault(); if (!context) return
@@ -52,6 +53,7 @@ export function CollectionFollowUps({ orderId }: { orderId: string }) {
       {context?.canCreate && <Button onClick={begin}>Schedule collection follow-up</Button>}
     </div></div>
     <p className="text-sm text-muted-foreground">{all ? "Activity history" : "Pending activities"} for this receivable. Open an activity to record calls, outcomes and notes. Recording an outcome does not record a payment.</p>
+    {expectedOn && context?.canCreate && <p className="text-sm">Earliest expected payment · {formatDateOnly(expectedOn)}. New follow-ups default to this date or today if it has passed.</p>}
     {error && !open && <p role="alert" className="text-destructive">{error}</p>}
     {list && <>{!list.items.length && <p>No {all ? "collection" : "pending collection"} follow-ups.</p>}{list.items.map(row => <article key={row.id} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border p-3">
       <div className="min-w-0 break-words"><Link className="font-medium underline" href={`/crm/activities/${row.id}`}>{row.title}</Link><p className="text-sm">{row.assignee.name || "Staff"} · {formatDateOnly(row.dueOn.slice(0, 10))} · {row.status.replaceAll("_", " ")}</p>{row.outcome && <p className="text-sm">{row.outcome.replaceAll("_", " ")}</p>}</div>

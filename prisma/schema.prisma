@@ -2852,7 +2852,29 @@ model OrderReceivable {
   @@id([tenantId, orderId])
 }
 
+model OrderReceivableDateChange {
+  tenantId String
+  id String @default(cuid())
+  orderId String
+  lineId String
+  kind String
+  previousOn DateTime? @db.Date
+  newOn DateTime? @db.Date
+  reason String
+  requestKey String
+  accountVersion Int
+  createdAt DateTime @default(now())
+  createdBy String
+  actorName String
+  line OrderReceivableLine @relation(fields: [tenantId, orderId, lineId], references: [tenantId, orderId, id], onDelete: Restrict)
+  @@id([tenantId, id])
+  @@unique([tenantId, requestKey])
+  @@unique([tenantId, orderId, accountVersion])
+  @@index([tenantId, orderId, lineId, kind, accountVersion(sort: Desc)], map: "receivable_date_latest")
+}
+
 model OrderReceivableLine {
+  dateChanges OrderReceivableDateChange[]
   category String? // Null on legacy schedules. Frozen with the line.
   chargeConfirmation OrderReceivableCharge?
   tenantId String

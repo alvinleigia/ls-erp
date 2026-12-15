@@ -5,7 +5,16 @@ import { salesOrderRecordScope } from "@/platform/access/record-scope"
 export async function readReceivableBalances(tx:Prisma.TransactionClient,tenantId:string,orderId:string) {
   const lines=await tx.orderReceivableLine.findMany({where:{tenantId,orderId},orderBy:{position:"asc"}})
   const paid=await tx.orderReceiptAllocation.groupBy({by:["lineId"],where:{tenantId,orderId,payment:{status:"POSTED"}},_sum:{amount:true}})
-  return lines.map(line=>{const received=paid.find(row=>row.lineId===line.id)?._sum.amount||new Prisma.Decimal(0);return {...line,paid:received,outstanding:line.amount.minus(received)}})
+  const dates = await tx.orderReceivableDateChange.findMany({
+    where: { tenantId, orderId }, orderBy: { accountVersion: "desc" },
+    select: { lineId: true, kind: true, newOn: true },
+  })
+  return lines.map(line => {
+    const received = paid.find(row => row.lineId === line.id)?._sum.amount || new Prisma.Decimal(0)
+    const latest = (kind: string) => dates.find(row => row.lineId === line.id && row.kind === kind)?.newOn
+    return { ...line, originalDueOn: line.dueOn, dueOn: latest("DUE") ?? line.dueOn, expectedOn: latest("EXPECTED") ?? null,
+      paid: received, outstanding: line.amount.minus(received) }
+  })
 }
 export async function authorizeReceivableDocumentSource(tx:Prisma.TransactionClient,actor:BusinessActor,id:string) {
   requirePermission(actor,["receivables.read","orderPayments.read"])

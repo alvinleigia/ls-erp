@@ -1587,6 +1587,11 @@ export const unitReservationCreateSchema = z.object({
   itemId: z.string().min(1).max(100), expiresAt: z.string().datetime({ offset: true }),
 }).strict()
 export const receivableOpenSchema = z.object({ categories: z.array(z.enum(receivableCategories)).min(1).max(60).optional(), dueDates: z.array(z.iso.date().nullable()).min(1).max(60) }).strict()
+export const receivableDateChangeSchema = z.object({
+  requestKey: z.uuid(), version: z.number().int().positive(), lineId: z.string().trim().min(1).max(128),
+  kind: z.enum(["DUE", "EXPECTED"]), newOn: z.iso.date().min(10).refine(v => !v.startsWith("0000")).nullable(),
+  reason: z.string().trim().min(1, "Give a reason for this change.").max(1000),
+}).strict().refine(v => v.kind === "EXPECTED" || v.newOn !== null, "Select a due date.")
 export const receivableChargeConfirmSchema = z.object({
   category: z.enum(extraCategories).default("ADDITIONAL"),
   requestKey: z.uuid(), version: z.number().int().positive(),

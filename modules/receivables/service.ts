@@ -13,11 +13,12 @@ import { BusinessError, type BusinessActor } from "@/platform/policy"
 
 import { serializationConflict } from "@/platform/database-errors"
 import { recordDomainAuditEvent } from "@/lib/domain-audit"
-import { receivableOpenSchema, receivableListSchema, receivableChargeConfirmSchema, orderPaymentSchema, orderPaymentReversalSchema } from "@/lib/validation"
+import { receivableDateChangeSchema, receivableOpenSchema, receivableListSchema, receivableChargeConfirmSchema, orderPaymentSchema, orderPaymentReversalSchema } from "@/lib/validation"
 import type { ReceivableSource } from "./contracts"
 import { readReceivableOverview, receivableOverviewSet } from "./overview"
 type Tx = Prisma.TransactionClient
 const D = Prisma.Decimal
+const dateManager = (actor: BusinessActor) => actor.role === "ADMIN" || actor.role === "MANAGER"
 const iso = (date: Date | null) => date?.toISOString().slice(0, 10) ?? null
 const date = (value: string) => new Date(`${value}T00:00:00.000Z`)
 export function createReceivableService(db: PrismaClient, identity: Pick<BusinessActor, "tenantId" | "userId" | "requestId">, source: ReceivableSource) {
@@ -98,7 +99,12 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
         const paid = lines.reduce((n, l) => n.plus(l.paid), new D(0)), outstanding = active && account ? account.total.minus(paid) : new D(0)
         const overdue = active ? lines.filter(l => l.dueOn && iso(l.dueOn)! < currentDay).reduce((n, l) => n.plus(l.outstanding), new D(0)) : new D(0)
         const chargeConfirmations = account && plan.pending?.length ? await tx.orderReceivableCharge.findMany({ where, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }) : []
-        return { account, categoryBalances: active ? categoryBalances(lines) : [], currency: order.currency, status: order.status, today: currentDay, plan, chargeConfirmations, lines, paid, outstanding, overdue, items, total, page, pageSize, canReadPayments, recordAccess,
+        const mayManageDates = dateManager(actor) && !!receivableAccess.permissions["receivables.create"]
+        const dateHistory = account && mayManageDates ? await tx.orderReceivableDateChange.findMany({
+          where, orderBy: { accountVersion: "desc" },
+          select: { lineId: true, kind: true, previousOn: true, newOn: true, actorName: true, createdAt: true, reason: true, accountVersion: true },
+        }) : []
+        return { account, dateHistory, canChangeDates: active && !!account && mayManageDates, categoryBalances: active ? categoryBalances(lines) : [], currency: order.currency, status: order.status, today: currentDay, plan, chargeConfirmations, lines, paid, outstanding, overdue, items, total, page, pageSize, canReadPayments, recordAccess,
           canConfirmCharge: active && !!account && !!receivableAccess.permissions["receivables.create"],
           canOpen: active && !account && !plan.blocked && !!receivableAccess.permissions["receivables.create"],
           canRecord: active && !!account && outstanding.gt(0) && canReadPayments && !!paymentAccess.permissions["orderPayments.create"],
@@ -124,6 +130,36 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
         const row = await tx.orderReceivable.create({ data: { tenantId, orderId: id, currency: order.currency, total: plan.total, createdBy: actor.userId, actorName: await actorName(tx, actor) } })
         for (const [position, line] of plan.lines.entries()) await tx.orderReceivableLine.create({ data: { tenantId, orderId: id, position, category: categories[position], label: line.label, amount: line.amount, dueOn: data.dueDates[position] ? date(data.dueDates[position]!) : null } })
         await audit(tx, actor, id, "opened", { total: plan.total, currency: order.currency, dueDates: data.dueDates, categories })
+        return row
+      })
+    },
+    changeDate(id: string, input: unknown) {
+      const data = receivableDateChangeSchema.parse(input)
+      return run("receivables.create", true, async (tx, actor) => {
+        if (!dateManager(actor)) throw new BusinessError(403, "Only authorised managers and administrators can change dates.")
+        const order = await find(tx, actor, id, true), tenantId = actor.tenantId
+        const existing = await tx.orderReceivableDateChange.findUnique({ where: { tenantId_requestKey: { tenantId, requestKey: data.requestKey } } })
+        if (existing) {
+          if (existing.orderId !== id || existing.lineId !== data.lineId || existing.createdBy !== actor.userId ||
+              existing.kind !== data.kind || existing.accountVersion !== data.version + 1 ||
+              iso(existing.newOn) !== data.newOn || existing.reason !== data.reason)
+            throw new BusinessError(409, "This request was already used for another date change.")
+          return existing
+        }
+        const account = await accountForWrite(tx, tenantId, id, order.status, data.version)
+        const line = (await balances(tx, tenantId, id)).find(row => row.id === data.lineId)
+        if (!line) throw new BusinessError(404, "Schedule line not found.")
+        if (!line.outstanding.gt(0)) throw new BusinessError(409, "Fully paid lines cannot be rescheduled.")
+        const previousOn = data.kind === "DUE" ? line.dueOn : line.expectedOn
+        if (iso(previousOn) === data.newOn) throw new BusinessError(400, "Choose a different date.")
+        const row = await tx.orderReceivableDateChange.create({ data: {
+          tenantId, orderId: id, lineId: line.id, kind: data.kind, previousOn, newOn: data.newOn ? date(data.newOn) : null,
+          reason: data.reason, requestKey: data.requestKey, accountVersion: account.version + 1,
+          createdBy: actor.userId, actorName: await actorName(tx, actor),
+        } })
+        await bump(tx, tenantId, id)
+        await audit(tx, actor, id, "date.changed", { changeId: row.id, lineId: line.id, kind: data.kind,
+          previousOn: iso(previousOn), newOn: data.newOn, reason: data.reason, outstanding: line.outstanding.toString(), accountVersion: row.accountVersion })
         return row
       })
     },

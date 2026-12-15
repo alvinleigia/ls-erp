@@ -28,7 +28,7 @@ export function SalesOrderDetail({ id }: { id: string }) {
       ...(modules.can("orderDocuments.read") ? [{ value: "documents", label: "Documents", permission: "orderDocuments.read" as const, content: <OrderDocuments key={version} orderId={id}/> }] : []),
       ...(modules.enabled("catalog") && modules.can("catalogItems.read") && modules.can("unitReservations.read") && snapshot.items?.some(item => item.kind === "UNIT") ? [{ value: "units", label: "Units", permission: ["catalogItems.read", "unitReservations.read"] as const, content: <OrderReservations key={version} orderId={id}/> }] : []),
       { value: "payments", label: "Payments", content: <div key={version} className="space-y-6">
-        {modules.enabled("receivables") && modules.can("receivables.read") && <OrderReceivables orderId={id} renderFollowUps={modules.enabled("crm") && modules.can("activities.read") ? version => <CollectionFollowUps key={version} orderId={id} /> : undefined} />}
+        {modules.enabled("receivables") && modules.can("receivables.read") && <OrderReceivables orderId={id} renderFollowUps={modules.enabled("crm") && modules.can("activities.read") ? (version, expectedOn) => <CollectionFollowUps expectedOn={expectedOn} key={version} orderId={id} /> : undefined} />}
         {modules.enabled("invoicing") && modules.can("customerInvoices.read") && <OrderInvoices orderId={id}/>}
         {snapshot.content.instalments.length ? <details className="rounded-xl border bg-card p-4 sm:p-5"><summary className="cursor-pointer font-medium">Agreed instalment schedule</summary><div className="mt-4">{summary("payments")}</div></details> : <p className="text-sm text-muted-foreground">No instalment schedule saved on this agreement.</p>}
       </div> },
