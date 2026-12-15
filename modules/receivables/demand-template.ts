@@ -1,3 +1,5 @@
+import { categoryBlock, categorySection, sampleCategoryBlock } from "./category-block"
+import { categoryBalances } from "./categories"
 import { Prisma } from '@prisma/client'
 import type { BusinessActor } from '@/platform/policy'
 import { BusinessError } from '@/platform/policy'
@@ -53,6 +55,7 @@ export const demandTemplateCatalog: TemplateCatalog = {
     { key: 'references', label: 'Booking / order details', required: true },
     { key: 'amount-due', label: 'Amount requested', required: true },
     { key: 'due-items', label: 'Unpaid due instalments and charges', required: true },
+    categorySection,
     { key: 'balance-summary', label: 'Balance as of demand', required: true },
     { key: 'demand-notice', label: 'Balance and pending-charge notices', required: true, alternativeFields: ['demand.notice'] },
     { key: 'bank-details', label: 'Payment bank details', required: true },
@@ -86,6 +89,7 @@ export function demandBlocks(context: OrderDocumentContext, financial: Receivabl
     { key: 'amount-due', title: '', summary: { label: 'Amount requested as of ' + date(context.date), value: values['demand.amount'], paragraphIndex: 0 }, paragraphs: ['Amount requested as of ' + date(context.date) + ': ' + values['demand.amount']] },
     { key: 'due-items', title: 'Payment requested', table: { headings: ['Instalment / charge', 'Due date', 'Scheduled', 'Received', 'Amount due'], widths: [2.4, 1, 1.3, 1.3, 1.4], rows: position.due.map(row => [row.label, date(row.dueOn!), money(row.amount), money(row.paid), money(row.outstanding)]) } },
     { key: 'balance-summary', title: 'Balance summary - as of demand', table: { headings: ['Summary', 'Amount'], widths: [2, 1], rows: [['Total confirmed receivables', values['balance.total']], ['Payments received', values['balance.received']], ['Total outstanding', values['balance.outstanding']], ['Due now (requested above)', values['demand.amount']], ['Future scheduled outstanding', values['balance.future']], ['Outstanding without a due date', values['balance.undated']]] } },
+    categoryBlock(categoryBalances(financial.lines), money),
     { key: 'demand-notice', title: 'Payment information', paragraphs: notice },
     ...(!Object.values(context.snapshot.content.bank).some(Boolean) ? [{ key: 'bank-details', title: 'Payment instructions', paragraphs: ['Contact the issuing company for payment instructions; no bank account is recorded on the accepted order.'] }] : []),
   ]
@@ -102,6 +106,7 @@ function sample(content: DocumentContent, catalog: TemplateCatalog, company: { i
     { key: 'due-items', title: 'Payment requested', table: { headings: ['Instalment / charge', 'Due date', 'Scheduled', 'Received', 'Amount due'], widths: [2.4, 1, 1.3, 1.3, 1.4], rows: [['Booking instalment', '01/12/2026', money('510000'), money('200000'), money(amount)]] } },
     { key: 'balance-summary', title: 'Balance summary - as of demand', table: { headings: ['Summary', 'Amount'], widths: [2, 1], rows: [['Total confirmed receivables', values['balance.total']], ['Payments received', values['balance.received']], ['Total outstanding', values['balance.outstanding']], ['Due now (requested above)', values['demand.amount']], ['Future scheduled outstanding', values['balance.future']], ['Outstanding without a due date', values['balance.undated']]] } },
     { key: 'demand-notice', title: 'Payment information', paragraphs: notice },
+    sampleCategoryBlock("200000", money),
     { key: 'bank-details', title: 'Payment bank details', table: { headings: ['Detail', 'Value'], widths: [1, 2], rows: [['Account name', 'Example Company - TEST ONLY'], ['Account number', '000000000000'], ['Bank', 'Example Bank'], ['IFSC / routing code', 'SAMPLE00000']] } },
   ]
   return { format: 1, title: content.title, reference: values['document.reference'], date, sourceReference: values['order.reference'], company, issuer: { address: content.address, contact: content.contact, signatory: content.signatory }, opening: content.opening, terms: content.terms, appearance: content.appearance, branding: null, blocks, body: resolveDocumentLayout(content.layout ?? starterDocumentLayout(catalog), catalog, values, blocks) }

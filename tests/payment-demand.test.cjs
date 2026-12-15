@@ -43,3 +43,23 @@ test('the reusable renderer accepts digital and letterhead demand previews and l
  rows.push(...Array.from({length:45},(_,i)=>['Scheduled charge '+i,'03/12/2026','INR 100.00','INR 0.00','INR 100.00']))
  assert((await PDFDocument.load(await renderBusinessDocument(payload,true))).getPageCount()>1)
 })
+
+test('category breakdown is opt-in for both templates and reconciles exact partial balances',()=>{
+ const {categoryBalances}=require('../modules/receivables/categories.ts')
+ const {paymentReceiptProvider}=require('../modules/receivables/receipt-template.ts')
+ const lines=[{category:'CONSIDERATION',amount:'150.19',paid:'130.19'},{category:'CONSIDERATION',amount:'150.19',paid:'0.01'},{category:'STATUTORY',amount:'20',paid:'0'}, {amount:'1',paid:'1'}]
+ assert.deepEqual(categoryBalances(lines),[
+  {category:'CONSIDERATION',amount:'300.38',paid:'130.2',outstanding:'170.18'},
+  {category:'STATUTORY',amount:'20',paid:'0',outstanding:'20'},
+  {category:'UNCLASSIFIED',amount:'1',paid:'1',outstanding:'0'},
+ ])
+ const {starterDocumentLayout}=require('../platform/documents/layout.ts')
+ for (const provider of [paymentReceiptProvider,createPaymentDemandProvider(async()=>financial)]){
+  const layout=starterDocumentLayout(provider.templateCatalog)
+  const sample=()=>provider.sample({...provider.defaults,layout},provider.templateCatalog,{id:'sample',name:'Sample Company'})
+  assert(!JSON.stringify(sample().body).includes('category-balances'))
+  layout.content.push({type:'documentSection',attrs:{key:'category-balances'}})
+  const block=sample().body.at(-1).blocks[0]
+  assert.deepEqual(block.table.rows.map(r=>r[0]),['Sale consideration','Additional charges'])
+ }
+})

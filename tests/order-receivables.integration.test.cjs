@@ -329,3 +329,96 @@ test('charge confirmation rolls back the amount, line and version if its audit c
  await assert.rejects(applicationReceivables(broken,identity(manager)).confirmCharge(id,confirmation()),/Audit unavailable/)
  const state=await svc().get(id);assert.equal(state.chargeConfirmations.length,0);assert.equal(state.lines.length,1);assert.equal(state.account.version,1);assert.equal(String(state.account.total),'300.38')
 })
+
+test('frozen categories isolate automatic payments, support mixed splits and keep order and report balances reconciled',async()=>{
+ const id=await fresh({instalments:[{label:'Booking',percent:'50',days:0,note:''},{label:'Final',percent:'50',days:10,note:''}],
+  charges:[{label:'Filing',kind:'FIXED',value:'20',basis:'BASE',included:false,due:'',group:''},pendingCharge()]})
+ const dueDates=['2025-03-01','2025-02-01','2025-01-01'],categories=['CONSIDERATION','CONSIDERATION','STATUTORY']
+ const service=svc()
+ assert.deepEqual((await service.get(id)).plan.lines.map(l=>l.category),['CONSIDERATION','CONSIDERATION','ADDITIONAL'])
+ for(const invalid of [categories.slice(1),['ADDITIONAL','CONSIDERATION','STATUTORY'],['CONSIDERATION','CONSIDERATION','CONSIDERATION']])
+  await assert.rejects(service.open(id,{dueDates,categories:invalid}),status(400))
+ assert.equal((await service.get(id)).account,null)
+ await service.open(id,{dueDates,categories})
+ await service.open(id,{dueDates,categories})
+ await assert.rejects(service.open(id,{dueDates,categories:['CONSIDERATION','CONSIDERATION','OTHER']}),status(409))
+ const input=pay({allocationCategory:'CONSIDERATION',amount:'200'})
+ const posted=await service.record(id,input)
+ assert.equal((await service.record(id,input)).id,posted.id)
+ await assert.rejects(service.record(id,{...input,allocationCategory:'STATUTORY'}),status(409))
+ await assert.rejects(service.record(id,pay({version:2,allocationCategory:'STATUTORY',amount:'20.01'})),status(409))
+ await assert.rejects(service.record(id,pay({version:2,allocationCategory:'DEPOSIT',amount:'1'})),status(409))
+ let state=await service.get(id)
+ assert.equal(state.total,1)
+ assert.deepEqual(state.lines.map(l=>String(l.paid)),['49.81','150.19','0'])
+ const split=pay({version:2,amount:'110.38',allocations:[{lineId:state.lines[0].id,amount:'100.38'},{lineId:state.lines[2].id,amount:'10'}]})
+ assert.throws(()=>service.record(id,{...split,allocationCategory:'CONSIDERATION'}),/either a category or specific allocations/)
+ const mixed=await service.record(id,split)
+ state=await service.get(id)
+ assert.deepEqual(state.categoryBalances,[{category:'CONSIDERATION',amount:'300.38',paid:'300.38',outstanding:'0'},{category:'STATUTORY',amount:'20',paid:'10',outstanding:'10'}])
+ assert.equal(String(state.outstanding),'10')
+ const settled=await service.list({category:'CONSIDERATION',q:id,status:'SETTLED'})
+ assert.equal(settled.total,1)
+ assert.equal(settled.summaries[0].paid,'300.38')
+ assert.equal((await service.list({category:'STATUTORY',q:id})).summaries[0].outstanding,'10')
+ assert.equal((await service.list({q:id})).summaries[0].total,'320.38')
+ assert.equal((await applicationReceivables(dbB,identity(foreign)).list({category:'STATUTORY',q:id})).total,0)
+ await service.reverse(id,mixed.id,reverse({version:3}))
+ assert.deepEqual((await service.get(id)).categoryBalances.map(r=>r.outstanding),['100.38','20'])
+ const extra=confirmation({version:4,category:'MAINTENANCE',sourceKey:'charge:1'})
+ await service.confirmCharge(id,extra)
+ await assert.rejects(service.confirmCharge(id,{...extra,category:'OTHER'}),status(409))
+ assert.equal((await service.get(id)).lines.at(-1).category,'MAINTENANCE')
+})
+test('legacy lines remain unclassified and still accept ordinary payments without reclassification',async()=>{
+ const id=await fresh()
+ await root.$transaction(async tx=>{
+  await tx.orderReceivable.create({data:{tenantId:tenant,orderId:id,currency:'INR',total:'300.38',createdBy:manager.id,actorName:'Manager'}})
+  await tx.orderReceivableLine.create({data:{tenantId:tenant,orderId:id,position:0,label:'Order consideration',amount:'300.38'}})
+ })
+ await assert.rejects(svc().record(id,pay({allocationCategory:'CONSIDERATION'})),status(409))
+ await svc().record(id,pay())
+ const state=await svc().get(id)
+ assert.equal(state.lines[0].category,null)
+ assert.equal(state.categoryBalances[0].category,'UNCLASSIFIED')
+ assert.equal((await svc().list({category:'UNCLASSIFIED',q:id})).summaries[0].outstanding,'250.26')
+})
+
+test('four receipts can settle six instalments without consuming earlier extras or changing the accepted sale',async()=>{
+ const orderId=await fresh({
+  lines:[{description:'Synthetic unit',quantity:'1',unit:'unit',rate:'1911000'}],
+  instalments:[10,10,25,25,20,10].map((percent,i)=>({label:'Stage '+i,percent:String(percent),days:i*30,note:''})),
+  charges:['95550','19110','40000','270000','35000'].map((value,i)=>({label:'Charge '+i,kind:'FIXED',value,basis:'BASE',included:false,due:'',group:''}))
+ })
+ const original=()=>root.salesOrder.findUnique({where:{tenantId_id:{tenantId:tenant,id:orderId}}})
+ const before=await original(),s=svc()
+ await s.open(orderId,{dueDates:[...Array(6).fill('2026-02-10'),...Array(5).fill('2026-01-01')],categories:[...Array(6).fill('CONSIDERATION'),'STATUTORY','STATUTORY','ADDITIONAL','ADDITIONAL','ADDITIONAL']})
+ for(const [i,amount] of ['100000','400000','411000','1000000'].entries()){
+  await s.record(orderId,pay({version:i+1,amount,allocationCategory:'CONSIDERATION'}))
+ }
+ const state=await s.get(orderId)
+ assert.equal(state.total,4)
+ assert.deepEqual(state.categoryBalances.map(row=>row.outstanding),['0','114660','345000'])
+ assert.equal(String(state.outstanding),'459660')
+ assert.deepEqual(await original(),before)
+ await assert.rejects(root.$transaction(async tx=>{
+  const receipt=await tx.orderReceipt.create({data:{tenantId:tenant,orderId,allocationCategory:'CONSIDERATION',requestKey:randomUUID(),amount:'10',receivedOn:new Date('2026-01-01'),method:'CASH',createdBy:manager.id,actorName:'Manager'}})
+  await tx.orderReceiptAllocation.create({data:{tenantId:tenant,orderId,paymentId:receipt.id,lineId:state.lines[6].id,amount:'10'}})
+ }))
+ assert.equal((await s.get(orderId)).total,4)
+})
+
+test('accepted calculation controls category boundaries even when labels collide or no schedule is supplied',()=>{
+ const {quotationReceivablePlan}=require('../application/receivables/plan.ts')
+ const plan=quotationReceivablePlan({calculation:{
+  consideration:'110',totalKnown:'130',instalments:[],
+  charges:[
+   {label:'Statutory',included:true,amount:'10'},
+   {label:'Order consideration',included:false,amount:'20'},
+   {label:'Registration',included:false,amount:'0'},
+   {label:'Unknown',included:false,amount:null,due:''}
+  ]
+ }})
+ assert.deepEqual(plan.lines.map(l=>[l.category,l.amount]),[['CONSIDERATION','110'],['ADDITIONAL','20']])
+ assert.equal(plan.pending[0].sourceKey,'charge:3')
+})

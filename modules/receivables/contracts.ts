@@ -2,7 +2,7 @@ import type { AttributionFilter } from "@/platform/collaborators/report-validati
 import type { Prisma } from "@prisma/client"
 import type { BusinessActor } from "@/platform/policy"
 export type PendingReceivableCharge = { sourceKey: string; label: string; conditions: string }
-export type ReceivablePlan = { total: string; blocked: string | null; lines: { label: string; amount: string; dueOn: string | null }[]; pending?: PendingReceivableCharge[] }
+export type ReceivablePlan = { total: string; blocked: string | null; lines: { category: "CONSIDERATION" | "ADDITIONAL"; label: string; amount: string; dueOn: string | null }[]; pending?: PendingReceivableCharge[] }
 export type ReceivableSource = {
   scope: (actor: BusinessActor) => Prisma.SalesOrderWhereInput
   visibleOrderIds: (actor: BusinessActor, filters?: AttributionFilter) => Prisma.Sql

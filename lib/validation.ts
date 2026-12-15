@@ -1,3 +1,4 @@
+import { extraCategories, receivableCategories } from "@/types/receivables"
 import { taxRateInputSchema } from "@/platform/tax/rate-input"
 import { attributionFilterShape, validateAttributionFilters } from "@/platform/collaborators/report-validation"
 import { recordRulesSchema } from "@/platform/access/rules"
@@ -1585,14 +1586,16 @@ export const salesOrderListSchema = z.object({
 export const unitReservationCreateSchema = z.object({
   itemId: z.string().min(1).max(100), expiresAt: z.string().datetime({ offset: true }),
 }).strict()
-export const receivableOpenSchema = z.object({ dueDates: z.array(z.iso.date().nullable()).min(1).max(60) }).strict()
+export const receivableOpenSchema = z.object({ categories: z.array(z.enum(receivableCategories)).min(1).max(60).optional(), dueDates: z.array(z.iso.date().nullable()).min(1).max(60) }).strict()
 export const receivableChargeConfirmSchema = z.object({
+  category: z.enum(extraCategories).default("ADDITIONAL"),
   requestKey: z.uuid(), version: z.number().int().positive(),
   sourceKey: z.string().regex(/^charge:(0|[1-9]\d{0,2})$/),
   amount: z.string().regex(/^\d{1,12}(\.\d{1,4})?$/, "Enter a non-negative amount with up to four decimal places."),
   dueOn: z.iso.date().nullable(), reason: z.string().trim().min(1).max(2000),
 }).strict()
 export const receivableListSchema = z.object({
+  category: z.enum([...receivableCategories, "UNCLASSIFIED"]).optional(),
   ...attributionFilterShape,
   page: z.coerce.number().int().min(1).max(1000000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20),
   q: z.string().trim().max(120).default(""), currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).optional(),
@@ -1601,13 +1604,15 @@ export const receivableListSchema = z.object({
 }).strict().superRefine(validateAttributionFilters)
 export type ReceivableListQuery = z.infer<typeof receivableListSchema>
 export const orderPaymentSchema = z.object({
+  allocationCategory: z.enum(receivableCategories).optional(),
   requestKey: z.uuid(), version: z.number().int().positive(),
   amount: z.string().regex(/^\d{1,12}(\.\d{1,4})?$/, "Enter an amount with up to four decimal places."),
   receivedOn: z.iso.date(), method: z.enum(["BANK_TRANSFER", "UPI", "CARD", "CASH", "CHEQUE", "OTHER"]),
   reference: z.string().trim().max(120).default(""), note: z.string().trim().max(2000).default(""),
   bankName: z.string().trim().max(200).default(""), transferType: z.enum(["", "NEFT", "RTGS", "IMPS", "WIRE", "DD"]).default(""),
   allocations: z.array(z.object({lineId:z.string().trim().min(1).max(200),amount:z.string().regex(/^\d{1,12}(\.\d{1,4})?$/)}).strict()).min(1).max(60).optional(),
-}).strict().refine(data => data.method === "CASH" || !!data.reference, { path: ["reference"], message: "Enter the payment reference." })
+}).strict().refine(data => !(data.allocations && data.allocationCategory), {message:"Choose either a category or specific allocations."})
+  .refine(data => data.method === "CASH" || !!data.reference, { path: ["reference"], message: "Enter the payment reference." })
   .refine(data=>!data.transferType || (data.method==="BANK_TRANSFER" && data.transferType!=="DD") || (data.method==="CHEQUE" && data.transferType==="DD"),{path:["transferType"],message:"Choose a transfer type matching the payment method."})
 export const orderPaymentReversalSchema = z.object({
   requestKey: z.uuid(), version: z.number().int().positive(), kind: z.enum(["CORRECTION", "REFUND"]),

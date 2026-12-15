@@ -13,7 +13,7 @@ import { statutoryTemplateTypes } from "@/platform/tax/localizations/india-statu
 import { quotationCompanyTemplate } from "@/modules/sales-documents/company-template"
 import { uploadOrderDocumentPdf,removeUnusedPdf,archivedPdfUrl,readArchivedDocumentPdf } from "@/platform/storage/documents"
 import type { DocumentIdentity,DocumentStorage } from "@/platform/documents/contracts"
-export const orderDocumentProviders=[orderAcknowledgement,...realEstateOrderDocuments(readReceivableDocumentEvidence),createPaymentDemandProvider(readReceivableDocumentEvidence,realEstateReceiptDetails)]
+export const orderDocumentProviders=[orderAcknowledgement,...realEstateOrderDocuments(readReceivableDocumentEvidence),createPaymentDemandProvider((tx,actor,id)=>readReceivableDocumentEvidence(tx,actor,id,true),realEstateReceiptDetails)]
 const storage:DocumentStorage={upload:uploadOrderDocumentPdf,remove:removeUnusedPdf,url:archivedPdfUrl,read:readArchivedDocumentPdf}
 export const applicationOrderDocuments=(db:PrismaClient,identity:DocumentIdentity,options?:{storage?:DocumentStorage;render?:Parameters<typeof createOrderDocumentService>[4]})=>createOrderDocumentService(db,identity,orderDocumentProviders,options?.storage??storage,options?.render)
 export const applicationDocumentTemplates=(db:PrismaClient,identity:DocumentIdentity)=>createDocumentTemplateService(db,identity,[...orderDocumentProviders,applicationPaymentReceiptProvider,...invoiceDocumentProviders,...statutoryTemplateTypes,quotationCompanyTemplate],[realEstateQuotationTemplateScope])

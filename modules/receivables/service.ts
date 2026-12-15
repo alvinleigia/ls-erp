@@ -1,3 +1,4 @@
+import { categoryBalances } from "./categories"
 import { attributionChoiceSchema } from "@/platform/collaborators/report-validation"
 import { readReceivableBalances } from "./document-evidence"
 import { readAttributionChoices } from "@/platform/collaborators/report-choices"
@@ -97,7 +98,7 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
         const paid = lines.reduce((n, l) => n.plus(l.paid), new D(0)), outstanding = active && account ? account.total.minus(paid) : new D(0)
         const overdue = active ? lines.filter(l => l.dueOn && iso(l.dueOn)! < currentDay).reduce((n, l) => n.plus(l.outstanding), new D(0)) : new D(0)
         const chargeConfirmations = account && plan.pending?.length ? await tx.orderReceivableCharge.findMany({ where, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }) : []
-        return { account, currency: order.currency, status: order.status, today: currentDay, plan, chargeConfirmations, lines, paid, outstanding, overdue, items, total, page, pageSize, canReadPayments, recordAccess,
+        return { account, categoryBalances: active ? categoryBalances(lines) : [], currency: order.currency, status: order.status, today: currentDay, plan, chargeConfirmations, lines, paid, outstanding, overdue, items, total, page, pageSize, canReadPayments, recordAccess,
           canConfirmCharge: active && !!account && !!receivableAccess.permissions["receivables.create"],
           canOpen: active && !account && !plan.blocked && !!receivableAccess.permissions["receivables.create"],
           canRecord: active && !!account && outstanding.gt(0) && canReadPayments && !!paymentAccess.permissions["orderPayments.create"],
@@ -110,14 +111,19 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
         const order = await find(tx, actor, id, true), tenantId = actor.tenantId, plan = source.plan(order.snapshot)
         if (order.status !== "CONFIRMED" || plan.blocked) throw new BusinessError(409, plan.blocked || "Confirm the order before opening receivables.")
         if (data.dueDates.length !== plan.lines.length) throw new BusinessError(400, "Supply a due date or leave it blank for every schedule line.")
+        const categories = data.categories ?? plan.lines.map(line => line.category)
+        if (categories.length !== plan.lines.length || plan.lines.some((line, i) =>
+          (line.category === "CONSIDERATION") !== (categories[i] === "CONSIDERATION")
+        )) throw new BusinessError(400, "Instalments must stay in consideration and extra charges must remain separate.")
         const existing = await tx.orderReceivable.findUnique({ where: { tenantId_orderId: { tenantId, orderId: id } }, include: { lines: { orderBy: { position: "asc" } } } })
         if (existing) {
-          if (plan.lines.some((_, i) => iso(existing.lines[i]?.dueOn ?? null) !== data.dueDates[i])) throw new BusinessError(409, "Receivables have already been opened with different dates.")
+          if (plan.lines.some((_, i) => iso(existing.lines[i]?.dueOn ?? null) !== data.dueDates[i] ||
+            (data.categories && existing.lines[i]?.category !== categories[i]))) throw new BusinessError(409, "Receivables have already been opened with different dates or categories.")
           return existing
         }
         const row = await tx.orderReceivable.create({ data: { tenantId, orderId: id, currency: order.currency, total: plan.total, createdBy: actor.userId, actorName: await actorName(tx, actor) } })
-        for (const [position, line] of plan.lines.entries()) await tx.orderReceivableLine.create({ data: { tenantId, orderId: id, position, label: line.label, amount: line.amount, dueOn: data.dueDates[position] ? date(data.dueDates[position]!) : null } })
-        await audit(tx, actor, id, "opened", { total: plan.total, currency: order.currency, dueDates: data.dueDates })
+        for (const [position, line] of plan.lines.entries()) await tx.orderReceivableLine.create({ data: { tenantId, orderId: id, position, category: categories[position], label: line.label, amount: line.amount, dueOn: data.dueDates[position] ? date(data.dueDates[position]!) : null } })
+        await audit(tx, actor, id, "opened", { total: plan.total, currency: order.currency, dueDates: data.dueDates, categories })
         return row
       })
     },
@@ -128,6 +134,10 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
         const existing = await tx.orderReceivableCharge.findUnique({ where: { tenantId_requestKey: { tenantId, requestKey: data.requestKey } } })
         if (existing) {
           if (existing.orderId !== id || existing.sourceKey !== data.sourceKey || !existing.amount.eq(amount) || iso(existing.dueOn) !== data.dueOn || existing.reason !== data.reason) throw new BusinessError(409, "This request was already used for a different charge confirmation.")
+          if (existing.lineId) {
+            const saved = await tx.orderReceivableLine.findUniqueOrThrow({ where: { tenantId_id: { tenantId, id: existing.lineId } } })
+            if ((saved.category ?? "ADDITIONAL") !== data.category) throw new BusinessError(409, "This charge was confirmed under a different category.")
+          }
           return existing
         }
         const account = await accountForWrite(tx, tenantId, id, order.status, data.version)
@@ -141,12 +151,12 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
           const last = await tx.orderReceivableLine.aggregate({ where: { tenantId, orderId: id }, _max: { position: true } })
           const position = (last._max.position ?? -1) + 1
           if (position >= 60) throw new BusinessError(409, "The payment schedule has reached its line limit.")
-          const line = await tx.orderReceivableLine.create({ data: { tenantId, orderId: id, position, label: charge.label, amount, dueOn: data.dueOn ? date(data.dueOn) : null } })
+          const line = await tx.orderReceivableLine.create({ data: { tenantId, orderId: id, position, category: data.category, label: charge.label, amount, dueOn: data.dueOn ? date(data.dueOn) : null } })
           lineId = line.id
         }
         const row = await tx.orderReceivableCharge.create({ data: { tenantId, orderId: id, sourceKey: charge.sourceKey, label: charge.label, amount, dueOn: data.dueOn ? date(data.dueOn) : null, lineId, reason: data.reason, requestKey: data.requestKey, accountVersion: account.version + 1, createdBy: actor.userId, actorName: await actorName(tx, actor) } })
         await tx.orderReceivable.update({ where: { tenantId_orderId: { tenantId, orderId: id } }, data: { total: account.total.plus(amount), version: { increment: 1 } } })
-        await audit(tx, actor, id, "charge.confirmed", { confirmationId: row.id, sourceKey: charge.sourceKey, label: charge.label, amount: amount.toString(), dueOn: data.dueOn, reason: data.reason, previousTotal: account.total.toString(), total: account.total.plus(amount).toString() })
+        await audit(tx, actor, id, "charge.confirmed", { confirmationId: row.id, category: lineId ? data.category : null, sourceKey: charge.sourceKey, label: charge.label, amount: amount.toString(), dueOn: data.dueOn, reason: data.reason, previousTotal: account.total.toString(), total: account.total.plus(amount).toString() })
         return row
       })
     },
@@ -157,7 +167,7 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
         if(data.allocations && new Set(data.allocations.map(row=>row.lineId)).size!==data.allocations.length)throw new BusinessError(400,"Choose each instalment or charge only once.")
         const existing = await tx.orderReceipt.findUnique({ where: { tenantId_requestKey: { tenantId, requestKey: data.requestKey } } })
         if (existing) {
-          if (existing.orderId !== id || !existing.amount.eq(amount) || iso(existing.receivedOn) !== data.receivedOn || existing.method !== data.method || existing.reference !== data.reference || existing.note !== data.note || existing.bankName!==data.bankName || existing.transferType!==data.transferType) throw new BusinessError(409, "This request was already used for a different payment.")
+          if (existing.allocationCategory !== (data.allocationCategory ?? null) || existing.orderId !== id || !existing.amount.eq(amount) || iso(existing.receivedOn) !== data.receivedOn || existing.method !== data.method || existing.reference !== data.reference || existing.note !== data.note || existing.bankName!==data.bankName || existing.transferType!==data.transferType) throw new BusinessError(409, "This request was already used for a different payment.")
           if(data.allocations){const saved=await tx.orderReceiptAllocation.findMany({where:{tenantId,paymentId:existing.id}});if(saved.length!==data.allocations.length||data.allocations.some(row=>!saved.some(s=>s.lineId===row.lineId&&s.amount.eq(row.amount))))throw new BusinessError(409,"This request was already used for different payment allocations.")}
           return existing
         }
@@ -167,21 +177,25 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
         if (data.receivedOn > await today(tx, tenantId)) throw new BusinessError(400, "Payment date cannot be in the future.")
         const referenceKey = data.reference.toLowerCase()
         if (referenceKey && await tx.orderReceipt.count({ where: { tenantId, method: data.method, referenceKey, status: "POSTED" } })) throw new BusinessError(409, "This payment reference has already been recorded.")
-        const lines = (await balances(tx, tenantId, id)).sort((a, b) => (iso(a.dueOn) || "9999").localeCompare(iso(b.dueOn) || "9999") || a.position - b.position)
-        if (amount.gt(lines.reduce((n, l) => n.plus(l.outstanding), new D(0)))) throw new BusinessError(409, "Payment exceeds the outstanding balance.")
+        const lines = (await balances(tx, tenantId, id))
+          .filter(line => !data.allocationCategory || line.category === data.allocationCategory)
+          .sort((a, b) => (iso(a.dueOn) || "9999").localeCompare(iso(b.dueOn) || "9999") || a.position - b.position)
+        if (amount.gt(lines.reduce((n, l) => n.plus(l.outstanding), new D(0)))) throw new BusinessError(409, data.allocationCategory
+          ? "Payment exceeds the selected category balance. Use specific allocations to split this payment."
+          : "Payment exceeds the outstanding balance.")
         if(data.allocations){
           let allocated=new D(0)
           for(const entry of data.allocations){const line=lines.find(row=>row.id===entry.lineId),value=new D(entry.amount);if(!line)throw new BusinessError(400,"Choose an outstanding line from this order.");if(!value.gt(0)||value.decimalPlaces()>digits||value.gt(line.outstanding))throw new BusinessError(400,"Each allocation must be positive and within its outstanding balance and currency precision.");allocated=allocated.plus(value)}
           if(!allocated.eq(amount))throw new BusinessError(400,"Allocated amounts must equal the payment received.")
         }
-        const row = await tx.orderReceipt.create({ data: { tenantId, orderId: id, requestKey: data.requestKey, amount, receivedOn: date(data.receivedOn), method: data.method, reference: data.reference, referenceKey, bankName:data.bankName,transferType:data.transferType,note: data.note, createdBy: actor.userId, actorName: await actorName(tx, actor) } })
+        const row = await tx.orderReceipt.create({ data: { allocationCategory: data.allocationCategory, tenantId, orderId: id, requestKey: data.requestKey, amount, receivedOn: date(data.receivedOn), method: data.method, reference: data.reference, referenceKey, bankName:data.bankName,transferType:data.transferType,note: data.note, createdBy: actor.userId, actorName: await actorName(tx, actor) } })
         let remaining = amount
         for (const line of lines) {
           const allocated = data.allocations ? new D(data.allocations.find(entry=>entry.lineId===line.id)?.amount||0) : D.min(remaining, line.outstanding)
           if (allocated.gt(0)) { await tx.orderReceiptAllocation.create({ data: { tenantId, orderId: id, paymentId: row.id, lineId: line.id, amount: allocated } }); remaining = remaining.minus(allocated) }
         }
         await bump(tx, tenantId, id)
-        await audit(tx, actor, id, "payment.recorded", { paymentId: row.id, amount: amount.toString(), method: data.method, reference: data.reference, receivedOn: data.receivedOn,bankName:data.bankName,transferType:data.transferType,allocationMode:data.allocations?'SPECIFIC':'AUTOMATIC',...(data.allocations?{allocations:data.allocations}:{}) })
+        await audit(tx, actor, id, "payment.recorded", { paymentId: row.id, amount: amount.toString(), method: data.method, reference: data.reference, receivedOn: data.receivedOn,bankName:data.bankName,transferType:data.transferType,allocationMode:data.allocations?'SPECIFIC':data.allocationCategory?'CATEGORY':'AUTOMATIC',...(data.allocationCategory?{allocationCategory:data.allocationCategory}:{}),...(data.allocations?{allocations:data.allocations}:{}) })
         return row
       })
     },

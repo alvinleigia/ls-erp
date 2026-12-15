@@ -6,7 +6,7 @@ import type { ReceivableOverview, ReceivableOverviewRow, ReceivableCurrencySumma
 // set feeds the paginated rows, counts and per-currency summaries in one snapshot.
 export function receivableOverviewSet(tenantId: string, visibleOrderIds: Prisma.Sql, today: string, q: ReceivableListQuery, pendingOrderIds?: Prisma.Sql) {
   return Prisma.sql`WITH orders AS (
-    SELECT o.id, o.title, o."customerName", r.currency, ${pendingOrderIds ? Prisma.sql`o.id IN (${pendingOrderIds})` : Prisma.sql`false`} AS "pendingCharges" FROM "OrderReceivable" r
+    SELECT o.id, o.title, o."customerName", r.currency, ${!q.category && pendingOrderIds ? Prisma.sql`o.id IN (${pendingOrderIds})` : Prisma.sql`false`} AS "pendingCharges" FROM "OrderReceivable" r
     JOIN "SalesOrder" o ON o."tenantId"=r."tenantId" AND o.id=r."orderId"
     WHERE r."tenantId"=${tenantId} AND o.status='CONFIRMED' AND o.id IN (${visibleOrderIds})
   ), paid AS (
@@ -16,6 +16,7 @@ export function receivableOverviewSet(tenantId: string, visibleOrderIds: Prisma.
   ), lines AS (
     SELECT o.*, l.amount, coalesce(p.amount,0) AS paid, l.amount-coalesce(p.amount,0) AS balance, l."dueOn", ${today}::date-l."dueOn" AS age
     FROM orders o JOIN "OrderReceivableLine" l ON l."tenantId"=${tenantId} AND l."orderId"=o.id LEFT JOIN paid p ON p."lineId"=l.id
+    ${q.category === "UNCLASSIFIED" ? Prisma.sql`WHERE l.category IS NULL` : q.category ? Prisma.sql`WHERE l.category=${q.category}` : Prisma.empty}
   ), balances AS (
     SELECT id AS "orderId", title, "customerName", currency, "pendingCharges", sum(amount) AS total, sum(paid) AS paid, sum(balance) AS outstanding,
       coalesce(sum(balance) FILTER (WHERE age>0),0) AS overdue,
