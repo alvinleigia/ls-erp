@@ -113,7 +113,7 @@ export async function buildQuotationPdf(record: { id: string; revision: number; 
   if (calc.instalments.length) {
   section(labels.paymentSchedule)
   paragraph("Instalments cover total consideration. Extra charges follow their separate payment conditions.", 9, muted)
-  table(["Milestone", "%", "Amount", "Due / conditions"], calc.instalments.map(item => [item.label, item.percent, money(item.amount), [item.days ? `${item.days} days from booking` : "On booking", item.dueDate ? date(item.dueDate) : "", item.note].filter(Boolean).join("\n")]), [144, 44, 123, 200])
+  table(["Milestone", "%", "Amount", "Due / conditions"], calc.instalments.map(item => [item.label, item.percent || "–", money(item.amount), [item.days ? `${item.days} days from booking` : "On booking", item.dueDate ? date(item.dueDate) : "", item.note].filter(Boolean).join("\n")]), [144, 44, 123, 200])
   paragraph(`Total instalments: ${money(calc.consideration)} (100%)`, 11, accent)
   }
   if (Object.values(c.bank).some(Boolean)) {

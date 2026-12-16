@@ -1,4 +1,5 @@
 "use client"
+import { instalmentAmounts } from "@/lib/instalment-amounts"
 import { useTerminology } from "@/platform/terminology/provider"
 import { QuotationLineAddon } from "./line-addon"
 import type { QuotationContent } from "../quotation-validation"
@@ -24,6 +25,13 @@ export function QuotationContentFields({ value: v, onChange, disabled, template 
   let summary: ReturnType<typeof calculateQuotation> | null = null, calculationError = ""
   try { summary = calculateQuotation(v) } catch (error) { calculationError = (error as Error).message.startsWith("[") ? "Complete the required document fields to calculate totals." : (error as Error).message }
   const amount = (value: string) => formatDecimalCurrency(value, v.currency, settings)
+  const exact = v.instalments[0]?.fixedAmount !== undefined
+  let basis = summary?.consideration
+  if (!basis && v.instalments.length) {
+    try { basis = calculateQuotation({...v,instalments:[]}).consideration } catch { /* incomplete draft */ }
+  }
+  const amounts = instalmentAmounts(/^[A-Z]{3}$/.test(v.currency) ? v.currency : "INR")
+  const remaining = amounts.units(basis ?? "") - v.instalments.reduce((sum,row)=>sum+amounts.units(row.fixedAmount ?? ""),BigInt(0))
   return <fieldset disabled={disabled} className="min-w-0 space-y-5">
     <Section sectionKey="Document details" title={term("salesDocuments.quotation.singular", "Document details", "{label} details")} description="Branding and dates used on this document."><div className="grid gap-4 sm:grid-cols-2">
       {field("quote-title", term("salesDocuments.quotation.singular", "Document title", "{label} title"), v.title, s => set("title", s), "text", 150)}
@@ -76,24 +84,39 @@ export function QuotationContentFields({ value: v, onChange, disabled, template 
       })}
       <Button type="button" variant="outline" disabled={v.charges.length >= 30} onClick={() => set("charges", [...v.charges, { label: "", group: "", kind: "FIXED", value: "0", basis: "BASE", included: false, due: "" }])}>Add charge</Button>
     </Section>
-    {(paymentPlansEnabled || v.instalments.length > 0) && <Section sectionKey="Instalment schedule" title={term("paymentPlans.paymentPlan.singular", "Instalment schedule")} description="Percentages apply to total consideration and must add up to 100%. Extra charges follow their separate conditions." descriptionDisplay="inline">
+    {(paymentPlansEnabled || v.instalments.length > 0) && <Section sectionKey="Instalment schedule" title={term("paymentPlans.paymentPlan.singular", "Instalment schedule")} description={exact ? "Amounts must equal the sale consideration. Extra charges follow their separate conditions." : "Percentages apply to total consideration and must add up to 100%. Extra charges follow their separate conditions."} descriptionDisplay="inline">
+      {v.instalments.length>0 && <div className="mb-4 flex flex-wrap items-end gap-3">
+        <label className="text-sm">Schedule basis<select className="erp-field block" disabled={!paymentPlansEnabled} value={exact?"amount":"percent"} onChange={e=>{
+          const fixed = e.target.value==="amount"
+          set("instalments",v.instalments.map((row,i)=>fixed ? {...row,percent:"",fixedAmount:summary?.instalments[i]?.amount ?? ""} :
+            {label:row.label,days:row.days,note:row.note,percent:""}))
+        }}><option value="percent">Percentage</option><option value="amount">Exact amount</option></select></label>
+        {exact && basis && <><p className="text-sm">Consideration {amount(basis)} · Difference {amounts.money(remaining)} {v.currency}</p>
+          <Button type="button" variant="outline" disabled={!paymentPlansEnabled} onClick={()=>{
+            const split=amounts.distribute(amounts.units(basis!),v.instalments.map(()=>BigInt(1)))
+            set("instalments",v.instalments.map((row,i)=>({...row,fixedAmount:split[i]})))
+          }}>Split equally</Button>
+          <Button type="button" variant="outline" disabled={!paymentPlansEnabled || remaining+amounts.units(v.instalments.at(-1)?.fixedAmount ?? "")<=BigInt(0)}
+            onClick={()=>set("instalments",v.instalments.map((row,i)=>i===v.instalments.length-1 ? {...row,fixedAmount:amounts.money(remaining+amounts.units(row.fixedAmount ?? ""))}:row))}>Fill last balance</Button>
+        </>}
+      </div>}
       {v.instalments.map((item, i) => {
         const edit = (patch: Partial<typeof item>) => set("instalments", v.instalments.map((r, n) => n === i ? { ...r, ...patch } : r))
         return <div key={i} className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-4">
           {field(`instalment-label-${i}`, "Milestone", item.label, label => edit({ label }), "text", 150)}
-          {field(`instalment-percent-${i}`, "Percentage", item.percent, percent => edit({ percent }))}
+          {exact ? field(`instalment-percent-${i}`, "Amount (" + v.currency + ")", item.fixedAmount ?? "", fixedAmount=>edit({fixedAmount})) : field(`instalment-percent-${i}`, "Percentage", item.percent, percent => edit({ percent }))}
           <FormField id={`instalment-days-${i}`} label="Days from booking" error={errors[`instalment-days-${i}`]}><Input id={`instalment-days-${i}`} type="number" min={0} max={36500} value={item.days} onChange={event => edit({ days: Number(event.target.value) })} /></FormField>
           {field(`instalment-note-${i}`, "Condition (optional)", item.note, note => edit({ note }))}
           {<Button type="button" variant="ghost" onClick={() => set("instalments", v.instalments.filter((_, n) => n !== i))}>Remove instalment</Button>}
         </div>
       })}
-      <Button type="button" variant="outline" disabled={!paymentPlansEnabled || v.instalments.length >= 30} onClick={() => set("instalments", [...v.instalments, { label: "", percent: "0", days: 0, note: "" }])}>Add instalment</Button>
+      <Button type="button" variant="outline" disabled={!paymentPlansEnabled || v.instalments.length >= 30} onClick={() => set("instalments", [...v.instalments, { label: "", ...(exact ? {percent:"",fixedAmount:""} : {percent:"0"}), days: 0, note: "" }])}>Add instalment</Button>
     </Section>}
     {!template && <Section title="Calculated summary">{summary ? <>
       <dl className="grid gap-4 sm:grid-cols-3">{[["Base price", summary.base], ["Included charges", summary.included], ["Discount", summary.discount], ["Total consideration", summary.consideration], ["Extra charges (known)", summary.extras], ["Total known amount", summary.totalKnown]].map(([label, value]) => <div key={label}><dt className="text-sm text-muted-foreground">{label}</dt><dd className="text-lg font-semibold">{amount(value)}</dd></div>)}</dl>
       {summary.hasPending && <p className="text-sm">Pending charges are additional and have not been included in the total.</p>}
       {summary.groups.map((group, i) => <p key={i} className="text-sm">{group.label} subtotal ({group.included ? "included" : "extra"}{group.hasPending ? ", known amounts" : ""}): <strong>{amount(group.amount)}</strong></p>)}
-      <ul className="divide-y">{summary.instalments.map((item, i) => <li key={i} className="flex flex-wrap justify-between gap-3 py-3 text-sm"><span>{item.label} · {item.percent}% · {item.dueDate ? formatDateForDisplay(item.dueDate, settings?.dateFormat || "yyyy-MM-dd") : (item.days ? `${item.days} days from booking` : "On booking")}</span><strong>{amount(item.amount)}</strong></li>)}</ul>
+      <ul className="divide-y">{summary.instalments.map((item, i) => <li key={i} className="flex flex-wrap justify-between gap-3 py-3 text-sm"><span>{item.label} · {item.percent ? item.percent+"% · " : ""} {item.dueDate ? formatDateForDisplay(item.dueDate, settings?.dateFormat || "yyyy-MM-dd") : (item.days ? `${item.days} days from booking` : "On booking")}</span><strong>{amount(item.amount)}</strong></li>)}</ul>
     </> : <p role="status" className="text-sm text-muted-foreground">{calculationError}</p>}</Section>}
     <Section title="Bank details" description="Printed payment instructions. Saving a document does not collect or record any payment."><div className="grid gap-4 sm:grid-cols-2">{Object.entries({ accountName: "Account name", accountNumber: "Account number", accountType: "Account type", bankName: "Bank", branch: "Branch", routingCode: "IFSC / routing code" }).map(([key, label]) => field(`bank-${key}`, label, v.bank[key as keyof typeof v.bank], s => set("bank", { ...v.bank, [key]: s }), "text", 100))}</div></Section>
     <Section title="Terms and remarks"><FormField id="quote-terms" label="Terms / remarks" error={errors["quote-terms"]}><Textarea id="quote-terms" value={v.terms} maxLength={10000} onChange={event => set("terms", event.target.value)} /></FormField></Section>

@@ -56,7 +56,7 @@ export function QuotationSummary({ value, snapshot, section, canEdit, name, arch
   </>
   if (section === "payments") return <AccessSummarySection sectionKey="Instalment schedule" title={snapshot ? documentLabels.paymentSchedule : term("paymentPlans.paymentPlan.singular", "Instalment schedule")} canEdit={canEdit} fields={[]} help={<div><p className="font-medium">Payment schedule</p>Percentages apply to total consideration. Extra charges follow their own payment conditions.</div>}>
 
-    <DetailTable headings={["Instalment", "Percentage", "Days from booking", "Note", ...(calculation ? ["Due date", "Amount"] : [])]} rows={value.instalments.map((item, index) => [item.label, `${item.percent}%`, String(item.days), item.note, ...(calculation ? [formatDateForDisplay(calculation.instalments[index].dueDate, snapshot?.dateFormat), money(calculation.instalments[index].amount)] : [])])} />
+    <DetailTable headings={["Instalment", value.instalments[0]?.fixedAmount ? "Fixed amount" : "Percentage", "Days from booking", "Note", ...(calculation ? ["Due date", "Amount"] : [])]} rows={value.instalments.map((item, index) => [item.label, item.fixedAmount ? money(item.fixedAmount) : `${item.percent}%`, String(item.days), item.note, ...(calculation ? [formatDateForDisplay(calculation.instalments[index].dueDate, snapshot?.dateFormat), money(calculation.instalments[index].amount)] : [])])} />
   </AccessSummarySection>
   return <>
     <AccessSummarySection title="Bank details" canEdit={canEdit} fields={Object.entries({ accountName: "Account name", accountNumber: "Account number", accountType: "Account type", bankName: "Bank", branch: "Branch", routingCode: "IFSC / routing code" }).map(([key, label]) => ({ label, value: value.bank[key as keyof typeof value.bank] }))} />

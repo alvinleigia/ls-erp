@@ -15,7 +15,7 @@ export function receivableOverviewSet(tenantId: string, visibleOrderIds: Prisma.
     WHERE a."tenantId"=${tenantId} AND p.status='POSTED' AND a."orderId" IN (SELECT id FROM orders) GROUP BY a."lineId"
   ), lines AS (
     SELECT o.*, l.amount, coalesce(p.amount,0) AS paid, l.amount-coalesce(p.amount,0) AS balance, coalesce(d."newOn",l."dueOn") AS "dueOn", ${today}::date-coalesce(d."newOn",l."dueOn") AS age
-    FROM orders o JOIN "OrderReceivableLine" l ON l."tenantId"=${tenantId} AND l."orderId"=o.id LEFT JOIN paid p ON p."lineId"=l.id
+    FROM orders o JOIN public."EffectiveReceivableLine" l ON l."tenantId"=${tenantId} AND l."orderId"=o.id AND l.amount>0 LEFT JOIN paid p ON p."lineId"=l.id
     LEFT JOIN LATERAL (
       SELECT "newOn" FROM "OrderReceivableDateChange" c
       WHERE c."tenantId"=l."tenantId" AND c."orderId"=l."orderId" AND c."lineId"=l.id AND c.kind='DUE'

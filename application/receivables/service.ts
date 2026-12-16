@@ -10,9 +10,10 @@ import { createReceivableService } from "@/modules/receivables/service"
 import type { ReceivableSource } from "@/modules/receivables/contracts"
 const source: ReceivableSource = {
   pendingOrderIds(actor) {
-    return Prisma.sql`SELECT o.id FROM "SalesOrder" o WHERE o."tenantId"=${actor.tenantId} AND o.snapshot->'calculation'->>'hasPending'='true'
+    return Prisma.sql`SELECT o.id FROM "SalesOrder" o JOIN "OrderReceivable" a ON a."tenantId"=o."tenantId" AND a."orderId"=o.id
+      WHERE o."tenantId"=${actor.tenantId} AND (o.snapshot->'calculation'->>'hasPending'='true' OR a.provisional IS NOT NULL)
       AND EXISTS(SELECT 1 FROM jsonb_array_elements(o.snapshot->'calculation'->'charges') WITH ORDINALITY c(value,position)
-        WHERE c.value->>'kind'='TBD' AND NOT EXISTS(SELECT 1 FROM "OrderReceivableCharge" x WHERE x."tenantId"=o."tenantId" AND x."orderId"=o.id AND x."sourceKey"='charge:'||(c.position-1)::text))`
+        WHERE (c.value->>'kind'='TBD' OR a.provisional ? ('charge:'||(c.position-1)::text)) AND NOT EXISTS(SELECT 1 FROM "OrderReceivableCharge" x WHERE x."tenantId"=o."tenantId" AND x."orderId"=o.id AND x."sourceKey"='charge:'||(c.position-1)::text))`
   },
   scope: actor => salesOrderRecordScope(actor, actor.operation?.resource === "orderPayments" ? "orderPayments" : "receivables"),
   visibleOrderIds(actor, filters = {}) {

@@ -5,6 +5,32 @@ const { calculateQuotation } = require('../modules/sales-documents/quotation-cal
 const { emptyQuotationContent } = require('../modules/sales-documents/quotation-validation.ts')
 const sample = (extra = {}) => ({ ...structuredClone(emptyQuotationContent), supplierName: 'Example Developer', currency: 'INR', lines: [{ description: 'Plot 29', quantity: '247', unit: 'sq. m', rate: '15000' }], ...extra })
 module.exports.sample = sample
+test('fixed instalments reject mixed, malformed and imprecise values as validation errors', () => {
+ const { quotationContentSchema } = require('../modules/sales-documents/quotation-validation.ts')
+ const row = { label: 'Booking', percent: '', fixedAmount: '3705000', days: 0, note: '' }
+ for (const percent of ['abc','25','-3','4.99999']) {
+  assert.equal(quotationContentSchema.safeParse(sample({ instalments: [{ ...row, percent }] })).success, false)
+ }
+ for (const fixedAmount of ['3705000.001', '3704999.99','3705000.01']) {
+  assert.throws(() => calculateQuotation(sample({ instalments: [{ ...row, fixedAmount }] })), /decimal places|equal the consideration/)
+ }
+})
+test('split and recombine 1 to 30 exact payments across currencies without rounding drift', () => {
+ const { instalmentAmounts } = require('../lib/instalment-amounts.ts')
+ for (const currency of ['JPY','INR','KWD']) {
+  const { units, money, distribute } = instalmentAmounts(currency)
+  for (let count = 1; count <= 30; count++) {
+   const weights = Array.from({ length: count }, (_, i) => BigInt(i + 1))
+   for (const total of [1234567n, 191100000n, 999999999999n]) {
+    const amounts = distribute(total, weights)
+    const instalments = amounts.map((fixedAmount, days) => ({ label: 'Payment', percent: '', fixedAmount, days, note: '' }))
+    const result = calculateQuotation(sample({ currency, lines: [{ description: 'Unit', quantity: '1', unit: 'plot', rate: money(total) }], instalments }))
+    assert.deepEqual(result.instalments.map(r => r.amount), amounts)
+    assert.equal(result.instalments.reduce((sum, r) => sum + units(r.amount), 0n), total)
+   }
+  }
+ }
+})
 test('reference plan: area, fixed statutory charges, extras and six instalments reconcile', () => {
  const result = calculateQuotation(sample({ charges: [
   { label: 'Stamp duty', group: 'Statutory', kind: 'FIXED', value: '185300', included: false, basis: 'BASE', due: 'At sale deed' },

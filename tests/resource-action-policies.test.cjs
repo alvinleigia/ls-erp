@@ -30,7 +30,16 @@ test('read all/edit own is enforced and broad edits can never bypass a narrow re
 })
 test('operation context does not change related read lookups; project scope intersections are not ranked',()=>{
  const a=authorizeOperation({...actor,recordRules:{...actor.recordRules,'projects.read':'ASSIGNED','projects.edit':'OWN'}},'projects.edit')
- assert.deepEqual(recordLimits(a,'projects'),['OWN','ASSIGNED']);assert.equal(projectScope(a).OR.length,2)
+ assert.deepEqual(recordLimits(a,'projects'),['OWN','ASSIGNED'])
+ const scope=projectScope(a)
+ assert.equal(scope.archived,false)
+ const [base,grant]=scope.rootProject.AND[0].AND[0].OR
+ const member={members:{some:{tenantId:a.tenantId,userId:a.userId}}}
+ assert.deepEqual(base,{tenantId:a.tenantId,AND:[
+  {OR:[member,{teamId:{in:[]}}]},
+  {OR:[member,{teamId:{in:a.memberTeamIds}}]},
+ ]})
+ assert.equal(grant.sharingPolicy.is.grants.some.level,'EDIT')
  assert.equal(recordScope(a,'contacts'),'RELATED')
  assert.equal(recordScope(a,'projects','read'),'ASSIGNED')
 })

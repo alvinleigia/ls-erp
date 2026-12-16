@@ -1586,7 +1586,33 @@ export const salesOrderListSchema = z.object({
 export const unitReservationCreateSchema = z.object({
   itemId: z.string().min(1).max(100), expiresAt: z.string().datetime({ offset: true }),
 }).strict()
-export const receivableOpenSchema = z.object({ categories: z.array(z.enum(receivableCategories)).min(1).max(60).optional(), dueDates: z.array(z.iso.date().nullable()).min(1).max(60) }).strict()
+const chargeSourceKey = z.string().regex(/^charge:(0|[1-9]\d{0,2})$/)
+export const receivableEstimateSchema = z.object({
+  requestKey: z.uuid(), version: z.number().int().positive(), sourceKey: chargeSourceKey,
+  amount: z.string().regex(/^\d{1,12}(\.\d{1,4})?$/, "Enter a positive estimate."),
+  reason: z.string().trim().min(1).max(1000),
+}).strict()
+const planDate = z.iso.date().refine(v => !v.startsWith("0000"))
+const revisionReason = z.string().trim().min(1).max(1000)
+const revisionPlan = z.object({
+  effectiveOn: planDate, evidence: z.string().trim().min(1).max(250), reason: revisionReason,
+  rows: z.array(z.object({
+    label: z.string().trim().min(1).max(150),
+    amount: z.string().regex(/^\d{1,12}(\.\d{1,4})?$/),
+    dueOn: planDate.nullable(), condition: z.string().trim().max(300).default(""),
+  }).strict().refine(r => r.dueOn || r.condition, "Give each instalment a due date or milestone condition.")).min(1).max(30),
+}).strict()
+export const scheduleRevisionSchema = z.discriminatedUnion("action", [
+  revisionPlan.extend({
+    action: z.literal("PROPOSE"), requestKey: z.uuid(), version: z.number().int().positive(),
+    sources: z.array(z.string().min(1).max(128)).min(1).max(30), separateApproval: z.boolean().default(false),
+  }),
+  z.object({ action: z.enum(["APPROVE","REJECT","WITHDRAW"]), requestKey: z.uuid(), proposalId: z.string().min(1).max(128), reason: revisionReason }).strict(),
+])
+export const receivableOpenSchema = z.object({
+  historical: revisionPlan.extend({ requestKey: z.uuid() }).optional(),
+  provisional: z.object({ keys: z.array(chargeSourceKey).min(1).max(60), reason: z.string().trim().min(1).max(1000) }).strict().optional(),
+  categories: z.array(z.enum(receivableCategories)).min(1).max(60).optional(), dueDates: z.array(z.iso.date().nullable()).min(1).max(60) }).strict()
 export const receivableDateChangeSchema = z.object({
   requestKey: z.uuid(), version: z.number().int().positive(), lineId: z.string().trim().min(1).max(128),
   kind: z.enum(["DUE", "EXPECTED"]), newOn: z.iso.date().min(10).refine(v => !v.startsWith("0000")).nullable(),
@@ -1595,7 +1621,7 @@ export const receivableDateChangeSchema = z.object({
 export const receivableChargeConfirmSchema = z.object({
   category: z.enum(extraCategories).default("ADDITIONAL"),
   requestKey: z.uuid(), version: z.number().int().positive(),
-  sourceKey: z.string().regex(/^charge:(0|[1-9]\d{0,2})$/),
+  sourceKey: chargeSourceKey,
   amount: z.string().regex(/^\d{1,12}(\.\d{1,4})?$/, "Enter a non-negative amount with up to four decimal places."),
   dueOn: z.iso.date().nullable(), reason: z.string().trim().min(1).max(2000),
 }).strict()
@@ -1641,7 +1667,7 @@ export const invoiceBillingSchema=z.discriminatedUnion('mode',[
  z.object({mode:z.literal('BALANCE'),label:billingLabel}).strict(),
  z.object({mode:z.literal('AMOUNT'),label:billingLabel,value:billingDecimal}).strict(),
  z.object({mode:z.literal('PERCENT'),label:billingLabel,value:billingDecimal}).strict(),
- z.object({mode:z.literal('MILESTONE'),label:billingLabel,position:z.number().int().min(0).max(100)}).strict(),
+ z.object({mode:z.literal('MILESTONE'),label:billingLabel,position:z.number().int().min(0).max(2147483647)}).strict(),
  z.object({mode:z.literal('LINES'),label:billingLabel,lines:z.array(z.object({lineIndex:z.number().int().min(0).max(99),quantity:billingDecimal}).strict()).min(1).max(100)}).strict(),
 ])
 export type InvoiceBillingInput=z.infer<typeof invoiceBillingSchema>

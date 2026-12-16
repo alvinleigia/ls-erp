@@ -8,6 +8,34 @@ Choose the correct category for each separate charge. The default is **Additiona
 
 The category describes a receivable owed to the issuing business. It does not change the agreement, calculate tax, post a ledger entry or record an external payment to an authority. Reconcile any direct payments and the actual agreed amounts before opening a schedule. Never enter a payment to a third party as money received by the company.
 
+## Provisional charges
+
+When opening receivables, a manager or administrator with record-level creation access can mark a separately priced extra as a **Provisional estimate**. Use this only when the agreed terms allow the amount to change. Verify the charge name and basis with the customer first. An incorrect accepted quotation needs a commercial review before opening receivables.
+
+- Keep fixed extras selected for collection. Leave the due date blank if the price is agreed and only the timing is unknown.
+- Flag a priced extra as provisional if the amount is still an estimate. Select its category, enter a reason and check the excluded amount against the confirmed total. This decision and category are fixed at opening.
+- Keep unpriced extras as **To be confirmed**. No estimate is required.
+- Review estimates under **Charges to be confirmed**. **Revise estimate** records the amount, reason, user and time. Estimates cannot be allocated, demanded, counted as overdue or paid. Use the all-categories view to see orders awaiting confirmation.
+- **Confirm amount** records the approved amount once and creates a collectible line for a positive amount. Enter zero only when no charge is owed. An approved amount can differ from the estimate. The history and original order stay intact. No statutory rates are inferred.
+- Receivables do not rewrite the accepted quotation, commercial invoices or issued documents. Invoice creation and posting require each provisional extra to be confirmed and match its original price. Resolve any mismatch through commercial review. The existing restriction on invoicing orders with unpriced quotation charges still applies.
+
+Existing open schedules keep their current amounts. This workflow cannot convert an already opened fixed line to an estimate or reprice a confirmed or paid line.
+
+## Instalment schedules
+
+Use **Schedule basis → Exact amount** on a quotation with instalments for a fixed-price schedule. The consideration excludes separately priced extras. Enter each amount in the quotation currency. **Split equally** distributes any rounding remainder in currency units and **Fill last balance** assigns the exact remainder to the last row. Percentage plans still require 100%. Review amounts after changing the sale price or switching modes.
+
+At opening, leave the accepted schedule selected unless a verified historical schedule applies. For a historical opening, choose **Use verified historical schedule**, compare the accepted rows, enter each actual obligation, its due date or condition, the agreement date, the source reference and a reason. Confirming activates the opening immediately and preserves both versions. Verify the agreement first. Different numbers of receipts and instalments alone do not justify a revision.
+
+For a confirmed order with open receivables, go to **Payments → Schedule → Revise instalments**.
+
+1. Select the unpaid or partially paid consideration lines to replace. Only their outstanding balances move. Extras, fully paid lines, unclassified legacy lines and other orders are excluded.
+2. Enter one row to merge, multiple rows to split, or the same number with different amounts. Check the difference is zero. Percentages here apply to the selected outstanding balance. For a milestone contingent on completion, leave the date blank and record the condition. Use **Manage dates** to set a date once the milestone is due. A date makes a line eligible for demands on that date.
+3. Record the agreement date, verified agreement reference and reason. This date records the agreement and does not backdate transactions or alter a previous report. Future agreements cannot be activated early.
+4. Submit, then review the pending proposal and record the decision. The schedule stays in force until approval. A manager or administrator with scoped receivables creation access can propose. Approval, rejection and historical opening also require **Order receivables → Approve** and the corresponding record scope. Existing staff profiles receive no new grants automatically. A separate approver is required for overdue lines, an issued payment demand or an explicit request. The author can withdraw an unresolved proposal.
+5. If the order balance, dates or demand changed, prepare a fresh proposal. Draft and posted invoices block changes. The new schedule applies to future collections and ageing. Review existing manually created activities separately. Old demands remain available as historical copies. Prepare a replacement from current unpaid dues before further collection. No messages are sent automatically.
+6. Reversal restores a payment against its original allocation. Check the date of any row flagged for review before collecting it again. A previously transferred balance stays on the replacement schedule. Review a past revision by expanding its history on the schedule.
+
 ## Changing dates
 
 On the order, open **Payments → Schedule → Manage dates**. This requires an administrator or manager with permission to create receivables on that order. Choose the action that matches the customer's agreement.
@@ -35,5 +63,6 @@ The optional **Balances by category** section is available in the receipt and pa
 
 - Run the isolated local payment document and receivables suites and the pending charge browser suite. The synthetic history check includes a forced rollback, row hashes and policy comparison.
 - Verify staging against a backup before production release. Compare record counts and monetary totals by tenant and currency, including posted allocations and reversals. Verify existing receipt archive hashes and sample both an old and a newly opened schedule.
-- Apply the additive migration before deploying the new Prisma client. It adds nullable fields with no historical updates. No role grants, quotation revisions or tenant template publications are required.
+- Apply provisional extras before instalment revisions. Revision reads require PostgreSQL 15 or later for the security-invoker view. Use a coordinated release with the matching Prisma client and approval rules. Verify the runtime role can read the view and that existing profile grants are unchanged. Confirm manager approval scope explicitly before rollout.
+- Once a revision has been activated, avoid running older writers or report code that sums original rows without transfers. Use the current effective line view for all collections and reconciliation. If a rollback is necessary, suspend writes and retain a revision-aware reader until the recovery release is verified.
 - For application rollback, retain the added fields and trigger. Stop category-specific entry during rollback because older clients cannot choose the category. Reconcile any new activity before resuming. Do not drop populated columns or roll back customer transactions.

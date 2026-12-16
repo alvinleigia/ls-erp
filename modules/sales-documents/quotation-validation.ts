@@ -23,7 +23,7 @@ export const quotationContentSchema = z.object({
   lines: z.array(z.object({ description: text(300).min(1), quantity: decimal.refine(value => Number(value) > 0), unit: text(40), rate: decimal, charges: itemChargesSchema.optional(), catalogItemId: text(100).min(1).optional(), catalogItemVersion: z.number().int().positive().optional(), refreshCatalogItem: z.boolean().optional() }).strict().refine(line => !!line.catalogItemId === !!line.catalogItemVersion && (!line.refreshCatalogItem || !!line.catalogItemId), "Choose the catalog item again.")).min(1).max(30),
   discount: decimal,
   charges: z.array(z.object({ label: text(150).min(1), group: text(100).default(""), kind: z.enum(["FIXED", "PERCENT", "TBD"]), value: decimal, basis: z.enum(["BASE", "CONSIDERATION"]), included: z.boolean(), due: text(500) }).strict()).max(30),
-  instalments: z.array(z.object({ label: text(150).min(1), percent: decimal.refine(value => Number(value) > 0 && Number(value) <= 100), days: z.number().int().min(0).max(36500), note: text(300) }).strict()).max(30),
+  instalments: z.array(z.object({ label: text(150).min(1), percent: z.union([z.literal(""), decimal.refine(value => Number(value) > 0 && Number(value) <= 100)]), fixedAmount: decimal.refine(value => Number(value) > 0).optional(), days: z.number().int().min(0).max(36500), note: text(300) }).strict()).max(30),
   bank: z.object({ accountName: text(200), accountNumber: text(100), accountType: text(100), bankName: text(200), branch: text(200), routingCode: text(100) }).strict(),
   terms: text(10000),
   layout: documentLayoutSchema.optional(),
@@ -31,9 +31,14 @@ export const quotationContentSchema = z.object({
 }).strict().superRefine((data, ctx) => {
   if(data.appearance&&!data.layout)ctx.addIssue({code:"custom",path:["appearance"],message:"Choose a custom PDF layout before styling it."})
   if(data.layout)try{validateDocumentLayout(data.layout,quotationLayoutCatalog)}catch(error){ctx.addIssue({code:"custom",path:["layout"],message:(error as Error).message})}
-  if (data.instalments.some(item => !/^\d{1,12}(\.\d{1,4})?$/.test(item.percent))) return
-  const total = data.instalments.reduce((sum, item) => { const [whole, decimal = ""] = item.percent.split("."); return sum + BigInt(whole) * BigInt(10000) + BigInt(decimal.padEnd(4, "0")) }, BigInt(0))
-  if (data.instalments.length && total !== BigInt(1000000)) ctx.addIssue({ code: "custom", path: ["instalments"], message: "Instalment percentages must total exactly 100%." })
+  const exact = data.instalments.some(item => item.fixedAmount !== undefined)
+  data.instalments.forEach((item, index) => {
+    if (exact ? !item.fixedAmount || item.percent !== "" : !item.percent)
+      ctx.addIssue({ code: "custom", path: ["instalments", index, "percent"], message: "Use either exact amounts or percentages for every instalment." })
+  })
+  if (!exact && data.instalments.some(item => !/^\d{1,12}(\.\d{1,4})?$/.test(item.percent))) return
+  const total = exact ? BigInt(0) : data.instalments.reduce((sum, item) => { const [whole, decimal = ""] = item.percent.split("."); return sum + BigInt(whole) * BigInt(10000) + BigInt(decimal.padEnd(4, "0")) }, BigInt(0))
+  if (!exact && data.instalments.length && total !== BigInt(1000000)) ctx.addIssue({ code: "custom", path: ["instalments"], message: "Instalment percentages must total exactly 100%." })
   data.charges.forEach((charge, index) => {
     if (charge.included && (charge.basis === "CONSIDERATION" || charge.kind === "TBD")) ctx.addIssue({ code: "custom", path: ["charges", index], message: "Included charges must be fixed or based on base price. Pending charges must remain extra." })
   })

@@ -64,6 +64,17 @@ test('payment demand remains disabled until publication, then freezes only unpai
  await docs().download(f.order.id,issued.id,key);assert.deepEqual(objects.get(issued.archive.path),bytes)
  await assert.rejects(docs(outsider).download(f.order.id,issued.id,key),status(404))
  assert.equal(issued.snapshot.evidence.amountRequested,'130')
+ const state=await finance.get(f.order.id)
+ const plan=await finance.reviseSchedule(f.order.id,{action:'PROPOSE',version:state.account.version,requestKey:randomUUID(),sources:[state.lines[1].id],rows:[{label:'Revised final',amount:'150',dueOn:'2099-02-01'}],reason:'Change milestone',effectiveOn:'2026-01-01',evidence:'Signed customer annex'})
+ const confirm={action:'APPROVE',proposalId:plan.id,requestKey:randomUUID(),reason:'Verified customer change'}
+ await assert.rejects(finance.reviseSchedule(f.order.id,confirm),status(403))
+ const other=await fixtureUser(root,{data:{tenantId:tenant,role:'ADMIN',name:'Second reviewer',email:randomUUID()+'@example.test'}})
+ await applicationReceivables(db,identity(other)).reviseSchedule(f.order.id,confirm)
+ const history=await docs().list(f.order.id)
+ assert.equal(history.items.find(item=>item.id===issued.id).historical,true)
+ assert.match(history.notice,/schedule changed/)
+ await docs().download(f.order.id,issued.id,key)
+ assert.deepEqual(objects.get(issued.archive.path),bytes)
 })
 
 test('generic provider works with Real Estate disabled; preview is runtime-only and issuance retries reuse exact stored bytes',async()=>{

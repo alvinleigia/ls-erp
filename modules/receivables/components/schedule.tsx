@@ -10,6 +10,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { useDateFormatter } from "@/hooks/use-date-formatter"
 
 export type ScheduleLine = {
+  condition?: string | null
+  reviewReversal?: boolean
+  originalAmount?: string
   category: ReceivableCategory | null
   id: string
   label: string
@@ -76,7 +79,7 @@ export function PaymentSchedule({ endpoint, lines, version, canChange, history, 
       <caption className="pb-3 text-left font-medium">Payment schedule</caption>
       <thead><tr>{["Description", "Due date", "Amount", "Received", "Balance", ...(editable ? ["Actions"] : [])].map(h => <th key={h}>{h}</th>)}</tr></thead>
       <tbody>{lines.map(line => <tr key={line.id} className="border-t">
-        <td className="min-w-32">{line.label}{line.category && <div className="text-xs text-muted-foreground">{categoryLabels[line.category]}</div>}</td>
+        <td className="min-w-32">{line.label}{line.condition && <div className="text-xs">{line.condition}</div>}{line.reviewReversal && <div className="text-xs font-medium">Reversal · review due date</div>}{line.originalAmount && line.originalAmount!==line.amount && <div className="text-xs">Before revision {money(line.originalAmount)}</div>}{line.category && <div className="text-xs text-muted-foreground">{categoryLabels[line.category]}</div>}</td>
         <td className="whitespace-nowrap">
           {line.dueOn ? display(line.dueOn) : "Unscheduled"}
           {line.originalDueOn !== line.dueOn && <div className="text-xs text-muted-foreground">Original · {display(line.originalDueOn)}</div>}

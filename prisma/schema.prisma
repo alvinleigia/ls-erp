@@ -2834,7 +2834,49 @@ model SalesOrderDocument {
   @@index([tenantId, orderId, createdAt(sort: Desc), id])
 }
 
+model OrderReceivableEstimate {
+  tenantId String
+  id String @default(cuid())
+  orderId String
+  sourceKey String
+  amount Decimal @db.Decimal(18, 4)
+  reason String
+  requestKey String
+  accountVersion Int
+  createdAt DateTime @default(now())
+  createdBy String
+  actorName String
+  account OrderReceivable @relation(fields: [tenantId, orderId], references: [tenantId, orderId], onDelete: Restrict)
+  @@id([tenantId, id])
+  @@unique([tenantId, requestKey])
+  @@unique([tenantId, orderId, accountVersion])
+}
+
+model OrderScheduleRevision {
+  tenantId String
+  id String @default(cuid())
+  orderId String
+  kind String
+  proposalId String?
+  accountVersion Int
+  requestKey String
+  requestHash String
+  reason String
+  details Json
+  createdAt DateTime @default(now())
+  createdBy String
+  actorName String
+  account OrderReceivable @relation(fields: [tenantId, orderId], references: [tenantId, orderId], onDelete: Restrict)
+  @@id([tenantId, id])
+  @@unique([tenantId, requestKey])
+  @@unique([tenantId, proposalId])
+  @@index([tenantId, orderId, createdAt])
+}
+
 model OrderReceivable {
+  revisions OrderScheduleRevision[]
+  provisional Json?
+  estimates OrderReceivableEstimate[]
   chargeConfirmations OrderReceivableCharge[]
   tenantId String
   orderId String

@@ -41,6 +41,19 @@ async function posted(f){const d=await draft(f);return invoices().transition(d.i
 const credit=(r,reason='QA full credit')=>invoices().transition(r.id,{action:'credit',version:r.version,requestKey:randomUUID(),reason,effectiveOn:'2026-01-01'})
 const documentInput=(p,extra={})=>({providerKey:p.providerKey,supersedesId:p.supersedesId,reason:'',previewHash:p.fingerprint,requestKey:randomUUID(),...extra})
 
+test('invoice creation and posting reject outstanding estimates and equal-total swaps of provisional extras',async()=>{
+ const f=await fixture('0',undefined,false,{charges:['10','20'].map((value,i)=>({label:'Fee '+i,kind:'FIXED',value,basis:'BASE',included:false,due:'',group:''}))})
+ const d=await draft(f)
+ await finance.open(f.order.id,{dueDates:[null,null,null,null],provisional:{keys:['charge:0','charge:1'],reason:'Actuals pending'}})
+ const post=()=>invoices().transition(d.id,{action:'post',version:d.version,requestKey:randomUUID()})
+ await assert.rejects(post(),/reconcile each provisional charge/)
+ for(const [i,amount] of ['20','10'].entries())await finance.confirmCharge(f.order.id,{requestKey:randomUUID(),version:i+1,sourceKey:'charge:'+i,amount,dueOn:null,reason:'Actuals signed off'})
+ assert.equal(String((await finance.get(f.order.id)).account.total),'130')
+ await assert.rejects(post(),/reconcile each provisional charge/)
+ await assert.rejects(draft(f),/reconcile each provisional charge/)
+ assert.equal((await invoices().get(d.id)).status,'DRAFT')
+})
+
 test('commercial drafts retain exact accepted prices and customers; idempotency and active-order uniqueness prevent duplicate billing',async()=>{
  const f=await fixture(),key=randomUUID(),d=await draft(f,{requestKey:key}),again=await draft(f,{requestKey:key});assert.equal(d.id,again.id);assert.equal(d.status,'DRAFT');assert.equal(d.reference,null);assert.equal(d.snapshot.kind,'COMMERCIAL');assert.deepEqual(d.snapshot.order,f.order.snapshot);assert.equal((await invoices().get(d.id)).recordAccess.id,f.order.id)
  await assert.rejects(draft(f,{requestKey:key,note:'Other request'}),status(409));await assert.rejects(draft(f),status(409));await assert.rejects(async()=>draft(f,{total:'999'}));await assert.rejects(async()=>invoices().edit(d.id,{version:1,invoiceDate:'2026-01-01',dueOn:null,note:'',requestKey:randomUUID(),lines:[]}))
@@ -153,4 +166,15 @@ test('commercial invoice letterhead copies retain credited-original acknowledgem
   await credit(p);await assert.rejects(s.download(p.id,row.id,'commercial-invoice',false,'letterhead'),status(409));assert.deepEqual(await s.download(p.id,row.id,'commercial-invoice',true,'letterhead'),print)
   assert.equal(calls.uploads,uploads);assert.deepEqual(objects.get(row.archive.path),before)
  }finally{await root.businessCompany.update({where:{id:company.id},data:{documentSettings:previous.documentSettings,version:{increment:1}}})}
+})
+test('instalment revision billing capacity uses current rows and prevents changing a draft invoice',async()=>{
+ const f=await fixture('0'),src=f.order.id,state=await finance.get(src)
+ const input={action:'PROPOSE',version:1,requestKey:randomUUID(),sources:state.lines.map(l=>l.id),reason:'Merge',effectiveOn:'2026-01-01',evidence:'Signed amendment',rows:[{label:'Merged',amount:'100',dueOn:'2099-01-01'}]}
+ const p=await finance.reviseSchedule(src,input)
+ await finance.reviseSchedule(src,{action:'APPROVE',proposalId:p.id,reason:'Approved',requestKey:randomUUID()})
+ await assert.rejects(draft(f,{billing:{mode:'MILESTONE',position:0}}),status(409))
+ const current=(await finance.get(src)).lines[0]
+ const invoice=await draft(f,{billing:{mode:'MILESTONE',position:current.position}})
+ assert.equal(Number(invoice.billing.amount),100)
+ await assert.rejects(finance.reviseSchedule(src,{...input,version:2,requestKey:randomUUID(),sources:[current.id]}),status(409))
 })

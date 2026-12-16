@@ -81,7 +81,7 @@ export function demandBlocks(context: OrderDocumentContext, financial: Receivabl
   if (financial.state !== 'OPENED') throw new BusinessError(409, 'Open receivables first.')
   if (new Prisma.Decimal(position.amount).lte(0)) throw new BusinessError(409, 'There are no unpaid instalments or charges due as of today. Review the receivable due dates before requesting payment.')
   const money = (value: string) => formatDecimalCurrency(value, context.order.currency, context.snapshot), date = (value: string) => formatDateForDisplay(value, context.snapshot.dateFormat)
-  const notice = ['Only unpaid scheduled dues dated on or before this demand are requested. Future and undated amounts are excluded. Agreed milestone conditions continue to apply.', 'Balances reflect posted payments at preparation. Later payments or reversals do not change this historical copy. This is not a receipt or tax invoice.', ...(context.snapshot.calculation.hasPending ? ['Any charges still unconfirmed are excluded. Separately confirmed extras are included in receivables.'] : [])]
+  const notice = ['Only unpaid scheduled dues dated on or before this demand are requested. Future and undated amounts are excluded. Agreed milestone conditions continue to apply.', 'Balances reflect posted payments at preparation. Later payments or reversals do not change this historical copy. This is not a receipt or tax invoice.', ...((context.snapshot.calculation.hasPending || financial.provisionalExtras) ? ['Any charges still unconfirmed are excluded. Separately confirmed extras are included in receivables.'] : [])]
   const values = { ...details.values, 'demand.amount': money(position.amount), 'demand.notice': notice.join('\n\n'), 'balance.total': money(financial.total), 'balance.received': money(financial.paid), 'balance.outstanding': money(financial.outstanding), 'balance.future': money(position.future), 'balance.undated': money(position.undated) }
   const blocks: DocumentBlock[] = [
     ...participantDocumentBlocks(context.snapshot.participants).map(row => ({ ...row, key: 'participants' })), ...participantAddressBlocks(context.snapshot.participants),
@@ -116,6 +116,13 @@ export function createPaymentDemandProvider(readFinancial: FinancialReader, addo
     key: 'payment-demand', name: 'Payment demand', code: 'PD', modules: ['salesOrders', 'receivables'], requirements: ['salesOrders.read', 'receivables.read', 'orderPayments.read'],
     defaults: paymentDemandDefaults, templateCatalog: { ...demandTemplateCatalog, fields: [...demandTemplateCatalog.fields, ...(addon?.fields ?? [])] },
     sample: (content, catalog, company) => sample(content, catalog, company, addon?.sample()),
+    async historicalThroughVersion(tx,actor,context) {
+      const revision=await tx.orderScheduleRevision.findFirst({
+        where:{tenantId:actor.tenantId,orderId:context.order.id,kind:"APPROVE"},
+        orderBy:{accountVersion:"desc"},select:{details:true},
+      })
+      return Number((revision?.details as Prisma.JsonObject | undefined)?.demandVersion ?? 0)
+    },
     async authorizeDownload(tx, actor, context) { await authorizeReceivableDocumentSource(tx, actor, context.order.id) },
     async blocks(tx, actor, context) {
       const financial = await readFinancial(tx, actor, context.order.id), result = demandBlocks(context, financial, addon?.read(context))

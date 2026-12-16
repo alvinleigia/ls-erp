@@ -1,3 +1,4 @@
+import { writeRevision, revisionContext, openingRevision, matchOpening } from "./revisions"
 import { categoryBalances } from "./categories"
 import { attributionChoiceSchema } from "@/platform/collaborators/report-validation"
 import { readReceivableBalances } from "./document-evidence"
@@ -13,12 +14,14 @@ import { BusinessError, type BusinessActor } from "@/platform/policy"
 
 import { serializationConflict } from "@/platform/database-errors"
 import { recordDomainAuditEvent } from "@/lib/domain-audit"
-import { receivableDateChangeSchema, receivableOpenSchema, receivableListSchema, receivableChargeConfirmSchema, orderPaymentSchema, orderPaymentReversalSchema } from "@/lib/validation"
+import { isDeepStrictEqual } from "node:util"
+import { pendingExtras, type HeldCharges } from "./estimates"
+import { receivableEstimateSchema, receivableDateChangeSchema, receivableOpenSchema, receivableListSchema, receivableChargeConfirmSchema, orderPaymentSchema, orderPaymentReversalSchema } from "@/lib/validation"
 import type { ReceivableSource } from "./contracts"
 import { readReceivableOverview, receivableOverviewSet } from "./overview"
 type Tx = Prisma.TransactionClient
 const D = Prisma.Decimal
-const dateManager = (actor: BusinessActor) => actor.role === "ADMIN" || actor.role === "MANAGER"
+const financialManager = (actor: BusinessActor) => actor.role === "ADMIN" || actor.role === "MANAGER"
 const iso = (date: Date | null) => date?.toISOString().slice(0, 10) ?? null
 const date = (value: string) => new Date(`${value}T00:00:00.000Z`)
 export function createReceivableService(db: PrismaClient, identity: Pick<BusinessActor, "tenantId" | "userId" | "requestId">, source: ReceivableSource) {
@@ -42,6 +45,10 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
     if (!await tx.salesOrder.findFirst({ where, select: { id: true } })) throw new BusinessError(404, "Sales order not found.")
     if (lock) await tx.$queryRaw`SELECT id FROM "SalesOrder" WHERE "tenantId"=${actor.tenantId} AND id=${id} FOR UPDATE`
     return tx.salesOrder.findFirstOrThrow({ where })
+  }
+  async function requireScheduleApproval(tx: Tx, actor: BusinessActor, id: string) {
+    requirePermission(actor, "receivables.approve")
+    await find(tx, {...actor,operation:{resource:"receivables",action:"approve"}}, id)
   }
   async function today(tx: Tx, tenantId: string) {
     const settings = await tx.appSetting.findFirst({ where: { tenantId }, select: { timeZone: true } })
@@ -87,7 +94,7 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
       return run("receivables.read", false, async (tx, actor) => {
         const order = await find(tx, actor, id), tenantId = actor.tenantId, plan = source.plan(order.snapshot), currentDay = await today(tx, tenantId)
         const account = await tx.orderReceivable.findUnique({ where: { tenantId_orderId: { tenantId, orderId: id } } })
-        const lines = account ? await balances(tx, tenantId, id) : []
+        const lines = account ? (await balances(tx, tenantId, id)).map(line=>({...line,condition:line.condition ?? (line.category==="CONSIDERATION" ? plan.lines[line.position]?.conditions : null)})) : []
         const rights = (resource: "receivables" | "orderPayments") => recordActionAccess(actor, resource, id, tx, async action => tx.salesOrder.findFirst({ where: { AND: [{ tenantId, id }, source.scope({ ...actor, operation: { resource, action } })] }, select: { id: true } }))
         const [receivableAccess, paymentAccess] = await Promise.all([rights("receivables"), rights("orderPayments")])
         const recordAccess = { resource: "receivables" as const, id, permissions: { ...receivableAccess.permissions, ...paymentAccess.permissions } }
@@ -98,13 +105,19 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
         const total = account && canReadPayments ? await tx.orderReceipt.count({ where }) : 0
         const paid = lines.reduce((n, l) => n.plus(l.paid), new D(0)), outstanding = active && account ? account.total.minus(paid) : new D(0)
         const overdue = active ? lines.filter(l => l.dueOn && iso(l.dueOn)! < currentDay).reduce((n, l) => n.plus(l.outstanding), new D(0)) : new D(0)
+        plan.pending = pendingExtras(plan, account?.provisional)
+        const estimates = account?.provisional ? await tx.orderReceivableEstimate.findMany({
+          where, orderBy: { accountVersion: "desc" },
+          select: { sourceKey: true, accountVersion: true, amount: true, createdAt: true, actorName: true, reason: true },
+        }) : []
         const chargeConfirmations = account && plan.pending?.length ? await tx.orderReceivableCharge.findMany({ where, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }) : []
-        const mayManageDates = dateManager(actor) && !!receivableAccess.permissions["receivables.create"]
+        const mayManageDates = financialManager(actor) && !!receivableAccess.permissions["receivables.create"]
         const dateHistory = account && mayManageDates ? await tx.orderReceivableDateChange.findMany({
           where, orderBy: { accountVersion: "desc" },
           select: { lineId: true, kind: true, previousOn: true, newOn: true, actorName: true, createdAt: true, reason: true, accountVersion: true },
         }) : []
-        return { account, dateHistory, canChangeDates: active && !!account && mayManageDates, categoryBalances: active ? categoryBalances(lines) : [], currency: order.currency, status: order.status, today: currentDay, plan, chargeConfirmations, lines, paid, outstanding, overdue, items, total, page, pageSize, canReadPayments, recordAccess,
+        const revisions = mayManageDates && account ? await revisionContext(tx, actor, id, account.version) : null
+        return { account, revisions, canApproveSchedule: active && mayManageDates && !!receivableAccess.permissions["receivables.approve"], estimates, canManageEstimates: active && mayManageDates, dateHistory, canChangeDates: active && !!account && mayManageDates, categoryBalances: active ? categoryBalances(lines) : [], currency: order.currency, status: order.status, today: currentDay, plan, chargeConfirmations, lines, paid, outstanding, overdue, items, total, page, pageSize, canReadPayments, recordAccess,
           canConfirmCharge: active && !!account && !!receivableAccess.permissions["receivables.create"],
           canOpen: active && !account && !plan.blocked && !!receivableAccess.permissions["receivables.create"],
           canRecord: active && !!account && outstanding.gt(0) && canReadPayments && !!paymentAccess.permissions["orderPayments.create"],
@@ -121,22 +134,59 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
         if (categories.length !== plan.lines.length || plan.lines.some((line, i) =>
           (line.category === "CONSIDERATION") !== (categories[i] === "CONSIDERATION")
         )) throw new BusinessError(400, "Instalments must stay in consideration and extra charges must remain separate.")
+        const held: HeldCharges = {}
+        if (data.provisional) {
+          if (!financialManager(actor)) throw new BusinessError(403, "Manager or administrator access is required.")
+          for (const key of data.provisional.keys) {
+            const index = plan.lines.findIndex(line => line.category === "ADDITIONAL" && line.sourceKey === key)
+            if (index < 0 || held[key] || data.dueDates[index]) throw new BusinessError(400, "Choose a separate extra once and leave its due date blank until confirmed.")
+            held[key] = { category: categories[index], reason: data.provisional.reason }
+          }
+        }
+        const confirmed = plan.lines.map((line, index) => ({ line, index })).filter(({ line }) => !line.sourceKey || !held[line.sourceKey])
+        const total = confirmed.reduce((sum, { line }) => sum.plus(line.amount), new D(0))
+        if (!total.gt(0)) throw new BusinessError(400, "At least one positive confirmed amount is required.")
         const existing = await tx.orderReceivable.findUnique({ where: { tenantId_orderId: { tenantId, orderId: id } }, include: { lines: { orderBy: { position: "asc" } } } })
         if (existing) {
-          if (plan.lines.some((_, i) => iso(existing.lines[i]?.dueOn ?? null) !== data.dueDates[i] ||
-            (data.categories && existing.lines[i]?.category !== categories[i]))) throw new BusinessError(409, "Receivables have already been opened with different dates or categories.")
+          await matchOpening(tx, actor, id, data.historical)
+          if (!isDeepStrictEqual(existing.provisional ?? {}, held) || confirmed.some(({ index }, i) =>
+            iso(existing.lines[i]?.dueOn ?? null) !== data.dueDates[index] ||
+            (data.categories && existing.lines[i]?.category !== categories[index]))) throw new BusinessError(409, "Receivables have already been opened with different dates or categories.")
           return existing
         }
-        const row = await tx.orderReceivable.create({ data: { tenantId, orderId: id, currency: order.currency, total: plan.total, createdBy: actor.userId, actorName: await actorName(tx, actor) } })
-        for (const [position, line] of plan.lines.entries()) await tx.orderReceivableLine.create({ data: { tenantId, orderId: id, position, category: categories[position], label: line.label, amount: line.amount, dueOn: data.dueDates[position] ? date(data.dueDates[position]!) : null } })
-        await audit(tx, actor, id, "opened", { total: plan.total, currency: order.currency, dueDates: data.dueDates, categories })
+        const row = await tx.orderReceivable.create({ data: { tenantId, orderId: id, currency: order.currency, total, ...(data.provisional ? { provisional: held } : {}), createdBy: actor.userId, actorName: await actorName(tx, actor) } })
+        for (const [position, { line, index }] of confirmed.entries()) await tx.orderReceivableLine.create({ data: { tenantId, orderId: id, position, category: categories[index], label: line.label, amount: line.amount, dueOn: data.dueDates[index] ? date(data.dueDates[index]!) : null } })
+        await audit(tx, actor, id, "opened", { total: total.toString(), ...(data.provisional ? { provisional: held, quotedTotal: plan.total } : {}), currency: order.currency, dueDates: data.dueDates, categories })
+        if (data.historical) {
+          if (!financialManager(actor)) throw new BusinessError(403, "Only managers or administrators may verify historical schedules.")
+          await requireScheduleApproval(tx, actor, id)
+          await openingRevision(tx, actor, id, data.historical, order.currency, await today(tx, tenantId), await actorName(tx,actor), plan)
+          await bump(tx,tenantId,id)
+          await audit(tx,actor,id,"schedule.historical",{requestKey:data.historical.requestKey,reason:data.historical.reason})
+          return { ...row, version: 2 }
+        }
         return row
+      })
+    },
+    reviseSchedule(id: string, input: unknown) {
+      return run("receivables.create", true, async (tx, actor) => {
+        if (!financialManager(actor)) throw new BusinessError(403, "Only managers or administrators may revise instalments.")
+        const order = await find(tx, actor, id, true)
+        if (order.status !== "CONFIRMED") throw new BusinessError(409,"Only confirmed orders can be revised.")
+        const action = (input as {action?:string} | null)?.action
+        if (action==="APPROVE" || action==="REJECT") await requireScheduleApproval(tx,actor,id)
+        const result = await writeRevision(tx,actor,id,input,order.currency,await today(tx,actor.tenantId),await actorName(tx,actor),source.plan(order.snapshot))
+        if (!result.replay) {
+          if (result.row.kind === "APPROVE") await bump(tx, actor.tenantId, id)
+          await audit(tx,actor,id,"schedule." + result.row.kind.toLowerCase(),{revision:result.row.id,reason:result.row.reason,version:result.row.accountVersion})
+        }
+        return result.row
       })
     },
     changeDate(id: string, input: unknown) {
       const data = receivableDateChangeSchema.parse(input)
       return run("receivables.create", true, async (tx, actor) => {
-        if (!dateManager(actor)) throw new BusinessError(403, "Only authorised managers and administrators can change dates.")
+        if (!financialManager(actor)) throw new BusinessError(403, "Only authorised managers and administrators can change dates.")
         const order = await find(tx, actor, id, true), tenantId = actor.tenantId
         const existing = await tx.orderReceivableDateChange.findUnique({ where: { tenantId_requestKey: { tenantId, requestKey: data.requestKey } } })
         if (existing) {
@@ -163,10 +213,48 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
         return row
       })
     },
+    reviseEstimate(id: string, input: unknown) {
+      const data = receivableEstimateSchema.parse(input)
+      return run("receivables.create", true, async (tx, actor) => {
+        if (!financialManager(actor)) throw new BusinessError(403, "Manager or administrator access is required.")
+        const order = await find(tx, actor, id, true), tenantId = actor.tenantId, amount = new D(data.amount)
+        const existing = await tx.orderReceivableEstimate.findUnique({ where: { tenantId_requestKey: { tenantId, requestKey: data.requestKey } } })
+        if (existing) {
+          if (existing.orderId !== id || existing.createdBy !== actor.userId || existing.sourceKey !== data.sourceKey ||
+              existing.accountVersion !== data.version + 1 || !existing.amount.eq(amount) || existing.reason !== data.reason)
+            throw new BusinessError(409, "This request already saved a different estimate.")
+          return existing
+        }
+        const account = await accountForWrite(tx, tenantId, id, order.status, data.version)
+        const charge = pendingExtras(source.plan(order.snapshot), account.provisional).find(c => c.sourceKey === data.sourceKey)
+        if (!charge?.provisional) throw new BusinessError(400, "Choose a provisional extra.")
+        const where = { tenantId, orderId: id, sourceKey: data.sourceKey }
+        if (await tx.orderReceivableCharge.count({ where })) throw new BusinessError(409, "The charge is already final.")
+        const digits = new Intl.NumberFormat("en", { style: "currency", currency: account.currency }).resolvedOptions().maximumFractionDigits ?? 2
+        if (!amount.gt(0) || amount.decimalPlaces() > digits) throw new BusinessError(400, `Enter a positive amount with at most ${digits} decimal places.`)
+        const previous = await tx.orderReceivableEstimate.findFirst({ where, orderBy: { accountVersion: "desc" } })
+        const prior = previous?.amount.toString() ?? charge.provisional.quoted
+        if (amount.eq(prior)) throw new BusinessError(400, "Enter a different estimate.")
+        const row = await tx.orderReceivableEstimate.create({ data: {
+          ...where, amount, reason: data.reason, requestKey: data.requestKey, accountVersion: account.version + 1,
+          createdBy: actor.userId, actorName: await actorName(tx, actor),
+        } })
+        await bump(tx, tenantId, id)
+        await audit(tx, actor, id, "estimate.revised", { sourceKey: data.sourceKey, previousAmount: prior,
+          amount: amount.toString(), reason: data.reason, accountVersion: row.accountVersion })
+        return row
+      })
+    },
     confirmCharge(id: string, input: unknown) {
       const data = receivableChargeConfirmSchema.parse(input)
       return run("receivables.create", true, async (tx, actor) => {
         const order = await find(tx, actor, id, true), tenantId = actor.tenantId, amount = new D(data.amount)
+        const opening = await tx.orderReceivable.findUnique({ where: { tenantId_orderId: { tenantId, orderId: id } }, select: { provisional: true } })
+        const charge = pendingExtras(source.plan(order.snapshot), opening?.provisional).find(row => row.sourceKey === data.sourceKey)
+        if (charge?.provisional) {
+          if (!financialManager(actor)) throw new BusinessError(403, "Manager or administrator access is required.")
+          if (charge.provisional.category !== data.category) throw new BusinessError(400, "Use the saved category for this charge.")
+        }
         const existing = await tx.orderReceivableCharge.findUnique({ where: { tenantId_requestKey: { tenantId, requestKey: data.requestKey } } })
         if (existing) {
           if (existing.orderId !== id || existing.sourceKey !== data.sourceKey || !existing.amount.eq(amount) || iso(existing.dueOn) !== data.dueOn || existing.reason !== data.reason) throw new BusinessError(409, "This request was already used for a different charge confirmation.")
@@ -177,14 +265,13 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
           return existing
         }
         const account = await accountForWrite(tx, tenantId, id, order.status, data.version)
-        const charge = source.plan(order.snapshot).pending?.find(row => row.sourceKey === data.sourceKey)
         if (!charge) throw new BusinessError(400, "Choose an unconfirmed extra from the accepted order.")
         if (await tx.orderReceivableCharge.count({ where: { tenantId, orderId: id, sourceKey: data.sourceKey } })) throw new BusinessError(409, "This charge has already been confirmed. Refresh to see its saved amount.")
         const digits = new Intl.NumberFormat("en", { style: "currency", currency: account.currency }).resolvedOptions().maximumFractionDigits ?? 2
         if (amount.lt(0) || amount.decimalPlaces() > digits) throw new BusinessError(400, `Enter a non-negative amount with at most ${digits} decimal places. Use zero only when no charge is due.`)
         let lineId: string | null = null
         if (amount.gt(0)) {
-          const last = await tx.orderReceivableLine.aggregate({ where: { tenantId, orderId: id }, _max: { position: true } })
+          const last = await tx.orderReceivableLine.aggregate({ where: { tenantId, orderId: id, position: { lt: 60 } }, _max: { position: true } })
           const position = (last._max.position ?? -1) + 1
           if (position >= 60) throw new BusinessError(409, "The payment schedule has reached its line limit.")
           const line = await tx.orderReceivableLine.create({ data: { tenantId, orderId: id, position, category: data.category, label: charge.label, amount, dueOn: data.dueOn ? date(data.dueOn) : null } })

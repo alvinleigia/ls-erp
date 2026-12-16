@@ -13,11 +13,11 @@ const storage={async read(archive){assert(objects.has(archive.path));return Buff
 let admin,staff,manager,outsider,foreign,crm,orders,finance,company,contact,pipeline,stage
 const docs=(user=admin,options={},connection=db)=>applicationPaymentDocuments(connection,identity(user),{storage,render:async()=>Buffer.from('%PDF-synthetic'),...options})
 const request=(p,extra={})=>({providerKey:'payment-receipt',supersedesId:p.supersedesId,reason:'',previewHash:p.fingerprint,requestKey:randomUUID(),...extra})
-async function fixture(amount='30',officeId,extra={}){
+async function fixture(amount='30',officeId,extra={},schedule={dueDates:[null,null]}){
  const create=data=>officeId?root.crmOpportunity.create({data:{...data,tenantId:tenant,officeId,probability:10,expectedCloseOn:new Date(data.expectedCloseOn)}}):crm.createOpportunity(data)
  const d=await create({title:'QA generic sale',contactId:contact.id,assignedUserId:staff.id,pipelineId:pipeline.id,stageId:stage.id,amount:'100',currency:'INR',expectedCloseOn:'2027-01-01'})
  const q=await crm.saveQuotation(d.id,{content:{...structuredClone(emptyQuotationContent),title:'QA service quotation',supplierName:'QA Industries',currency:'INR',lines:[{description:'Shared service',quantity:'1',unit:'each',rate:'100'}],instalments:[{label:'Initial',percent:'20',days:0,note:''},{label:'Balance',percent:'80',days:30,note:''}],...extra}}),o=await orders.create({quotationId:q.id,revision:1,orderedOn:'2026-01-01'})
- await orders.transition(o.id,{action:'confirm',version:1});await finance.open(o.id,{dueDates:[null,null]})
+ await orders.transition(o.id,{action:'confirm',version:1});await finance.open(o.id,schedule)
  const payment=await finance.record(o.id,{requestKey:randomUUID(),version:1,amount,receivedOn:'2026-01-01',method:'BANK_TRANSFER',reference:'QA-'+randomUUID(),note:'Internal note not for customer PDF'})
  return {deal:d,order:await orders.get(o.id),payment}
 }
@@ -129,6 +129,19 @@ test('receipt letterhead print retains reversal acknowledgements and frozen paym
  }finally{await root.businessCompany.update({where:{id:company.id},data:{documentSettings:previous.documentSettings,version:{increment:1}}})}
 })
 
+test('provisional extras are disclosed on the receipt without inflating the balance or exposing internal notes',async()=>{
+ const f=await fixture('30',undefined,{charges:[{label:'Filing fee',kind:'FIXED',value:'25',basis:'BASE',included:false,due:'At delivery',group:''}]},
+  {dueDates:[null,null,null],provisional:{keys:['charge:0'],reason:'Internal fee review'}})
+ const first=await docs().prepare(f.payment.id,{providerKey:'payment-receipt'})
+ assert.equal(first.evidence.financial.total,'100')
+ assert.match(JSON.stringify(first.payload),/Unconfirmed extras excluded from these balances: Filing fee/)
+ assert.doesNotMatch(JSON.stringify(first.payload),/Internal fee review/)
+ await finance.confirmCharge(f.order.id,{requestKey:randomUUID(),version:2,sourceKey:'charge:0',amount:'27',dueOn:null,reason:'Approved final fee'})
+ const final=await docs().prepare(f.payment.id,{providerKey:'payment-receipt'})
+ assert.equal(final.evidence.financial.total,'127')
+ assert.match(JSON.stringify(final.payload),/separately confirmed extras/)
+ await assert.rejects(docs().issue(f.payment.id,request(first)),status(409))
+})
 test('pending charge confirmation invalidates prepared receipts, discloses unpriced extras, and never rewrites issued archives',async()=>{
  const f=await fixture('30',undefined,{charges:[{label:'Final maintenance',kind:'TBD',value:'0',basis:'BASE',included:false,due:'Customer agreement',group:''}]}),s=docs()
  const first=await s.prepare(f.payment.id,{providerKey:'payment-receipt'})
@@ -162,4 +175,19 @@ test('editable payment-details table and amount words use posted receipt facts w
   assert.equal(prepared.evidence.amount,'30');assert.equal(prepared.evidence.financial.outstanding,'70')
   const after=await finance.get(f.order.id);assert.equal(after.account.version,before.account.version);assert.equal(after.paid.toString(),before.paid.toString())
  }finally{const latest=await templates.get(company.id,'payment-receipt');await templates.publish({companyId:company.id,providerKey:'payment-receipt',version:latest.version,reviewed:true,content:current.content})}
+})
+test('instalment revision invalidates pending receipt previews and preserves issued evidence for partial payments',async()=>{
+ const f=await fixture(),s=docs(),src=f.order.id
+ const review=()=>s.prepare(f.payment.id,{providerKey:'payment-receipt'})
+ const original=await review(),state=await finance.get(src)
+ const p=await finance.reviseSchedule(src,{action:'PROPOSE',version:state.account.version,requestKey:randomUUID(),sources:[state.lines[1].id],effectiveOn:'2026-01-01',reason:'Split balance',evidence:'Document 5',
+   rows:[{label:'Phase 1',amount:'25',dueOn:'2099-01-01'},{label:'Phase 2',amount:'45',dueOn:'2099-02-01'}]})
+ await finance.reviseSchedule(src,{action:'APPROVE',requestKey:randomUUID(),proposalId:p.id,reason:'Verified amounts'})
+ await assert.rejects(s.issue(f.payment.id,request(original)),status(409))
+ const current=await review(),issued=await s.issue(f.payment.id,request(current))
+ assert.equal(issued.snapshot.evidence.financial.outstanding,'70')
+ assert.deepEqual(issued.snapshot.evidence.allocations.map(row=>[row.scheduled,row.paid,row.outstanding]),[['20','20','0'],['10','10','0']])
+ const bytes=Buffer.from(objects.get(issued.archive.path))
+ await finance.record(src,{requestKey:randomUUID(),version:3,amount:'25',receivedOn:'2026-01-02',method:'CASH'})
+ assert.deepEqual(Buffer.from(objects.get(issued.archive.path)),bytes)
 })

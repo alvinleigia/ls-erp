@@ -83,7 +83,12 @@ export function createOrderDocumentService(db:PrismaClient,identity:DocumentIden
         const maxima=await tx.salesOrderDocument.groupBy({by:["providerKey"],where,_max:{version:true}})
         const latest=maxima.length?await tx.salesOrderDocument.findMany({where:{...where,OR:maxima.map(row=>({providerKey:row.providerKey,version:row._max.version!}))},select:{id:true,providerKey:true,version:true,reference:true}}):[]
         const recordAccess=await recordActionAccess(actor,"orderDocuments",id,tx,action=>tx.salesOrder.findFirst({where:{AND:[salesOrderRecordScope({...actor,operation:{resource:"orderDocuments",action}},"orderDocuments"),{id}]},select:{id:true}}))
-        return {items:items.map(({archive,...row})=>({...row,letterheadAvailable:archivedLetterheadAvailable(archive),isLatest:latest.some(current=>current.id===row.id)})),latest,total,page,pageSize:10,totalPages:Math.max(1,Math.ceil(total/10)),providers:potential.map(({key,name})=>({key,name})),recordAccess,verificationReview:await readOrderVerificationCheckpoint(tx,actor,id,"ORDER_DOCUMENT"),canIssue:context.order.status==="CONFIRMED"&&!!context.order.reference&&!!context.order.orderedOn&&!!recordAccess.permissions["orderDocuments.create"]&&!!recordAccess.permissions["orderDocuments.export"]}
+        const historic = new Map<string,number>()
+        for (const provider of allowed) if (provider.historicalThroughVersion && latest.some(r=>r.providerKey===provider.key))
+          historic.set(provider.key,await provider.historicalThroughVersion(tx,actor,context))
+        const stale = latest.some(r=>r.version<=(historic.get(r.providerKey)??0))
+        return {...(stale?{notice:"The schedule changed after issuance. Use the current balance and prepare a replacement demand before further collection."}:{}),
+          items:items.map(({archive,...row})=>({...row,...(row.version<=(historic.get(row.providerKey)??0)?{historical:true}:{}),letterheadAvailable:archivedLetterheadAvailable(archive),isLatest:latest.some(current=>current.id===row.id)})),latest,total,page,pageSize:10,totalPages:Math.max(1,Math.ceil(total/10)),providers:potential.map(({key,name})=>({key,name})),recordAccess,verificationReview:await readOrderVerificationCheckpoint(tx,actor,id,"ORDER_DOCUMENT"),canIssue:context.order.status==="CONFIRMED"&&!!context.order.reference&&!!context.order.orderedOn&&!!recordAccess.permissions["orderDocuments.create"]&&!!recordAccess.permissions["orderDocuments.export"]}
       },{isolationLevel:"Serializable",maxWait:20000,timeout:20000})
     },
   }

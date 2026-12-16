@@ -28,12 +28,17 @@ export function calculateQuotation(input: unknown) {
     grouped.set(key, { label: charge.group, included: charge.included, amount: (previous?.amount || BigInt(0)) + (charge.amount === null ? BigInt(0) : rounded(scaled(charge.amount) * factor, scale)), hasPending: !!previous?.hasPending || charge.kind === "TBD" })
   }
   const groups = [...grouped.values()].map(group => ({ ...group, amount: money(group.amount) }))
-  if (data.instalments.length && data.instalments.reduce((sum, item) => sum + scaled(item.percent), BigInt(0)) !== BigInt(100) * scale) throw new Error("Instalment percentages must total exactly 100%.")
+  const exact = data.instalments[0]?.fixedAmount !== undefined
+  if (exact && data.instalments.some(row => scaled(row.fixedAmount!) * factor % scale !== BigInt(0)))
+    throw new Error(`Use at most ${digits} decimal places for instalments in ${data.currency}.`)
+  if (exact && data.instalments.reduce((sum, row) => sum + scaled(row.fixedAmount!) * factor / scale, BigInt(0)) !== consideration)
+    throw new Error("Instalment amounts must equal the consideration of " + money(consideration) + " " + data.currency + ".")
+  if (!exact && data.instalments.length && data.instalments.reduce((sum, item) => sum + scaled(item.percent), BigInt(0)) !== BigInt(100) * scale) throw new Error("Instalment percentages must total exactly 100%.")
   // Round cumulative allocations so every amount is non-negative and reconciles.
   let cumulative = BigInt(0), allocated = BigInt(0)
   const instalments = data.instalments.map(item => {
-    cumulative += scaled(item.percent)
-    const next = rounded(consideration * cumulative, BigInt(100) * scale), amount = next - allocated
+    cumulative += scaled(item.fixedAmount ?? item.percent)
+    const next = exact ? cumulative * factor / scale : rounded(consideration * cumulative, BigInt(100) * scale), amount = next - allocated
     allocated = next
     let dueDate = ""
     if (data.bookingDate) { const due = new Date(`${data.bookingDate}T00:00:00Z`); due.setUTCDate(due.getUTCDate() + item.days); if (due.getUTCFullYear() > 9999) throw new Error("Instalment due date is outside the supported date range."); dueDate = due.toISOString().slice(0, 10) }
