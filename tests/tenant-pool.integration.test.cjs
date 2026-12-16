@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { test, before, after } = require("node:test")
 const assert = require("node:assert/strict")
-const { Client } = require("pg")
+const { Client, Pool } = require("pg")
 const rawUrl = process.env.CRM_TEST_DATABASE_URL
 if (!rawUrl) throw new Error("Use the disposable local CRM test database.")
 const url = new URL(rawUrl)
@@ -11,7 +11,8 @@ url.username = "crm_test_runtime"; url.password = ""
 process.env.DATABASE_URL = url.toString()
 process.env.RLS_POOL_MAX = "1"
 const { prisma, runWithTenantDbContext: tenant, runWithRlsBypassDbContext: bypass } = require("../lib/prisma.ts")
-const { runtimeDatabaseUrl } = require("../lib/tenant-pg-adapter.ts")
+const { TenantPgAdapter, runtimeDatabaseUrl } = require("../lib/tenant-pg-adapter.ts")
+const { runWithDatabaseActor } = require("../lib/database-actor.ts")
 const ids = ["pool_a", "pool_b"]
 before(async () => {
   await root.connect()
@@ -97,9 +98,45 @@ test("failed platform queries and invalid tenant identifiers cannot leak bypass"
   assert.equal(await tenant("pool_b", () => prisma.user.count({ where: { id: { in: ids } } })), 1)
 })
 
-test("ended adapter transactions reject later queries before they can reuse a pooled connection", async () => {
-  const { TenantPgAdapter } = require('../lib/tenant-pg-adapter.ts')
+test("concurrent clients share one pool listener while retaining independent tenant and actor scopes", async () => {
+  const pool = new Pool({ connectionString: url.toString(), max: 2 })
+  const original = () => {}
+  pool.on("error", original)
+  const limit = pool.getMaxListeners()
+  const factories = Array.from({ length: 24 }, (_, i) => new TenantPgAdapter(pool, { tenantId: ids[i % 2] }))
+  const adapters = await Promise.all(factories.map(factory => factory.connect()))
+  const inspect = adapter => adapter.queryRaw({
+    sql: "SELECT current_setting('app.tenant_id'), current_setting('app.actor_id'), current_setting('app.rls_bypass')",
+    args: [], argTypes: [],
+  })
+  try {
+    assert.equal(pool.getMaxListeners(), limit)
+    assert.equal(pool.listenerCount("error"), 2)
+    await Promise.all(adapters.map((adapter, i) => runWithDatabaseActor("actor_" + i, async () => {
+      assert.deepEqual((await inspect(adapter)).rows, [[ids[i % 2], "actor_" + i, "off"]])
+    })))
+    await Promise.all(adapters.slice(1).map(adapter => adapter.dispose()))
+    await adapters[1].dispose()
+    await assert.rejects(inspect(adapters[1]), /disconnected/)
+    assert.equal(pool.listenerCount("error"), 2)
+    assert.deepEqual((await inspect(adapters[0])).rows, [[ids[0], "", "off"]])
+    await adapters[0].dispose()
+    assert.deepEqual(pool.listeners("error"), [original])
+    const reopened = await factories[1].connect()
+    try {
+      assert.equal(pool.listenerCount("error"), 2)
+      assert.deepEqual((await inspect(reopened)).rows, [[ids[1], "", "off"]])
+    } finally { await reopened.dispose() }
+    assert.deepEqual(pool.listeners("error"), [original])
+  } finally {
+    await Promise.all(adapters.map(adapter => adapter.dispose()))
+    await pool.end()
+  }
+})
+
+test("ended adapter transactions reject later queries before they can reuse a pooled connection", async t => {
   const adapter = await new TenantPgAdapter(global.prismaPool, { tenantId: 'pool_a' }).connect()
+  t.after(() => adapter.dispose())
   for (const command of ['COMMIT', 'ROLLBACK']) {
     const tx = await adapter.startTransaction()
     await tx.executeRaw({ sql: command, args: [], argTypes: [] })
@@ -110,12 +147,12 @@ test("ended adapter transactions reject later queries before they can reuse a po
   }
 })
 
-test("a failed commit releases its connection and preserves the retryable error without reopening queries", async () => {
-  const { TenantPgAdapter } = require('../lib/tenant-pg-adapter.ts')
+test("a failed commit releases its connection and preserves the retryable error without reopening queries", async t => {
   const trigger = 'pool_commit_failure_probe'
   await root.query(`CREATE FUNCTION ${trigger}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Synthetic commit conflict' USING ERRCODE='40001'; END $$;
     CREATE CONSTRAINT TRIGGER ${trigger} AFTER UPDATE ON "User" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.name='Commit conflict probe') EXECUTE FUNCTION ${trigger}()`)
   const adapter = await new TenantPgAdapter(global.prismaPool, { tenantId: 'pool_a' }).connect()
+  t.after(() => adapter.dispose())
   const tx = await adapter.startTransaction()
   let released = false
   try {

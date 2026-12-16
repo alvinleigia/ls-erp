@@ -6,6 +6,10 @@ type Scope = { tenantId?: string; bypass?: boolean }
 type Adapter = Awaited<ReturnType<PrismaPg["connect"]>>
 type Transaction = Awaited<ReturnType<Adapter["startTransaction"]>>
 
+// Prisma attaches one idle-error listener per connected driver. Share only
+// that driver, never the scoped methods or an individual transaction.
+const drivers = new WeakMap<Pool, { ready: Promise<Adapter>; users: number }>()
+
 // The application can multiplex serverless clients through Supavisor. CLI and
 // migration connections continue to use the original DATABASE_URL / DIRECT_URL.
 export function runtimeDatabaseUrl(value: string) {
@@ -17,7 +21,7 @@ export function runtimeDatabaseUrl(value: string) {
 export class TenantPgAdapter extends PrismaPg {
   private readonly scopeSql: string
 
-  constructor(pool: Pool, scope: Scope = {}) {
+  constructor(private readonly pool: Pool, scope: Scope = {}) {
     super(pool) // Shared pool ownership belongs to lib/prisma, never a tenant client.
     const tenantId = scope.tenantId ?? ""
     if (tenantId && !/^[A-Za-z0-9_-]+$/.test(tenantId)) throw new Error("Invalid tenantId value for database context.")
@@ -25,8 +29,24 @@ export class TenantPgAdapter extends PrismaPg {
   }
 
   async connect() {
-    const adapter = await super.connect()
-    const startTransaction = adapter.startTransaction.bind(adapter)
+    const shared = drivers.get(this.pool) ?? { ready: super.connect(), users: 0 }
+    if (shared.users++ === 0) drivers.set(this.pool, shared)
+    const driver = await shared.ready.catch(error => {
+      if (drivers.get(this.pool) === shared) drivers.delete(this.pool)
+      throw error
+    })
+    // Each client overrides methods on its own object, leaving the driver
+    // untouched even when several tenants connect at the same time.
+    const adapter: Adapter = Object.create(driver)
+    let disposed = false
+    adapter.dispose = async () => {
+      if (disposed) return
+      disposed = true
+      if (--shared.users === 0) {
+        drivers.delete(this.pool)
+        await driver.dispose()
+      }
+    }
     const finish = async (tx: Transaction, commit: boolean) => {
       // Prisma's adapter commit/rollback methods release the connection only;
       // callers that create their own transaction must send the SQL too.
@@ -34,7 +54,8 @@ export class TenantPgAdapter extends PrismaPg {
       finally { await (commit ? tx.commit() : tx.rollback()) }
     }
     adapter.startTransaction = async isolationLevel => {
-      const tx = await startTransaction(isolationLevel)
+      if (disposed) throw new Error("Database adapter has been disconnected.")
+      const tx = await driver.startTransaction(isolationLevel)
       // A Prisma nested write can continue its query chain after an interactive
       // timeout queues ROLLBACK. Never let that chain use a released connection
       // or execute outside the transaction-local tenant scope.
