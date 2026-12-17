@@ -1,11 +1,13 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
+const reviewedSource=require('./helpers/reviewed-release-source.cjs')
 const {test}=require('node:test'),assert=require('node:assert/strict')
 const {manifest,verifySource,historyProblems,summarizeHistory,proposePartnerAccess,partnerPermissions}=require('../scripts/p13s-release-readiness.cjs')
 const {proposeCentralCollectionsAccess,centralCollectionsScopes}=require('../scripts/p13s-release-readiness.cjs')
 const rows=()=>manifest.migrations.map(m=>({name:m.name,checksum:m.sha256Lf,finished:true,rolledBack:false}))
-test('P13S source pins seven migrations, all earlier released SQL and the reviewed schema',()=>{
- verifySource()
- for(const edit of [m=>m.migrations.reverse(),m=>m.migrations.pop(),m=>{m.migrations[149].sha256Lf='changed'},m=>{m.schemaSha256Lf='changed'},m=>{m.baseline.inventorySha256='changed'},m=>{m.baseline.commit='changed'}]){const m=structuredClone(manifest);edit(m);assert.throws(()=>verifySource(m))}
+test('P13S source pins seven migrations, all earlier released SQL and the reviewed schema',t=>{
+ const source=reviewedSource(t,'3c12b3b87d2a5a158c31e66f4fa37b09b917cd9d')
+ verifySource(manifest,source)
+ for(const edit of [m=>m.migrations.reverse(),m=>m.migrations.pop(),m=>{m.migrations[149].sha256Lf='changed'},m=>{m.schemaSha256Lf='changed'},m=>{m.baseline.inventorySha256='changed'},m=>{m.baseline.commit='changed'}]){const m=structuredClone(manifest);edit(m);assert.throws(()=>verifySource(m,source))}
 })
 test('production must remain a verified 150-migration prefix until controlled cutover',()=>{
  const before=rows().slice(0,150);assert.deepEqual(summarizeHistory(before),{historyRows:150,appliedMigrations:150,pendingMigrations:7,rolledBackAttempts:0});assert.equal(historyProblems(before).length,7);assert.deepEqual(historyProblems(before,false),[])

@@ -186,7 +186,9 @@ test('failed mandatory audit rolls back draft and transitions',async()=>{
  await assert.rejects(service.create({quotationId:q.id,revision:1}),/Audit unavailable/);assert.equal(await root.salesOrder.count({where:{tenantId:tenant,quotationId:q.id}}),0)
  assert.deepEqual(await root.salesOrderSequence.findUnique({where:{tenantId:tenant}}),numberingBefore)
  const order=await orders.create({quotationId:q.id,revision:1});await assert.rejects(service.transition(order.id,{action:'confirm',version:1}),/Audit unavailable/)
- const saved=await orders.get(order.id);assert.equal(saved.status,'DRAFT');assert.equal(saved.history.length,1)
+ const view=await orders.reviewDate(order.id)
+ await assert.rejects(service.correctDate(order.id,{version:view.version,action:'SUBMIT',impactHash:view.impactHash,reason:'Verified against agreement',requestKey:randomUUID(),newDate:'2025-12-01'}),/Audit unavailable/)
+ const saved=await orders.get(order.id);assert.equal(saved.dateHistory.length,0);assert.equal(saved.orderedOn.toISOString().slice(0,10),view.oldDate);assert.equal(saved.status,'DRAFT');assert.equal(saved.history.length,1)
 })
 test('fresh module allowance, dependency, tenant and user status checks apply to existing services',async()=>{
  const q=await quote(),order=await orders.create({quotationId:q.id,revision:1})
@@ -226,4 +228,68 @@ test('team manager scope is rechecked and ordinary membership does not widen sta
   await root.businessTeamMember.update({where:{tenantId_teamId_userId:{tenantId:tenant,teamId:team.id,userId:manager.id}},data:{isManager:false}})
   await assert.rejects(orders.transition(order.id,{action:'confirm',version:1}),status(404))
  }finally{await resetFixtureRoles(root,{where:{tenantId:tenant,userId:manager.id}});await root.crmOpportunity.update({where:{tenantId_id:{tenantId:tenant,id:deal.id}},data:{salesTeamId:null}})}
+})
+
+test('order date correction protects scope, snapshots, history and cancelled orders',async()=>{
+ const q=await crm.saveQuotation(deal.id,{content:content({bookingDate:'2026-02-10'})})
+ const {id}=await orders.create({quotationId:q.id,revision:1,orderedOn:'2026-02-10'})
+ const before=await orders.get(id),view=await orders.reviewDate(id)
+ assert.equal(view.bookingDate,'2026-02-10')
+ assert.equal(view.requiresApproval,false)
+ const input={action:'SUBMIT',requestKey:randomUUID(),version:view.version,impactHash:view.impactHash,newDate:'2026-02-06',reason:'Verified signed order'}
+ await assert.rejects(foreignOrders.reviewDate(id),status(404))
+ await assert.rejects(staffOrders.reviewDate(id),status(403))
+ await assert.rejects(staffOrders.correctDate(id,input),status(403))
+ assert.throws(()=>orders.correctDate(id,{...input,reason:' '}))
+ assert.throws(()=>orders.correctDate(id,{...input,newDate:'2026-02-29'}))
+ for(const newDate of ['2026-02-10','2999-01-01'])await assert.rejects(orders.correctDate(id,{...input,newDate}),status(400))
+ const result=await orders.correctDate(id,input)
+ assert.equal(result.kind,'APPLY')
+ assert.deepEqual(await orders.correctDate(id,input),result)
+ await assert.rejects(orders.correctDate(id,{...input,requestKey:randomUUID()}),status(409))
+ const after=await orders.get(id)
+ assert.deepEqual(after.snapshot,before.snapshot);assert.equal(after.reference,before.reference)
+ assert.equal(after.version,2);assert.equal(after.orderedOn.toISOString().slice(0,10),input.newDate)
+ assert.equal(after.dateHistory.length,1);assert.equal(after.dateHistory[0].oldDate,view.oldDate)
+ assert.equal(after.dateHistory[0].actorName,manager.name)
+ assert.deepEqual((await staffOrders.get(id)).dateHistory,[])
+ await assert.rejects(root.salesOrderDateCorrection.deleteMany({where:{orderId:id}}))
+ await orders.transition(id,{action:'confirm',version:2})
+ const next=await orders.reviewDate(id)
+ await orders.correctDate(id,{...input,requestKey:randomUUID(),impactHash:next.impactHash,version:3,newDate:'2026-02-07'})
+ await orders.transition(id,{action:'cancel',version:4,reason:'Cancelled by customer'})
+ await assert.rejects(orders.reviewDate(id),status(409))
+ await assert.rejects(orders.correctDate(id,{...input,requestKey:randomUUID()}),status(409))
+ assert.equal((await orders.get(id)).dateHistory.length,2)
+})
+
+test('order date correction races, tenant calendar, replay and history isolation',async()=>{
+ await root.appSetting.upsert({where:{tenantId:tenant},create:{tenantId:tenant,timeZone:'Pacific/Kiritimati'},update:{timeZone:'Pacific/Kiritimati'}})
+ try{
+  const q=await quote(),order=await orders.create({quotationId:q.id,revision:1,orderedOn:'2024-02-27'}),id=order.id
+  const [{date}]=await root.$queryRaw`SELECT (clock_timestamp() AT TIME ZONE 'Pacific/Kiritimati')::date AS date`
+  const {version,impactHash,today}=await orders.reviewDate(id)
+  assert.equal(today,date.toISOString().slice(0,10))
+  const input={action:'SUBMIT',version,impactHash,newDate:'2024-02-29',reason:'Original agreement found',requestKey:randomUUID()}
+  assert.throws(()=>orders.correctDate(id,{...input,reason:'x'.repeat(1001)}))
+  assert.throws(()=>orders.correctDate(id,{...input,actorId:admin.id}))
+  await assert.rejects(orders.correctDate(id,{...input,newDate:new Date(+date+86400000).toISOString().slice(0,10)}),status(400))
+  const competing={...input,requestKey:randomUUID(),newDate:today}
+  const results=await Promise.allSettled([orders.correctDate(id,input),orders.correctDate(id,competing)])
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1)
+  assert.equal(results.find(r=>r.status==='rejected').reason.status,409)
+  const winner=results[0].status==='fulfilled'?input:competing
+  assert.equal((await orders.get(id)).orderedOn.toISOString().slice(0,10),winner.newDate)
+  await assert.rejects(orders.correctDate(id,{...winner,reason:'Changed reason'}),status(409))
+  await assert.rejects(applicationSalesOrders(db,identity(admin)).correctDate(id,winner),status(409))
+  await assert.rejects(foreignOrders.correctDate(id,winner),status(404))
+  assert.equal(await dbB.salesOrderDateCorrection.count({where:{orderId:id}}),0)
+  assert.equal(await unscoped.salesOrderDateCorrection.count({where:{orderId:id}}),0)
+  const saved=await orders.get(id)
+  assert.equal(saved.dateHistory.length,1);assert.equal(saved.version,2)
+  assert.equal(saved.dateHistory[0].reason,input.reason)
+  await assert.rejects(root.salesOrderDateCorrection.updateMany({where:{orderId:id},data:{reason:'Rewrite'}}))
+  await assert.rejects(orders.transition(id,{action:'confirm',version:1}),status(409))
+  await orders.transition(id,{action:'confirm',version:2})
+ }finally{await root.appSetting.update({where:{tenantId:tenant},data:{timeZone:'UTC'}})}
 })

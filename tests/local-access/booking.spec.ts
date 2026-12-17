@@ -50,6 +50,22 @@ test("shared booking review, saved date/reference, multiple units and independen
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page.getByText('Allocated',{exact:true})).toBeVisible()
     expect((await json(context,`/api/sales-orders/${id}`)).status).toBe('CONFIRMED')
+    await page.getByRole('button',{name:'Actions',exact:true}).click()
+    await page.getByRole('menuitem',{name:'Correct order date'}).click()
+    const correction=page.getByRole('dialog',{name:'Correct order date'})
+    await expect(correction).toContainText('unit assignments (1)')
+    await correction.getByLabel('New order date').fill('06/02/2026')
+    await expect(correction.getByRole('button',{name:'Apply correction'})).toBeDisabled()
+    await correction.getByLabel('Reason for correction').fill('Verified signed agreement')
+    await page.screenshot({path:test.info().outputPath('date-correction-mobile.png'),animations:'disabled'})
+    await correction.getByRole('button',{name:'Apply correction'}).click()
+    await expect(correction).toHaveCount(0)
+    await expect(page.getByText('Allocated',{exact:true})).toBeVisible()
+    expect((await json(context,`/api/sales-orders/${id}`)).orderedOn.slice(0,10)).toBe('2026-02-06')
+    await page.getByRole('tab',{name:'History',exact:true}).click()
+    await expect(page.getByText('Verified signed agreement')).toBeVisible()
+    await page.getByRole('tab',{name:'Units',exact:true}).click()
+    await expect(page.getByText('Allocated',{exact:true})).toBeVisible()
     await page.setViewportSize({width:1280,height:900})
     await page.screenshot({path:test.info().outputPath('booking-allocated-desktop.png'),fullPage:true,animations:'disabled'})
     await page.goto(`/crm/quotations/${quote.id}`)
@@ -73,4 +89,51 @@ test("shared booking review, saved date/reference, multiple units and independen
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
     await page.screenshot({path:test.info().outputPath('booking-reference-search-mobile.png'),fullPage:true,animations:'disabled'})
   }finally{await context.close();await f.db.end()}
+})
+
+test("paid order date correction requires a second user's approval", async ({ browser }) => {
+  test.setTimeout(120_000)
+  const f = await seed(), admin = await login(browser, f.origin, f.users.admin.email)
+  const { page, context } = admin
+  try {
+    await f.db.query(`INSERT INTO "TenantModule" ("tenantId",key,allowed,enabled,"updatedAt")
+      VALUES ($1,'salesOrders',true,true,now()),($1,'receivables',true,true,now())`, [f.slug])
+    const buyer = await json(context,'/api/crm/contacts',201,'POST',{name:'QA agreement date buyer'})
+    const pipeline = await json(context,'/api/crm/pipelines',201,'POST',{name:'QA date review',stages:[
+      {name:'Open',kind:'OPEN',probability:10,color:'#123456'}, {name:'Won',kind:'WON',probability:100,color:'#00aa00'},
+      {name:'Lost',kind:'LOST',probability:0,color:'#aa0000'}]})
+    const deal = await json(context,'/api/crm/opportunities',201,'POST',{title:'QA agreement',contactId:buyer.id,
+      assignedUserId:f.users.manager.id,pipelineId:pipeline.id,stageId:pipeline.stages[0].id,amount:'100',currency:'INR',expectedCloseOn:'2027-01-01'})
+    const quote = await json(context,`/api/crm/opportunities/${deal.id}/quotations`,201,'POST',{content:{
+      ...structuredClone(emptyQuotationContent),supplierName:'QA Industries',currency:'INR',
+      lines:[{description:'Service',quantity:'1',unit:'each',rate:'100'}]}})
+    const order = await json(context,'/api/sales-orders',200,'POST',{quotationId:quote.id,revision:1,orderedOn:'2026-02-10'})
+    const path = '/sales-orders/' + order.id, api = '/api' + path
+    await json(context,api,200,'PATCH',{action:'confirm',version:1})
+    await json(context,api+'/receivables',200,'POST',{dueDates:['2026-02-10']})
+    await json(context,api+'/receivables/payments',200,'POST',{requestKey:crypto.randomUUID(),version:1,amount:'30',
+      receivedOn:'2026-02-01',method:'BANK_TRANSFER',reference:'QA-ADVANCE',note:''})
+    await page.goto(path)
+    await page.getByRole('button',{name:'Actions',exact:true}).click()
+    await page.getByRole('menuitem',{name:'Correct order date'}).click()
+    await page.getByLabel('New order date').fill('06/02/2026')
+    await expect(page.getByText(/predates this order date/)).toBeVisible()
+    await page.getByLabel('Reason for correction').fill('Source agreement checked')
+    await page.getByRole('button',{name:'Request approval'}).click()
+    await expect(page.getByText(/correction awaiting review/)).toBeVisible()
+    expect((await json(context,api)).orderedOn.slice(0,10)).toBe('2026-02-10')
+    const reviewer = await login(browser,f.origin,f.users.manager.email)
+    try {
+      const review = reviewer.page
+      await review.goto(path)
+      await review.getByRole('button',{name:'Actions',exact:true}).click()
+      await review.getByRole('menuitem',{name:'Correct order date'}).click()
+      await expect(review.getByText('Source agreement checked')).toBeVisible()
+      await review.getByLabel('Decision reason').fill('Independently verified')
+      await review.screenshot({path:test.info().outputPath('date-review.png'),animations:'disabled'})
+      await review.getByRole('button',{name:'Approve correction'}).click()
+      await expect(review.getByText('Correction approved.',{exact:true})).toBeVisible()
+      expect((await json(context,api)).orderedOn.slice(0,10)).toBe('2026-02-06')
+    } finally { await reviewer.context.close() }
+  } finally { await context.close(); await f.db.end() }
 })

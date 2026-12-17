@@ -28,7 +28,7 @@ export const accessResources = {
   receivables: { name: "Order receivables", module: "receivables", actions: ["read", "create", "approve"], createOnRecord: true },
   orderPayments: { name: "Order payments (cancel records a correction or full refund)", module: "receivables", actions: ["read", "create", "cancel"], createOnRecord: true },
   unitReservations: { name: "Unit reservations (confirm allocates; cancel releases)", module: "catalog", actions: ["read", "create", "confirm", "cancel"], createOnRecord: true },
-  salesOrders: { name: "Sales orders", module: "salesOrders", actions: ["read", "create", "confirm", "cancel"] },
+  salesOrders: { name: "Sales orders (edit and approve date corrections)", module: "salesOrders", actions: ["read", "create", "confirm", "cancel", "edit", "approve"] },
   catalogItems: { name: "Sales catalog items", module: "catalog", actions: records },
   dashboard: { name: "Business dashboard", module: "core", actions: ["read"] },
   auditLogs: { name: "Audit reports", module: "core", actions: ["read"] },

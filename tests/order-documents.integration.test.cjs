@@ -353,3 +353,18 @@ test('pre-nomenclature accepted property snapshots remain usable without rewriti
  assert.match(result.blocks.find(b=>b.key==='property-units').table.rows[0][0],new RegExp(f.items[0].code))
  assert.equal(JSON.stringify(f.order.snapshot),accepted);assert.equal(snapshot.items[0].documentEvidence.value.companyCode,undefined)
 })
+
+test('order date correction keeps the archived PDF and invalidates the earlier replacement preview',async()=>{
+ const f=await fixture(),id=f.order.id,s=docs(),p=await s.prepare(id,{providerKey:ACK})
+ const issued=await s.issue(id,input(p)),bytes=Buffer.from(objects.get(issued.archive.path))
+ const replacement={providerKey:ACK,supersedesId:issued.id,reason:'Reviewed agreement date'}
+ const previous=await s.prepare(id,replacement),view=await orders.reviewDate(id)
+ assert.equal(view.documents,1)
+ await orders.correctDate(id,{version:view.version,action:'SUBMIT',requestKey:randomUUID(),impactHash:view.impactHash,newDate:'2025-12-30',reason:'Checked original order'})
+ await assert.rejects(s.issue(id,input(previous,replacement)),status(409))
+ const next=await s.prepare(id,replacement)
+ assert.notEqual(next.fingerprint,previous.fingerprint)
+ const updated=await s.issue(id,input(next,replacement))
+ assert.notEqual(updated.id,issued.id)
+ assert.deepEqual(objects.get(issued.archive.path),bytes)
+})

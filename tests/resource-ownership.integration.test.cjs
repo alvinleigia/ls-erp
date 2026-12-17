@@ -43,3 +43,14 @@ test('registered shared, office and source children remain attached to their act
   assert.ok(tables.get(child)?.enabled&&tables.get(child)?.forced,child+': missing inherited RLS')
  }
 })
+
+test('verification summaries resolve through the source reader and retain the case owner links',async()=>{
+ const [summary]=ownershipParts('verificationSummaries')
+ assert.equal(summary.kind,'composed')
+ assert.deepEqual(summary.sources,['opportunities','salesOrders'])
+ assert.deepEqual(summary.roots,['CustomerVerificationCase'])
+ for(const parent of ['CrmContact','CrmAccount'])assert.ok(parents.get('CustomerVerificationCase').has(parent))
+ const {rows:[{reader}]}=await db.query("SELECT pg_get_functiondef('app.verification_source_summary(text,text,text)'::regprocedure) AS reader")
+ assert.match(reader,/app\.verification_source_allowed\(/)
+ assert.match(reader,/app\.verification_source_participants\(/)
+})

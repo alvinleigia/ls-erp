@@ -2744,7 +2744,30 @@ model CrmQuotationRevision {
   @@id([tenantId, quotationId, number])
 }
 
+model SalesOrderDateCorrection {
+  tenantId String
+  id String @default(uuid())
+  orderId String
+  orderVersion Int
+  kind String
+  requestKey String
+  proposalId String?
+  oldDate DateTime @db.Date
+  newDate DateTime @db.Date
+  reason String
+  impactHash String
+  actorId String
+  actorName String
+  createdAt DateTime @default(now())
+  order SalesOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  @@id([tenantId, id])
+  @@unique([tenantId, requestKey])
+  @@unique([tenantId, proposalId])
+  @@index([tenantId, orderId, createdAt])
+}
+
 model SalesOrder {
+  dateCorrections SalesOrderDateCorrection[]
   verificationAcceptances OrderVerificationAcceptance[]
   taxAcceptance SalesOrderTaxAcceptance?
   invoices CustomerInvoice[]

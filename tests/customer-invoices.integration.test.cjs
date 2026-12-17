@@ -178,3 +178,18 @@ test('instalment revision billing capacity uses current rows and prevents changi
  assert.equal(Number(invoice.billing.amount),100)
  await assert.rejects(finance.reviseSchedule(src,{...input,version:2,requestKey:randomUUID(),sources:[current.id]}),status(409))
 })
+
+test('order date correction respects invoice dates and requires a posted invoice review even without payments',async()=>{
+ const f=await fixture('0'),id=f.order.id,inv=await posted(f),view=await orders.reviewDate(id)
+ assert.equal(view.latestAllowed,'2026-01-01')
+ assert.equal(view.payments,0);assert.equal(view.requiresApproval,true)
+ const input={action:'SUBMIT',requestKey:randomUUID(),version:view.version,impactHash:view.impactHash,newDate:'2025-12-31',reason:'Agreement verified'}
+ await assert.rejects(orders.correctDate(id,{...input,newDate:'2026-01-02'}),status(409))
+ const request=await orders.correctDate(id,input)
+ assert.equal(request.kind,'REQUEST')
+ const reviewer=applicationSalesOrders(db,identity(manager))
+ const decision={...input,requestKey:randomUUID(),action:'APPROVE',proposalId:request.id}
+ await reviewer.correctDate(id,decision)
+ assert.equal((await orders.get(id)).orderedOn.toISOString().slice(0,10),input.newDate)
+ assert.equal((await invoices().get(inv.id)).status,'POSTED')
+})

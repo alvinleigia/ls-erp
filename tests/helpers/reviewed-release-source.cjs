@@ -10,7 +10,7 @@ module.exports = function reviewedSource(t, commit) {
     fs.rmSync(directory, { recursive: true, force: true })
   })
   const archive = path.join(directory, 'source.tar')
-  execFileSync('git', ['archive', '--format=tar', '--output=' + archive, commit, 'prisma', ...(commit === '740cfc527a47aae55b397c5572fde080500e42b5' ? [] : ['docs/release-source-r10.json'])], { windowsHide: true })
+  execFileSync('git', ['archive', '--format=tar', '--output=' + archive, commit, 'prisma', ...(commit === '740cfc527a47aae55b397c5572fde080500e42b5' ? [] : ['docs/release-source-r10.json', ...(commit === '3c6e56b013fedcac52654b95179d831f719ce642' ? ['docs/release-source-participants.json'] : [])])], { windowsHide: true })
   execFileSync('tar', ['-xf', archive, '-C', directory], { windowsHide: true })
   return directory
 }

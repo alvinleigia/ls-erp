@@ -16,6 +16,7 @@ import { serializationConflict } from "@/platform/database-errors"
 import { recordDomainAuditEvent } from "@/lib/domain-audit"
 import { salesOrderCreateSchema, salesOrderSourceSchema, salesOrderListSchema, salesOrderTransitionSchema } from "@/lib/validation"
 import type { SalesOrderSource } from "./contracts"
+import { correctionHistory, correctionSchema, correctOrderDate, reviewOrderDate } from "./order-date"
 type Tx = Prisma.TransactionClient
 const listSelect = { id: true, reference: true, orderedOn: true, title: true, customerName: true, currency: true, consideration: true, quotationId: true, revision: true, status: true, version: true, createdAt: true } as const
 
@@ -47,6 +48,11 @@ export function createSalesOrderService(db: PrismaClient, identity: Pick<Busines
     if (!row) throw new BusinessError(404, "Sales order not found.")
     return row
   }
+  function actions(tx: Tx, actor: BusinessActor, id: string) {
+    return recordActionAccess(actor, "salesOrders", id, tx, action => tx.salesOrder.findFirst({
+      where: { AND: [scope({ ...actor, operation: { resource: "salesOrders", action } }), { id }] }, select: { id: true },
+    }))
+  }
   async function today(tx: Tx, tenantId: string) {
     const settings = await tx.appSetting.findFirst({ where: { tenantId }, select: { timeZone: true } })
     const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`
@@ -77,13 +83,38 @@ export function createSalesOrderService(db: PrismaClient, identity: Pick<Busines
     get(id: string) {
       return run("salesOrders.read", async (tx, actor) => {
         const row = await find(tx, actor, id)
-        const recordAccess = await recordActionAccess(actor, "salesOrders", id, tx, async action => tx.salesOrder.findFirst({ where: { AND: [scope({ ...actor, operation: { resource: "salesOrders", action } }), { id }] }, select: { id: true } }))
+        const recordAccess = await actions(tx, actor, id)
         const history = await tx.salesOrderEvent.findMany({ where: { tenantId: actor.tenantId, orderId: id }, orderBy: { version: "asc" } })
         const canConfirm = row.status === "DRAFT" && !!recordAccess.permissions["salesOrders.confirm"]
         const confirmationReview = canConfirm ? await source.reviewConfirmation?.(tx, actor, row.snapshot) : undefined
         const verificationReview = canConfirm ? await readOrderVerificationCheckpoint(tx, actor, id, "ORDER_CONFIRMATION") : undefined
-        return { ...row, history, recordAccess, confirmationReview, verificationReview, canConfirm, canCancel: row.status !== "CANCELLED" && !!recordAccess.permissions["salesOrders.cancel"] }
+        const dateHistory = recordAccess.permissions["salesOrders.edit"] || recordAccess.permissions["salesOrders.approve"]
+          ? await correctionHistory(tx, actor, id) : []
+        const candidates = dateHistory.filter(e => e.kind === "REQUEST" && !e.decision && e.version === row.version)
+        const impact = row.status !== "CANCELLED" && candidates.length > 0 ? await reviewOrderDate(tx, actor, row, await today(tx, actor.tenantId)) : null
+        return { ...row, history, dateHistory, dateReviewPending: candidates.some(e => e.impactHash === impact?.impactHash), recordAccess, confirmationReview, verificationReview, canConfirm, canCancel: row.status !== "CANCELLED" && !!recordAccess.permissions["salesOrders.cancel"] }
       })
+    },
+    reviewDate(id: string) {
+      return run("salesOrders.read", async (tx, actor) => {
+        const row = await find(tx, actor, id)
+        const access = await actions(tx, actor, id)
+        const canEdit = !!access.permissions["salesOrders.edit"], canApprove = !!access.permissions["salesOrders.approve"]
+        if (!canEdit && !canApprove) throw new BusinessError(403, "Order date access required.")
+        const impact = await reviewOrderDate(tx, actor, row, await today(tx, actor.tenantId))
+        const history = await correctionHistory(tx, actor, id)
+        const pending = history.find(e => e.kind === "REQUEST" && !e.decision && e.impactHash === impact.impactHash)
+        return { ...impact, latestAllowed: impact.invoices === null ? impact.today : impact.latestAllowed, canEdit, canApprove, pending }
+      })
+    },
+    correctDate(id: string, input: unknown) {
+      const data = correctionSchema.parse(input)
+      const permission = data.action === "SUBMIT" || data.action === "WITHDRAW" ? "salesOrders.edit" : "salesOrders.approve"
+      return run(["salesOrders.read", permission], async (tx, actor) => {
+        await find(tx, actor, id)
+        await tx.$queryRaw`SELECT id FROM "SalesOrder" WHERE "tenantId"=${actor.tenantId} AND id=${id} FOR UPDATE`
+        return correctOrderDate(tx, actor, await find(tx, actor, id), await today(tx, actor.tenantId), data)
+      }, true)
     },
     create(input: unknown) {
       const data = salesOrderCreateSchema.parse(input)
@@ -95,7 +126,7 @@ export function createSalesOrderService(db: PrismaClient, identity: Pick<Busines
         const existing = await tx.salesOrder.findFirst({ where: { tenantId: actor.tenantId, quotationId: data.quotationId, status: { not: "CANCELLED" } }, select: listSelect })
         if (existing) {
           if (existing.revision !== data.revision) throw new BusinessError(409, "An active order already uses another revision. Cancel it before creating a replacement.")
-          if (data.orderedOn && existing.orderedOn?.toISOString().slice(0, 10) !== data.orderedOn) throw new BusinessError(409, "The existing order has another date. Open it to review; cancel and replace it to change saved terms.")
+          if (data.orderedOn && existing.orderedOn?.toISOString().slice(0, 10) !== data.orderedOn) throw new BusinessError(409, "The existing order has another date. Open it to review the order date.")
           return existing
         }
         const currentDate = await today(tx, actor.tenantId), orderedOn = data.orderedOn ?? currentDate
