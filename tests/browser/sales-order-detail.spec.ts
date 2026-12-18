@@ -42,7 +42,7 @@ async function paymentsView(page: Page, mode: "manager" | "read-only" | "cancell
     { id: "two", label: "Allotment", amount: "400000", paid: cancelled ? "0" : "150000", outstanding: cancelled ? "400000" : "250000", dueOn: "2026-11-03", expectedOn: "2026-11-09" },
     { id: "three", label: "First instalment", amount: "500000", paid: "0", outstanding: "500000", dueOn: "2026-11-05" },
     { id: "four", label: "Final instalment", amount: "1000000", paid: "0", outstanding: "1000000", dueOn: "2026-12-20" },
-    { id: "five", label: "Boundary wall", category: "ADDITIONAL", amount: "250000", paid: "0", outstanding: "250000", dueOn: null, condition: "After 50% work completion" },
+    { id: "five", label: "Documentation and processing fees", category: "ADDITIONAL", amount: "250000", paid: "0", outstanding: "250000", dueOn: null, condition: "After 50% work completion" },
   ].map(line => ({ category: "CONSIDERATION", originalDueOn: line.dueOn, ...line }))
   const pending = [{ label: "Registration", sourceKey: "registration", provisional: { category: "STATUTORY", quoted: "15000", reason: "Pending final amount" } }]
   const payment = { id: "posted", amount: "150000", status: "POSTED", method: "BANK_TRANSFER", transferType: "NEFT",
@@ -69,6 +69,36 @@ async function paymentsView(page: Page, mode: "manager" | "read-only" | "cancell
   await expect(section.locator("dt").filter({ hasText: "Known total" })).toBeVisible()
   return { ...state, section }
 }
+
+test("narrow payment cards keep charge words, dates and amounts intact", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 })
+  const { section } = await paymentsView(page)
+  const schedule = section.getByRole("list", { name: "Payment schedule" })
+  const charge = schedule.getByRole("listitem").filter({ hasText: "Documentation and processing fees" })
+  const title = charge.getByText("Documentation and processing fees", { exact: true })
+  await expect(title).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    expect(await title.evaluate(el => {
+      const range = document.createRange()
+      return [...el.textContent!.matchAll(/\S+/g)].every(word => {
+        range.setStart(el.firstChild!, word.index)
+        range.setEnd(el.firstChild!, word.index + word[0].length)
+        return range.getClientRects().length === 1
+      })
+    })).toBe(true)
+    const badge = await charge.getByText("Unscheduled").boundingBox()
+    const heading = await title.boundingBox()
+    expect(badge!.y).toBeGreaterThanOrEqual(heading!.y + heading!.height)
+    for (const field of [schedule.getByText("01/11/2026", { exact: true }), charge.locator("dd").first()]) {
+      await expect(field).toBeVisible()
+      expect(await field.evaluate(el => el.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(el).lineHeight))).toBe(true)
+    }
+    expect(await schedule.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await charge.screenshot({ path: test.info().outputPath(`charge-${width}.png`), animations: "disabled" })
+  }
+})
 
 test("responsive payment schedule, charge review and history retain permitted actions", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })

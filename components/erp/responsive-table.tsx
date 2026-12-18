@@ -107,11 +107,15 @@ function RecordRow<T>({ row, layout, options, actions, hasMenu, hasDetails, expa
     return <li className="space-y-3 px-3 py-4 text-sm [overflow-wrap:anywhere]">
       <div className="flex items-start gap-2">
         {render("selection")}
-        <div className="min-w-0 flex-1">
-          <div className="font-semibold">{render("title")}</div>
-          <div className="mt-0.5 text-xs text-muted-foreground">{render("subtitle")}</div>
+        <div className="@container/record min-w-0 flex-1 wrap-break-word">
+          <div className="flex flex-col gap-1.5 @xs/record:flex-row @xs/record:items-start @xs/record:gap-2">
+            <div className="min-w-0 @xs/record:flex-1">
+              <div className="font-semibold">{render("title")}</div>
+              <div className="mt-0.5 text-xs text-muted-foreground">{render("subtitle")}</div>
+            </div>
+            {group("badge").length > 0 && <div className="flex flex-wrap gap-1 @xs/record:max-w-[45%] @xs/record:justify-end">{render("badge")}</div>}
+          </div>
         </div>
-        {group("badge").length > 0 && <div className="flex max-w-[45%] flex-wrap justify-end gap-1">{render("badge")}</div>}
         {render("action")}
         {menu}
       </div>
