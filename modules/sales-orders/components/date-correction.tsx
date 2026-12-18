@@ -10,6 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useDateFormatter } from "@/hooks/use-date-formatter"
 import type { RecordAccess } from "@/platform/access/record-actions"
 import type { createSalesOrderService } from "../service"
+import { AmendmentDialog } from "./amendment"
 import { orderRequest } from "./request"
 
 type Review = Awaited<ReturnType<ReturnType<typeof createSalesOrderService>["reviewDate"]>>
@@ -33,8 +34,9 @@ export function DateCorrectionHistory({ events }: { events: DateEvent[] }) {
   </div>
 }
 
-export function OrderDateActions({ id, access, reload }: { id: string; access: RecordAccess; reload: () => Promise<void> }) {
+export function OrderActions({ id, access, reload, amendable }: { amendable: boolean; id: string; access: RecordAccess; reload: () => Promise<void> }) {
   const { formatDateOnly } = useDateFormatter()
+  const [amending, setAmending] = useState(false)
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false)
   const [view, setView] = useState<Review>(), [reason, setReason] = useState(""), [date, setDate] = useState("")
   const [error, setError] = useState(""), [notice, setNotice] = useState("")
@@ -72,8 +74,13 @@ export function OrderDateActions({ id, access, reload }: { id: string; access: R
       <DropdownMenuTrigger asChild><Button variant="outline">Actions <ChevronDown aria-hidden="true" /></Button></DropdownMenuTrigger>
       <DropdownMenuContent align="end"><DropdownMenuItem onSelect={review}>
         {access.permissions["salesOrders.edit"] ? "Correct order date" : "Review order date"}
-      </DropdownMenuItem></DropdownMenuContent>
+      </DropdownMenuItem>
+        {amendable && access.permissions["salesOrders.confirm"] && <DropdownMenuItem onSelect={() => { setNotice(""); setAmending(true) }}>
+          Amend applicants and charges
+        </DropdownMenuItem>}
+      </DropdownMenuContent>
     </DropdownMenu>
+    {amending && <AmendmentDialog id={id} reload={reload} close={() => setAmending(false)} notify={setNotice} />}
     {notice && <span role="status" className="text-sm">{notice}</span>}
     <Dialog open={open} onOpenChange={value => { if (!busy) setOpen(value) }}>
       <DialogContent className="sm:max-w-xl">

@@ -1,3 +1,24 @@
+## Confirmed order amendments (2026-12-18)
+
+Use **Sales Orders → Actions → Amend applicants and charges** before opening
+receivables. An editor with confirmation access can add a co-applicant already
+recorded on the linked opportunity and correct known order-level extras. An
+entered amount replaces the previous fixed value or percentage with a fixed
+amount in the order currency. Leave other fields blank. Pending charges stay
+pending. Include the source reference and a reason.
+
+A different user with approval and confirmation access reviews the changes.
+Approval rechecks the source, permissions, customer requirements, verification,
+financial locks and order version. Decline or withdraw a stale proposal and
+prepare a new one. History records both decisions and requests. Approval keeps
+the primary customer, consideration, instalments, allocation, quotation revision
+and issued archives intact. Reissue documents separately when appropriate.
+Receivables, invoices or accepted tax pricing block this operation.
+
+Apply migration `20261218000100_sales_order_amendments` before deploying the
+order service. It creates an append-only event table with tenant, office and
+sharing policies. It leaves existing business records untouched.
+
 ## P13S contextual bulk-selection toolbar (2026-12-05)
 
 Enquiries and Opportunities now replace the normal list controls with one shared

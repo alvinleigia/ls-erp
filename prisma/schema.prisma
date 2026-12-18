@@ -2766,7 +2766,29 @@ model SalesOrderDateCorrection {
   @@index([tenantId, orderId, createdAt])
 }
 
+model SalesOrderAmendment {
+  tenantId String
+  id String @default(uuid())
+  orderId String
+  orderVersion Int
+  kind String
+  requestKey String
+  proposalId String?
+  reason String
+  impactHash String
+  changes Json
+  actorId String
+  actorName String
+  createdAt DateTime @default(now())
+  order SalesOrder @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  @@id([tenantId, id])
+  @@unique([tenantId, requestKey])
+  @@unique([tenantId, proposalId])
+  @@index([tenantId, orderId, createdAt])
+}
+
 model SalesOrder {
+  amendments SalesOrderAmendment[]
   dateCorrections SalesOrderDateCorrection[]
   verificationAcceptances OrderVerificationAcceptance[]
   taxAcceptance SalesOrderTaxAcceptance?

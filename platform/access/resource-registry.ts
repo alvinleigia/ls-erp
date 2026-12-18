@@ -53,7 +53,7 @@ export const resourceRegistry = {
   receivables: { policy: "sales", ownership: { kind: "source", roots: ["OrderReceivable"], children: ["OrderReceivableLine", "OrderReceivableCharge", "OrderReceivableDateChange", "OrderReceivableEstimate", "OrderScheduleRevision"], sources: ["salesOrders"] }, sharing: "salesOrders" },
   orderPayments: { policy: "sales", ownership: { kind: "source", roots: ["OrderReceipt"], children: ["OrderReceiptAllocation", "OrderReceiptReversal"], sources: ["salesOrders"] }, sharing: "salesOrders" },
   unitReservations: { policy: "sales", ownership: { kind: "source", roots: ["UnitReservation"], children: ["UnitReservationEvent"], sources: ["salesOrders", "catalogItems"] }, sharing: "salesOrders" },
-  salesOrders: { policy: "sales", record: "SalesOrder", ownership: { kind: "source", roots: ["SalesOrder"], children: ["SalesOrderEvent", "SalesOrderDateCorrection", "SalesOrderTaxAcceptance", "OrderVerificationAcceptance"], sources: ["quotations"] }, sharing: "salesOrders" },
+  salesOrders: { policy: "sales", record: "SalesOrder", ownership: { kind: "source", roots: ["SalesOrder"], children: ["SalesOrderEvent", "SalesOrderDateCorrection", "SalesOrderAmendment", "SalesOrderTaxAcceptance", "OrderVerificationAcceptance"], sources: ["quotations"] }, sharing: "salesOrders" },
   catalogItems: { policy: "projects", ownership: { kind: "split", description: "General catalog items are shared. Industry units inherit their project; reservation availability never grants access to private orders.", parts: {
     imports: { kind: "personal", roots: ["CatalogImport"], children: ["CatalogImportRow"] },
     catalog: { kind: "shared", roots: ["CatalogItem"] }, units: { kind: "source", roots: ["RealEstateUnit"], sources: ["projects"] },

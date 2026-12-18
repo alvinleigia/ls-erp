@@ -293,3 +293,80 @@ test('order date correction races, tenant calendar, replay and history isolation
   await orders.transition(id,{action:'confirm',version:2})
  }finally{await root.appSetting.update({where:{tenantId:tenant},data:{timeZone:'UTC'}})}
 })
+
+test('approved amendments add an applicant and reconcile legacy extra charges without rewriting the quotation',async()=>{
+ const reviewer=applicationSalesOrders(db,identity(admin))
+ const charges=[['Registration',5],['Stamp duty',1],['Membership',40000],['Wall',270000],['Documentation',35000],['Maintenance',0]].map(([label,value],i)=>({
+   label,group:'',kind:i<2?'PERCENT':i===5?'TBD':'FIXED',basis:'BASE',value:String(value),included:false,due:'At milestone',
+ }))
+ const q=await crm.saveQuotation(deal.id,{content:content({lines:[{description:'Plot',quantity:'1',unit:'plot',rate:'1911000'}],charges})})
+ const {id}=await orders.create({quotationId:q.id,revision:1})
+ await assert.rejects(orders.reviewAmendment(id),status(409))
+ await orders.transition(id,{action:'confirm',version:1})
+ const before=await orders.get(id)
+ const applicant=await crm.createContact({name:'Second buyer',email:'second@example.test'})
+ const ps=await crm.getOpportunityParticipants(deal.id)
+ const participant={role:'ADDITIONAL_CUSTOMER',party:{kind:'PERSON',id:applicant.id}}
+ assert.equal(ps.participants.length,0)
+ await crm.replaceOpportunityParticipants(deal.id,{version:ps.version,participants:[participant]})
+ const view=await orders.reviewAmendment(id)
+ assert.equal(view.options.extras,'459660.00')
+ assert.equal(view.options.charges.length,5)
+ const request={action:'REQUEST',requestKey:randomUUID(),version:view.version,impactHash:view.impactHash,reason:'Correct migration',edits:{
+  applicants:[view.options.applicants[0].key],charges:[{index:0,amount:'19150'},{index:1,amount:'95600'}],evidence:'Signed schedule A'}}
+ await assert.rejects(staffOrders.amend(id,request),status(403))
+ await assert.rejects(foreignOrders.reviewAmendment(id),status(404))
+ for(const edits of [{applicants:['PERSON:unknown']},{charges:[{index:5,amount:'100'}]},{charges:[{index:0,amount:'0.005'}]},{charges:[{index:1,amount:'19110'}]}])
+   await assert.rejects(orders.amend(id,{...request,edits:{...request.edits,...edits}}),status(409))
+ const proposal=await orders.amend(id,request)
+ assert.deepEqual(await orders.amend(id,request),proposal)
+ await assert.rejects(orders.amend(id,{...request,requestKey:randomUUID()}),status(409))
+ const pending=await reviewer.reviewAmendment(id)
+ assert.equal(pending.pending.summary.extras,'459750.00')
+ assert.deepEqual((await orders.get(id)).snapshot,before.snapshot)
+ const decision={action:'APPROVE',requestKey:randomUUID(),version:view.version,impactHash:view.impactHash,proposalId:proposal.id,reason:'Checked source'}
+ await assert.rejects(orders.amend(id,decision),status(403))
+ await assert.rejects(reviewer.amend(id,{...decision,action:'WITHDRAW'}),status(403))
+ const approved=await reviewer.amend(id,decision)
+ assert.deepEqual(await reviewer.amend(id,decision),approved)
+ const after=await orders.get(id)
+ assert.equal(after.version,3);assert.equal(after.reference,before.reference);assert.equal(after.status,'CONFIRMED')
+ assert.equal(after.snapshot.participants.participants.at(-1).party.id,applicant.id)
+ assert.equal(after.snapshot.calculation.extras,'459750.00');assert.equal(after.snapshot.calculation.consideration,'1911000.00')
+ assert.equal(after.snapshot.calculation.totalKnown,'2370750.00');assert.equal(after.snapshot.calculation.hasPending,true)
+ assert.deepEqual(after.snapshot.calculation.instalments,before.snapshot.calculation.instalments)
+ assert.deepEqual((await crm.getQuotation(q.id)).snapshot,before.snapshot)
+ assert.equal(after.amendments.length,2)
+ await assert.rejects(root.salesOrder.updateMany({where:{id},data:{snapshot:before.snapshot}}))
+ await assert.rejects(root.salesOrderAmendment.deleteMany({where:{orderId:id}}))
+ assert.equal(await dbB.salesOrderAmendment.count({where:{orderId:id}}),0)
+ const v=await reviewer.reviewAmendment(id)
+ const second={...request,version:v.version,impactHash:v.impactHash,requestKey:randomUUID(),edits:{...request.edits,applicants:[],charges:[{index:0,amount:'19000'}]}}
+ const p=await orders.amend(id,second)
+ await crm.replaceOpportunityParticipants(deal.id,{version:ps.version+1,participants:[]})
+ const stale={...decision,proposalId:p.id,requestKey:randomUUID(),version:second.version,impactHash:second.impactHash}
+ await assert.rejects(reviewer.amend(id,stale),status(409))
+ await orders.amend(id,{...stale,action:'WITHDRAW'})
+ assert.equal((await orders.get(id)).version,3)
+ const fresh=await orders.reviewAmendment(id)
+ const third={...second,requestKey:randomUUID(),impactHash:fresh.impactHash}
+ const waiting=await orders.amend(id,third)
+ await reviewer.amend(id,{...stale,action:'REJECT',proposalId:waiting.id,impactHash:third.impactHash,requestKey:randomUUID()})
+ await assert.rejects(reviewer.amend(id,{...stale,proposalId:waiting.id,impactHash:third.impactHash,requestKey:randomUUID()}),status(409))
+ assert.equal((await orders.reviewAmendment(id)).pending,null)
+ const event=await root.salesOrderAmendment.findFirstOrThrow({where:{orderId:id,id:waiting.id}})
+ for(const [modify,message] of [
+   [patch=>{patch.participants.participants[0].party.name='Replacement'},/Existing participant changed/],
+   [patch=>{patch.calculation.consideration='500.00'},/Invalid amendment scope/],
+   [patch=>{patch.calculation.instalments=[{amount:'500.00'}]},/Invalid amendment scope/],
+   [patch=>{patch.calculation.extras='1.00'},/Amendment totals do not reconcile/],
+ ]){
+   const changes=structuredClone(event.changes)
+   modify(changes.after)
+   await assert.rejects(root.$transaction(async tx=>{
+     await tx.$queryRaw`SELECT set_config('app.actor_id',${event.actorId},true)`
+     await tx.salesOrderAmendment.create({data:{...event,id:randomUUID(),requestKey:randomUUID(),changes}})
+   }),message)
+ }
+ assert.deepEqual((await orders.get(id)).snapshot,after.snapshot)
+})

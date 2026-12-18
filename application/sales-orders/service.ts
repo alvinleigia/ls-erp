@@ -9,11 +9,43 @@ import type { SalesOrderSource } from "@/modules/sales-orders/contracts"
 import type { QuotationSnapshot } from "@/modules/sales-documents/quotation-service"
 import { releaseOrderReservations } from "@/modules/catalog/reservation-events"
 import { requireResolvedPayments } from "@/modules/receivables/cancellation"
+import { accountScope, contactScope, opportunityScope } from "@/modules/crm/policy"
+import { crmSourceParticipants } from "@/modules/crm/participant-source"
+import { participantSourceSelect } from "@/modules/crm/participant-service"
+import { requirePermission } from "@/platform/access/policy"
+import { moduleEnabled } from "@/platform/modules"
 async function reviewConfirmation(tx: Prisma.TransactionClient, actor: BusinessActor, snapshot: Prisma.JsonValue) {
   const configuration = await readParticipantConfiguration(tx, actor.tenantId, await realEstateParticipantPreset(tx, actor))
   return participantConfirmationProof((snapshot as unknown as QuotationSnapshot).participants, configuration)
 }
 const source: SalesOrderSource = {
+  async amendmentSource(tx, actor, quotationId) {
+    requirePermission(actor, "opportunities.read")
+    requirePermission(actor, "quotations.read")
+    const flags = await tx.tenantModule.findMany({ where: { tenantId: actor.tenantId }, select: { key:true, allowed:true, enabled:true } })
+    if (!moduleEnabled(flags, "crm") || !moduleEnabled(flags, "salesDocuments"))
+      throw new BusinessError(403, "Amendments require access to CRM and sales documents.")
+    const quotation = await tx.crmQuotation.findFirst({
+      where: { id: quotationId, tenantId: actor.tenantId, AND: [quotationRecordScope(actor, "read")],
+        opportunity: opportunityScope(actor, "read") },
+      select: { opportunity: { select: participantSourceSelect } },
+    })
+    if (!quotation) throw new BusinessError(404, "The linked opportunity is unavailable.")
+    const row = quotation.opportunity
+    const participants = await crmSourceParticipants(tx, row.id, { tenantId: actor.tenantId,
+      person: row.contact, business: row.account, information: row.participantInformation })
+    for (const kind of ["PERSON", "BUSINESS"] as const) {
+      const ids = [...new Set(participants.participants.filter(p => p.party.kind === kind).map(p => p.party.id))]
+      if (!ids.length) continue
+      requirePermission(actor, kind === "PERSON" ? "contacts.read" : "accounts.read")
+      const where = { tenantId: actor.tenantId, id: { in: ids }, archived: false }
+      const count = kind === "PERSON"
+        ? await tx.crmContact.count({ where: { ...where, AND: [contactScope(actor, "read")] } })
+        : await tx.crmAccount.count({ where: { ...where, AND: [accountScope(actor, "read")] } })
+      if (count !== ids.length) throw new BusinessError(403, "Read access to every active applicant is required.")
+    }
+    return { version: row.version, participants }
+  },
   async reviewConfirmation(tx, actor, snapshot) {
     const { missing, proof } = await reviewConfirmation(tx, actor, snapshot)
     return { missing: missing.map(({ participant, label }) => ({ participant, label })), configurationVersion: proof.configurationVersion }

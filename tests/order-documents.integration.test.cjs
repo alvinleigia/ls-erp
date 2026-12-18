@@ -368,3 +368,30 @@ test('order date correction keeps the archived PDF and invalidates the earlier r
  assert.notEqual(updated.id,issued.id)
  assert.deepEqual(objects.get(issued.archive.path),bytes)
 })
+
+test('approved amendments preserve the allocated unit, issued letter and original quotation',async()=>{
+ const f=await propertyFixture(1),id=f.order.id,s=docs()
+ await allocateAll(f)
+ const issued=await s.issue(id,input(await s.prepare(id,{providerKey:UA})))
+ const bytes=Buffer.from(objects.get(issued.archive.path))
+ const allocation=()=>root.unitReservation.findMany({where:{tenantId:tenant,orderId:id}})
+ const before=await allocation()
+ assert.equal(before[0].status,'ALLOCATED')
+ const customer=await root.crmContact.create({data:{tenantId:tenant,name:'QA legacy buyer',ownerUserId:admin.id}})
+ const current=await crm.getOpportunityParticipants(f.deal.id)
+ await crm.replaceOpportunityParticipants(f.deal.id,{version:current.version,participants:[additional,secondApplicant,customer].map(x=>({
+   role:'ADDITIONAL_CUSTOMER',party:{kind:'PERSON',id:x.id}
+ }))})
+ const view=await orders.reviewAmendment(id)
+ assert.equal(view.options.documents,1)
+ const reviewer=applicationSalesOrders(db,identity(await fixtureUser(root,{data:{tenantId:tenant,role:'ADMIN',name:'Reviewer',email:randomUUID()+'@example.test'}})))
+ const proposal=await orders.amend(id,{action:'REQUEST',version:view.version,requestKey:randomUUID(),impactHash:view.impactHash,
+   edits:{applicants:[view.options.applicants[0].key],charges:[],evidence:'Original booking form'},reason:'Add missing applicant'})
+ await reviewer.amend(id,{action:'APPROVE',version:view.version,impactHash:view.impactHash,proposalId:proposal.id,requestKey:randomUUID(),reason:'Checked original'})
+ assert.deepEqual(await allocation(),before)
+ assert.deepEqual(objects.get(issued.archive.path),bytes)
+ assert.equal((await crm.getQuotation(f.quote.id)).snapshot.participants.participants.length,3)
+ assert.equal((await orders.get(id)).snapshot.participants.participants.length,4)
+ await finance.open(id,{dueDates:[null,null]})
+ await assert.rejects(orders.reviewAmendment(id),status(409))
+})

@@ -137,3 +137,62 @@ test("paid order date correction requires a second user's approval", async ({ br
     } finally { await reviewer.context.close() }
   } finally { await context.close(); await f.db.end() }
 })
+
+test("applicant and extra charge amendment requires independent approval before receivables", async ({ browser }) => {
+  test.setTimeout(120_000)
+  const f = await seed(), admin = await login(browser, f.origin, f.users.admin.email)
+  const { page, context } = admin
+  try {
+    await f.db.query(`INSERT INTO "TenantModule" ("tenantId",key,allowed,enabled,"updatedAt")
+      VALUES ($1,'salesOrders',true,true,now()),($1,'receivables',true,true,now())`, [f.slug])
+    const buyer = await json(context,'/api/crm/contacts',201,'POST',{name:'QA Buyer'})
+    const pipeline = await json(context,'/api/crm/pipelines',201,'POST',{name:'QA approval',stages:[
+      {name:'Open',kind:'OPEN',probability:10,color:'#123456'}, {name:'Won',kind:'WON',probability:100,color:'#00aa00'},
+      {name:'Lost',kind:'LOST',probability:0,color:'#aa0000'}]})
+    const deal = await json(context,'/api/crm/opportunities',201,'POST',{title:'QA agreement',contactId:buyer.id,
+      assignedUserId:f.users.manager.id,pipelineId:pipeline.id,stageId:pipeline.stages[0].id,amount:'100',currency:'INR',expectedCloseOn:'2027-01-01'})
+    const quote = await json(context,`/api/crm/opportunities/${deal.id}/quotations`,201,'POST',{content:{
+      ...structuredClone(emptyQuotationContent),supplierName:'QA Industries',currency:'INR',
+      charges:[{label:'Registration',group:'',kind:'PERCENT',basis:'BASE',value:'5',included:false,due:'At deed'}],
+      lines:[{description:'Service',quantity:'1',unit:'each',rate:'100'}]}})
+    const order = await json(context,'/api/sales-orders',200,'POST',{quotationId:quote.id,revision:1,orderedOn:'2026-02-10'})
+    const path = '/sales-orders/' + order.id, api = '/api' + path
+    await json(context,api,200,'PATCH',{action:'confirm',version:1})
+    const applicant = await json(context,'/api/crm/contacts',201,'POST',{name:'QA Coapplicant'})
+    const participants = '/api/crm/opportunities/' + deal.id + '/participants'
+    await json(context,participants,200,'PUT',{version:(await json(context,participants)).version,
+      participants:[{role:'ADDITIONAL_CUSTOMER',party:{kind:'PERSON',id:applicant.id}}]})
+    await page.goto(path)
+    await page.getByRole('button',{name:'Actions',exact:true}).click()
+    await page.getByRole('menuitem',{name:'Amend applicants and charges'}).click()
+    await page.getByLabel('Add QA Coapplicant').check()
+    await page.getByLabel('New amount for Registration').fill('10')
+    await page.getByLabel('Source reference').fill('Booking record 119')
+    await page.getByRole('dialog').getByLabel('Reason').fill('Align with original schedule')
+    await page.screenshot({path:test.info().outputPath('request.png'),animations:'disabled'})
+    await page.setViewportSize({width:390,height:844})
+    expect(await page.getByRole('dialog').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await page.screenshot({path:test.info().outputPath('mobile.png'),animations:'disabled'})
+    await page.getByRole('button',{name:'Request amendment'}).click()
+    await expect(page.getByText(/Amendment awaiting review/)).toBeVisible()
+    expect((await json(context,api)).snapshot.calculation.extras).toBe('5.00')
+    const reviewer = await login(browser,f.origin,f.users.manager.email)
+    try {
+      const review = reviewer.page
+      await review.goto(path)
+      await review.getByRole('button',{name:'Actions',exact:true}).click()
+      await review.getByRole('menuitem',{name:'Amend applicants and charges'}).click()
+      await expect(review.getByRole('dialog').getByText(/QA Coapplicant/)).toBeVisible()
+      await review.getByRole('dialog').getByLabel('Reason').fill('Checked original schedule')
+      await review.screenshot({path:test.info().outputPath('review.png'),animations:'disabled'})
+      await review.getByRole('button',{name:'Approve amendment'}).click()
+      await expect(review.getByText('Amendment approved.',{exact:true})).toBeVisible()
+      const saved = await json(context,api)
+      expect(saved.snapshot.calculation.extras).toBe('10.00')
+      expect(saved.snapshot.participants.participants.length).toBe(2)
+      expect(saved.amendments.length).toBe(2)
+      await json(context,api+'/receivables',200,'POST',{dueDates:['2026-02-10',null]})
+      await json(context,api+'/amendments',409)
+    } finally { await reviewer.context.close() }
+  } finally { await context.close(); await f.db.end() }
+})
