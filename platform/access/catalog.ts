@@ -1,6 +1,6 @@
 import type { BusinessModuleKey } from "../modules"
 
-export const permissionActions = ["read", "create", "edit", "archive", "export", "assign", "approve", "confirm", "cancel"] as const
+export const permissionActions = ["read", "create", "edit", "archive", "export", "assign", "approve", "confirm", "cancel", "request"] as const
 export type PermissionAction = typeof permissionActions[number]
 const editable = ["read", "create", "edit"] as const
 const records = ["read", "create", "edit", "archive"] as const
@@ -28,7 +28,7 @@ export const accessResources = {
   receivables: { name: "Order receivables", module: "receivables", actions: ["read", "create", "approve"], createOnRecord: true },
   orderPayments: { name: "Order payments (cancel records a correction or full refund)", module: "receivables", actions: ["read", "create", "cancel"], createOnRecord: true },
   unitReservations: { name: "Unit reservations (confirm allocates; cancel releases)", module: "catalog", actions: ["read", "create", "confirm", "cancel"], createOnRecord: true },
-  salesOrders: { name: "Sales orders (edit and approve corrections and amendments)", module: "salesOrders", actions: ["read", "create", "confirm", "cancel", "edit", "approve"] },
+  salesOrders: { name: "Sales orders (Request for amendments only, Edit also allows date corrections)", module: "salesOrders", actions: ["read", "create", "confirm", "cancel", "edit", "approve", "request"] },
   catalogItems: { name: "Sales catalog items", module: "catalog", actions: records },
   dashboard: { name: "Business dashboard", module: "core", actions: ["read"] },
   auditLogs: { name: "Audit reports", module: "core", actions: ["read"] },

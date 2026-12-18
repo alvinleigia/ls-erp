@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test"
-import { seed, login, json } from "./fixtures"
+import { seed, login, json, assignProfiles } from "./fixtures"
 import { emptyQuotationContent } from "../../modules/sales-documents/quotation-validation"
 
 test("shared booking review, saved date/reference, multiple units and independent agreement status", async ({ browser }) => {
@@ -141,7 +141,7 @@ test("paid order date correction requires a second user's approval", async ({ br
 test("applicant and extra charge amendment requires independent approval before receivables", async ({ browser }) => {
   test.setTimeout(120_000)
   const f = await seed(), admin = await login(browser, f.origin, f.users.admin.email)
-  const { page, context } = admin
+  const { context } = admin
   try {
     await f.db.query(`INSERT INTO "TenantModule" ("tenantId",key,allowed,enabled,"updatedAt")
       VALUES ($1,'salesOrders',true,true,now()),($1,'receivables',true,true,now())`, [f.slug])
@@ -162,37 +162,50 @@ test("applicant and extra charge amendment requires independent approval before 
     const participants = '/api/crm/opportunities/' + deal.id + '/participants'
     await json(context,participants,200,'PUT',{version:(await json(context,participants)).version,
       participants:[{role:'ADDITIONAL_CUSTOMER',party:{kind:'PERSON',id:applicant.id}}]})
-    await page.goto(path)
-    await page.getByRole('button',{name:'Actions',exact:true}).click()
-    await page.getByRole('menuitem',{name:'Amend applicants and charges'}).click()
-    await page.getByLabel('Add QA Coapplicant').check()
-    await page.getByLabel('New amount for Registration').fill('10')
-    await page.getByLabel('Source reference').fill('Booking record 119')
-    await page.getByRole('dialog').getByLabel('Reason').fill('Align with original schedule')
-    await page.screenshot({path:test.info().outputPath('request.png'),animations:'disabled'})
-    await page.setViewportSize({width:390,height:844})
-    expect(await page.getByRole('dialog').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
-    await page.screenshot({path:test.info().outputPath('mobile.png'),animations:'disabled'})
-    await page.getByRole('button',{name:'Request amendment'}).click()
-    await expect(page.getByText(/Amendment awaiting review/)).toBeVisible()
-    expect((await json(context,api)).snapshot.calculation.extras).toBe('5.00')
-    const reviewer = await login(browser,f.origin,f.users.manager.email)
+    const role = await json(context,'/api/access/roles',201,'POST',{name:'QA amendment requester',moduleKey:'all',
+      permissions:['salesOrders.read','salesOrders.confirm','salesOrders.request','opportunities.read','contacts.read','quotations.read']})
+    await assignProfiles(context,f.users.manager.id,[role.id],{salesRecordScope:'ALL'})
+    const requester = await login(browser,f.origin,f.users.manager.email)
     try {
-      const review = reviewer.page
-      await review.goto(path)
-      await review.getByRole('button',{name:'Actions',exact:true}).click()
-      await review.getByRole('menuitem',{name:'Amend applicants and charges'}).click()
-      await expect(review.getByRole('dialog').getByText(/QA Coapplicant/)).toBeVisible()
-      await review.getByRole('dialog').getByLabel('Reason').fill('Checked original schedule')
-      await review.screenshot({path:test.info().outputPath('review.png'),animations:'disabled'})
-      await review.getByRole('button',{name:'Approve amendment'}).click()
-      await expect(review.getByText('Amendment approved.',{exact:true})).toBeVisible()
-      const saved = await json(context,api)
-      expect(saved.snapshot.calculation.extras).toBe('10.00')
-      expect(saved.snapshot.participants.participants.length).toBe(2)
-      expect(saved.amendments.length).toBe(2)
-      await json(context,api+'/receivables',200,'POST',{dueDates:['2026-02-10',null]})
-      await json(context,api+'/amendments',409)
-    } finally { await reviewer.context.close() }
+      const page = requester.page
+      await json(requester.context,api+'/date-corrections',403)
+      const access = (await json(requester.context,api)).recordAccess.permissions
+      expect(access['salesOrders.edit']).toBe(false)
+      expect(access['salesOrders.approve']).toBe(false)
+      expect(access['salesOrders.request']).toBe(true)
+      await page.goto(path)
+      await page.getByRole('button',{name:'Actions',exact:true}).click()
+      await expect(page.getByRole('menuitem',{name:/order date/})).toHaveCount(0)
+      await page.getByRole('menuitem',{name:'Amend applicants and charges'}).click()
+      await page.getByLabel('Add QA Coapplicant').check()
+      await page.getByLabel('New amount for Registration').fill('10')
+      await page.getByLabel('Source reference').fill('Booking record 119')
+      await page.getByRole('dialog').getByLabel('Reason').fill('Align with original schedule')
+      await page.screenshot({path:test.info().outputPath('request.png'),animations:'disabled'})
+      await page.setViewportSize({width:390,height:844})
+      expect(await page.getByRole('dialog').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      await page.screenshot({path:test.info().outputPath('mobile.png'),animations:'disabled'})
+      await page.getByRole('button',{name:'Request amendment'}).click()
+      await expect(page.getByText(/Amendment awaiting review/)).toBeVisible()
+      expect((await json(context,api)).snapshot.calculation.extras).toBe('5.00')
+      const request = await json(requester.context,api+'/amendments')
+      await json(requester.context,api+'/amendments',403,'POST',{action:'APPROVE',version:request.version,proposalId:request.pending.id,
+        impactHash:request.impactHash,requestKey:crypto.randomUUID(),reason:'No approval access'})
+    } finally { await requester.context.close() }
+    const review = admin.page
+    await review.goto(path)
+    await review.getByRole('button',{name:'Actions',exact:true}).click()
+    await review.getByRole('menuitem',{name:'Amend applicants and charges'}).click()
+    await expect(review.getByRole('dialog').getByText(/QA Coapplicant/)).toBeVisible()
+    await review.getByRole('dialog').getByLabel('Reason').fill('Checked original schedule')
+    await review.screenshot({path:test.info().outputPath('review.png'),animations:'disabled'})
+    await review.getByRole('button',{name:'Approve amendment'}).click()
+    await expect(review.getByText('Amendment approved.',{exact:true})).toBeVisible()
+    const saved = await json(context,api)
+    expect(saved.snapshot.calculation.extras).toBe('10.00')
+    expect(saved.snapshot.participants.participants.length).toBe(2)
+    expect(saved.amendments.length).toBe(2)
+    await json(context,api+'/receivables',200,'POST',{dueDates:['2026-02-10',null]})
+    await json(context,api+'/amendments',409)
   } finally { await context.close(); await f.db.end() }
 })

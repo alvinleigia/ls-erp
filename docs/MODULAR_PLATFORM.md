@@ -1,7 +1,10 @@
 ## Confirmed order amendments (2026-12-18)
 
 Use **Sales Orders → Actions → Amend applicants and charges** before opening
-receivables. An editor with confirmation access can add a co-applicant already
+receivables. Use Sales orders → Request alongside Read and Confirm for staff who
+prepare amendments. This does not grant date correction or approval access.
+Existing editors with confirmation access retain the ability to request changes.
+The requester can add a co-applicant already
 recorded on the linked opportunity and correct known order-level extras. An
 entered amount replaces the previous fixed value or percentage with a fixed
 amount in the order currency. Leave other fields blank. Pending charges stay

@@ -5,6 +5,7 @@ import { businessDate } from "@/lib/business-time"
 import { officeBoundaryError } from "@/platform/companies/record-office"
 import { authorizeBusinessOperation } from "@/platform/access/operation"
 import { recordActionAccess } from "@/platform/access/record-actions"
+import type { RecordAccess } from "@/platform/access/record-actions"
 
 import type { Prisma, PrismaClient } from "@prisma/client"
 
@@ -19,6 +20,9 @@ import type { SalesOrderSource } from "./contracts"
 import { correctionHistory, correctionSchema, correctOrderDate, reviewOrderDate } from "./order-date"
 import { amendmentHistory, amendmentOptions, amendmentSchema, amendOrder } from "./amendments"
 type Tx = Prisma.TransactionClient
+function canRequestAmendment(permissions: RecordAccess["permissions"]) {
+  return !!(permissions["salesOrders.request"] || permissions["salesOrders.edit"])
+}
 const listSelect = { id: true, reference: true, orderedOn: true, title: true, customerName: true, currency: true, consideration: true, quotationId: true, revision: true, status: true, version: true, createdAt: true } as const
 
 export function createSalesOrderService(db: PrismaClient, identity: Pick<BusinessActor, "tenantId" | "userId" | "requestId">, source: SalesOrderSource) {
@@ -94,7 +98,7 @@ export function createSalesOrderService(db: PrismaClient, identity: Pick<Busines
         const candidates = dateHistory.filter(e => e.kind === "REQUEST" && !e.decision && e.version === row.version)
         const impact = row.status !== "CANCELLED" && candidates.length > 0 ? await reviewOrderDate(tx, actor, row, await today(tx, actor.tenantId)) : null
         const amendments = recordAccess.permissions["salesOrders.confirm"] &&
-          (recordAccess.permissions["salesOrders.edit"] || recordAccess.permissions["salesOrders.approve"])
+          (canRequestAmendment(recordAccess.permissions) || recordAccess.permissions["salesOrders.approve"])
           ? (await amendmentHistory(tx,actor,row)).history : []
         return { ...row, history, amendments, dateHistory, dateReviewPending: candidates.some(e => e.impactHash === impact?.impactHash), recordAccess, confirmationReview, verificationReview, canConfirm, canCancel: row.status !== "CANCELLED" && !!recordAccess.permissions["salesOrders.cancel"] }
       })
@@ -103,7 +107,7 @@ export function createSalesOrderService(db: PrismaClient, identity: Pick<Busines
       return run("salesOrders.read", async (tx,actor) => {
         const order = await find(tx,actor,id)
         const {permissions} = await actions(tx,actor,id)
-        const canEdit = !!permissions["salesOrders.edit"], canApprove = !!permissions["salesOrders.approve"]
+        const canEdit = canRequestAmendment(permissions), canApprove = !!permissions["salesOrders.approve"]
         if (!permissions["salesOrders.confirm"] || (!canEdit && !canApprove)) throw new BusinessError(403,"Order amendment access required.")
         const {pending,history} = await amendmentHistory(tx,actor,order)
         if (pending) return { canEdit,canApprove, version:order.version, impactHash:pending.impactHash,
@@ -114,11 +118,13 @@ export function createSalesOrderService(db: PrismaClient, identity: Pick<Busines
     },
     amend(id: string, input: unknown) {
       const data = amendmentSchema.parse(input)
-      const action = data.action === "REQUEST" || data.action === "WITHDRAW" ? "edit" : "approve"
-      return run(["salesOrders.read","salesOrders.confirm",`salesOrders.${action}`],async (tx,actor) => {
+      const requesting = data.action === "REQUEST" || data.action === "WITHDRAW"
+      const required: Requirement = requesting ? { any: ["salesOrders.request", "salesOrders.edit"] } : "salesOrders.approve"
+      return run(["salesOrders.read","salesOrders.confirm",required],async (tx,actor) => {
         await find(tx,actor,id)
         const {permissions} = await actions(tx,actor,id)
-        if (!permissions["salesOrders.confirm"] || !permissions[`salesOrders.${action}`]) throw new BusinessError(403,"Order amendment outside your access.")
+        if (!permissions["salesOrders.confirm"] || !(requesting ? canRequestAmendment(permissions) : permissions["salesOrders.approve"]))
+          throw new BusinessError(403,"Order amendment outside your access.")
         await tx.$queryRaw`SELECT id FROM "SalesOrder" WHERE "tenantId"=${actor.tenantId} AND id=${id} FOR UPDATE`
         return amendOrder(tx,actor,await find(tx,actor,id),source,data)
       },true)

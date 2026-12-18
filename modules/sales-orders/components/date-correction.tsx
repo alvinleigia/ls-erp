@@ -45,7 +45,9 @@ export function OrderActions({ id, access, reload, amendable }: { amendable: boo
   const withdraw = pending?.own && view?.canEdit
   const decide = pending && !pending.own && view?.canApprove
   const submit = !pending && view?.canEdit
-  if (!access.permissions["salesOrders.edit"] && !access.permissions["salesOrders.approve"]) return null
+  const dates = access.permissions["salesOrders.edit"] || access.permissions["salesOrders.approve"]
+  const amendments = amendable && access.permissions["salesOrders.confirm"] && (dates || access.permissions["salesOrders.request"])
+  if (!dates && !amendments) return null
 
   async function review() {
     setOpen(true); setBusy(true); setError(""); setNotice(""); setView(undefined); setReason(""); setDate("")
@@ -72,10 +74,11 @@ export function OrderActions({ id, access, reload, amendable }: { amendable: boo
   return <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild><Button variant="outline">Actions <ChevronDown aria-hidden="true" /></Button></DropdownMenuTrigger>
-      <DropdownMenuContent align="end"><DropdownMenuItem onSelect={review}>
-        {access.permissions["salesOrders.edit"] ? "Correct order date" : "Review order date"}
-      </DropdownMenuItem>
-        {amendable && access.permissions["salesOrders.confirm"] && <DropdownMenuItem onSelect={() => { setNotice(""); setAmending(true) }}>
+      <DropdownMenuContent align="end">
+        {dates && <DropdownMenuItem onSelect={review}>
+          {access.permissions["salesOrders.edit"] ? "Correct order date" : "Review order date"}
+        </DropdownMenuItem>}
+        {amendments && <DropdownMenuItem onSelect={() => { setNotice(""); setAmending(true) }}>
           Amend applicants and charges
         </DropdownMenuItem>}
       </DropdownMenuContent>
