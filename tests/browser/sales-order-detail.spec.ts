@@ -10,6 +10,7 @@ async function fixture(page: Page, options: { limited?: boolean; draft?: boolean
     participants: { format: 1, participants: ["Sample Customer", "Additional Customer"].map((name, index) => ({ role: index ? "ADDITIONAL_CUSTOMER" : "CUSTOMER", party: { kind: "PERSON", id: `customer-${index}`, name, email: `customer${index}@example.test`, phone: null, sourceVersion: 1 } })) },
   }
   const record = { id: "test", title: content.title, reference: "SO-000001", orderedOn: "2026-11-04", customerName: "Sample Customer", currency: "INR", consideration: "1000", quotationId: "quote", revision: 2, version: 2, status: options.draft ? "DRAFT" : "CONFIRMED", createdAt: "2026-11-04T10:00:00Z", snapshot, canConfirm: false, canCancel: !options.limited, recordAccess: { resource: "salesOrders", id: "test", permissions: { "salesOrders.read": true, "salesOrders.edit": !options.limited } }, history: [{ version: 1, status: "DRAFT", actorName: "Sample admin", createdAt: "2026-11-04T09:00:00Z", reason: "" }, { version: 2, status: "CONFIRMED", actorName: "Sample admin", createdAt: "2026-11-04T10:00:00Z", reason: "" }],
+    amendments: [], dateHistory: [], dateReviewPending: false,
     ...(options.draft ? { confirmationReview: { configurationVersion: 3, missing: [{ participant: "Sample Customer", label: "Postal code" }] } } : {}),
   }
   const reads: string[] = [], writes: string[] = [], unexpected: string[] = []
@@ -31,6 +32,81 @@ async function fixture(page: Page, options: { limited?: boolean; draft?: boolean
   })
   return { reads, writes, unexpected, record }
 }
+
+async function paymentForm(page: Page, scenario: "success" | "rejected" | "refresh failure") {
+  const state = await fixture(page)
+  const endpoint = "/api/sales-orders/test/receivables"
+  const line = { id: "first", label: "Booking", amount: "1000", category: "CONSIDERATION", dueOn: "2026-11-04" }
+  let posted = false, failRefresh = scenario === "refresh failure"
+  await page.route("**" + endpoint + "/follow-ups", route => route.fulfill({ json: { canCreate: false } }))
+  await page.route("**/api/crm/work?collectionOrderId=test&*", route => route.fulfill({
+    json: { items: [], total: 0, page: 1, pageSize: 5, totalPages: 1 },
+  }))
+  await page.route("**" + endpoint + "?*", route => {
+    if (posted && failRefresh) {
+      failRefresh = false
+      return route.fulfill({ status: 503, json: { error: "Refresh unavailable" } })
+    }
+    const paid = posted ? "100" : "0", outstanding = posted ? "900" : "1000"
+    return route.fulfill({ json: {
+      account: { total: "1000", version: posted ? 2 : 1 }, currency: "INR", today: "2026-11-05", status: "CONFIRMED",
+      plan: { lines: [line] }, lines: [{ ...line, paid, outstanding }], items: [], canRecord: true,
+      paid, outstanding, overdue: outstanding, categoryBalances: [{ category: line.category, amount: line.amount, paid, outstanding }],
+    } })
+  })
+  await page.route("**" + endpoint + "/payments", route => {
+    state.writes.push(route.request().method())
+    if (scenario === "rejected") return route.fulfill({ status: 409, json: { error: "Duplicate reference" } })
+    posted = true
+    return route.fulfill({ json: { ...route.request().postDataJSON(), id: "saved", status: "POSTED" } })
+  })
+  await page.goto("/sales-orders/test")
+  await page.getByRole("tab", { name: "Payments", exact: true }).click()
+  await page.getByRole("button", { name: "Record payment" }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByLabel("Amount (INR)").fill("100")
+  await dialog.getByLabel("Transfer / instrument type").selectOption("NEFT")
+  await dialog.getByLabel("Payment reference").fill("TEST-REF")
+  await dialog.getByRole("button", { name: "Save payment" }).click()
+  return { dialog, writes: state.writes, notice: page.getByRole("status").filter({ hasText: "Payment recorded" }) }
+}
+
+test("saved payment shows a toast and an inline confirmation alongside updated balances", async ({ page }) => {
+  const { dialog, writes, notice } = await paymentForm(page, "success")
+  await expect(dialog).toBeHidden()
+  await expect(page.locator("[data-sonner-toast]")).toContainText("Payment recorded")
+  await expect(notice).toContainText("INR 100.00 · NEFT")
+  await expect(page.getByRole("table", { name: "Balances by category" })).toContainText("INR 900.00")
+  await page.screenshot({ path: test.info().outputPath("payment-saved.png"), animations: "disabled" })
+  await page.getByRole("button", { name: "Record payment" }).click()
+  await expect(notice).toHaveCount(0)
+  expect(writes).toEqual(["POST"])
+})
+
+test("rejected payment retains the form without success feedback", async ({ page }) => {
+  const { dialog, writes, notice } = await paymentForm(page, "rejected")
+  await expect(dialog.getByRole("alert")).toContainText("Duplicate reference")
+  await expect(dialog.getByLabel("Payment reference")).toHaveValue("TEST-REF")
+  await expect(notice).toHaveCount(0)
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0)
+  expect(writes).toEqual(["POST"])
+})
+
+test("mobile payment confirmation survives a failed reload and refresh does not repost", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { dialog, writes, notice } = await paymentForm(page, "refresh failure")
+  await expect(dialog).toBeHidden()
+  const warning = page.getByRole("alert").filter({ hasText: "Your changes were saved" })
+  await expect(warning).toContainText("Refresh receivables")
+  await expect(notice).toBeVisible()
+  await expect(page.getByRole("button", { name: "Record payment" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Refresh receivables" }).click()
+  await expect(page.getByRole("table", { name: "Balances by category" })).toContainText("INR 900.00")
+  await expect(warning).toHaveCount(0)
+  await expect(notice).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath("payment-saved-mobile.png"), animations: "disabled" })
+  expect(writes).toEqual(["POST"])
+})
 
 test("order sections load on demand and preserve the selected tab in its URL", async ({ page }) => {
   const state = await fixture(page)
@@ -73,7 +149,7 @@ test("mobile navigation contains long sections and keeps destructive actions beh
   await expect(page.getByRole("button", { name: "Confirm release", exact: true })).toBeDisabled()
   await page.getByRole("button", { name: "Go back", exact: true }).click()
   await page.getByRole("tab", { name: "Payments", exact: true }).click(); await page.getByRole("button", { name: "Open receivables", exact: true }).click()
-  await expect(page.getByRole("dialog")).toContainText("Amounts come from the saved quotation")
+  await expect(page.getByRole("dialog")).toContainText("Amounts include approved order amendments and known extra charges")
   await page.getByRole("button", { name: "Go back", exact: true }).click()
   await page.getByRole("tab", { name: "Overview", exact: true }).click()
   await page.getByText("Bank instructions and terms", { exact: true }).click()

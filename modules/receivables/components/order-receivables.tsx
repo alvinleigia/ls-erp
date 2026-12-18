@@ -7,6 +7,8 @@ import { CategorySummary, ChargeCategory } from "./categories"
 import { SectionTabs } from "@/components/erp/section-tabs"
 import { useListState } from "@/components/erp/list-navigation"
 import { useCallback, useEffect, useState } from "react"
+import { CheckCircle2 } from "lucide-react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/erp/controls"
@@ -45,6 +47,7 @@ export function OrderReceivables({ orderId, renderFollowUps }: { orderId: string
   const [categories, setCategories] = useState<ReceivableCategory[]>([])
   const [provisional, setProvisional] = useState<string[]>([]), [reason, setReason] = useState("")
   const [historical, setHistorical] = useState<Plan>()
+  const [notice, setNotice] = useState("")
   const sale = data?.plan.lines.filter(l=>l.category==="CONSIDERATION") ?? []
   const availableCategories = (data?.categoryBalances ?? []).filter(row => row.category !== "UNCLASSIFIED" && row.outstanding !== "0")
   const load = useCallback(async (signal?: AbortSignal) => { setData(await request<Result>(`${endpoint}?page=${page}`, { signal })) }, [endpoint, page])
@@ -52,6 +55,8 @@ export function OrderReceivables({ orderId, renderFollowUps }: { orderId: string
   const money = (value: string) => formatDecimalCurrency(value, data?.currency || "INR")
   function open(kind: "open" | "record" | "reverse", payment?: Payment) {
     if (!data) return
+    toast.dismiss(endpoint)
+    setNotice("")
     setAction({ kind, payment, key: crypto.randomUUID(), version: data.account?.version || 1 }); setDates(data.plan.lines.map(l => l.dueOn || "")); setAmount(""); setEffective(data.today); setReference(""); setNote(""); setMethod("BANK_TRANSFER"); setReversal("CORRECTION"); setError("")
     setHistorical(undefined);setProvisional([]); setReason("")
     setCategories(data.plan.lines.map(line => line.category))
@@ -63,13 +68,37 @@ export function OrderReceivables({ orderId, renderFollowUps }: { orderId: string
     const body = action.kind === "open" ? { categories, ...(historical ? {historical:{...historical,requestKey:action.key}} : {}), ...(provisional.length ? { provisional: { keys: provisional, reason: reason.trim() } } : {}), dueDates: dates.map(d => d || null) } : action.kind === "record" ? { requestKey: action.key, version: action.version, amount, receivedOn: effective, method, reference, note,bankName,transferType,...(allocationMode !== "specific" && allocationMode !== "automatic" ? { allocationCategory: allocationMode } : {}),
       ...(allocationMode==='specific'?{allocations:Object.entries(allocations).filter(([,value])=>value.trim()).map(([lineId,amount])=>({lineId,amount:amount.trim()}))}:{}) } : { requestKey: action.key, version: action.version, kind: reversal, reason: note, effectiveOn: effective, reference }
     try {
-      await request(action.kind === "open" ? endpoint : action.kind === "record" ? `${endpoint}/payments` : `${endpoint}/payments/${action.payment!.id}/reverse`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
-      setAction(null); await load()
+      const init = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+      let message: string
+      if (action.kind === "record") {
+        const saved = await request<Payment>(`${endpoint}/payments`, init)
+        message = `Payment recorded · ${money(saved.amount)} · ${paymentMethodLabel(saved.method, saved.transferType)}`
+      } else if (action.kind === "open") {
+        await request(endpoint, init)
+        message = "Receivables schedule confirmed."
+      } else {
+        await request(`${endpoint}/payments/${action.payment!.id}/reverse`, init)
+        message = reversal === "REFUND" ? "Refund recorded." : "Payment correction recorded."
+      }
+      setAction(null)
+      setNotice(message)
+      toast.success(message, { id: endpoint })
+      // The write has committed. Never offer another save against stale balances.
+      try {
+        await load()
+      } catch {
+        setData(undefined)
+        setError("Your changes were saved. Select Refresh receivables to reload the balances.")
+      }
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
   return <Section title="Receivables" help={(data) && (data.account) && <div><p className="font-medium">Payment allocation</p>Choose specific instalments or charges when recording a payment, or allocate automatically to the earliest due balance first. Blank due dates are excluded from overdue totals.</div>}><div className="space-y-4">
     <p className="text-sm text-muted-foreground">Track amounts owed against the saved order. Record payments received elsewhere; this does not collect money or issue a tax invoice.</p>
     <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={() => { setError(""); load().catch(e => { setData(undefined); setError(e.message) }) }}>Refresh receivables</Button>{data?.canOpen && <Button onClick={() => open("open")}>Open receivables</Button>}{data?.canRecord && <Button onClick={() => open("record")}>Record payment</Button>}</div>
+    {notice && <div role="status" className="flex items-start gap-2 text-sm font-medium">
+      <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-teal-800 dark:text-teal-300" aria-hidden="true" />
+      {notice}
+    </div>}
     {error && !action && <p role="alert" className="text-destructive">{error}</p>}
     {data && <>
       <PendingCharges orderId={orderId} estimates={data.estimates} manageEstimates={data.canManageEstimates} pending={data.plan.pending} confirmations={data.chargeConfirmations} version={data.account?.version} canConfirm={!!data.canConfirmCharge} currency={data.currency} onSaved={load} />

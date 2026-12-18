@@ -63,6 +63,7 @@ import { QuotationEditor } from '@/modules/sales-documents/components/quotations
 import { DocumentTemplateControls } from '@/platform/documents/template-controls';
 import { CompanyStructureEditor, CompanyStructureList } from '@/platform/companies/controls';
 import { SalesOrderDetail } from '@/application/sales-orders/detail';
+import { Toaster } from 'sonner';
 import { LeadSourceList } from '@/modules/crm/components/lead-source-list';
 import { LostReasonList } from '@/modules/crm/components/lost-reason-list';
 import { SalesReports } from '@/modules/crm/components/sales-reports';
@@ -93,7 +94,7 @@ function Preview(){
  if(path[1]==='services')return <BusinessModuleProvider><BusinessViewGuard module='services'><div className='min-w-0 [contain:inline-size]'>{path[2]==='categories'?<ServiceCategories/>:<Services/>}</div></BusinessViewGuard></BusinessModuleProvider>;
  if(path[1]==='appointments')return <BusinessModuleProvider><BusinessViewGuard module='appointments'><div className='min-w-0 [contain:inline-size]'>{path[2]==='coupons'?<Coupons/>:path[2]==='new'?<AppointmentOrderEditor mode='create'/>:path[2]?<AppointmentOrderEditor key={path[2]} mode='edit' appointmentId={path[2]}/>:<Appointments/>}</div></BusinessViewGuard></BusinessModuleProvider>;
  if(path[1]==='inventory'){ const InventoryView=path[2]==='categories'?InventoryCategories:path[2]==='suppliers'?InventorySuppliers:path[2]==='purchases'?InventoryPurchases:InventoryProducts; return <BusinessModuleProvider><BusinessViewGuard module='inventory'><InventoryView/></BusinessViewGuard></BusinessModuleProvider>; }
- if(path[1]==='sales-orders'&&path[2])return <BusinessModuleProvider><BusinessViewGuard module='salesOrders'><SessionProvider session={{user:{id:'admin',name:'Test Admin',role:'ADMIN'},expires:'2099-01-01'}}><SalesOrderDetail id={path[2]}/></SessionProvider></BusinessViewGuard></BusinessModuleProvider>;
+ if(path[1]==='sales-orders'&&path[2])return <BusinessModuleProvider><BusinessViewGuard module='salesOrders'><SessionProvider session={{user:{id:'admin',name:'Test Admin',role:'ADMIN'},expires:'2099-01-01'}}><SalesOrderDetail id={path[2]}/><Toaster richColors /></SessionProvider></BusinessViewGuard></BusinessModuleProvider>;
  if(key==='verification')return <VerificationSettingsControls/>;
  if(key==='roles')return <AccessRoles/>;
  if(key==='modules')return <><div className='flex items-center gap-2'><h1>Business modules</h1><ModuleActivationHelp platform={Boolean(query.get('tenant'))}/></div><ModuleControls tenantId={query.get('tenant') || undefined}/></>;
