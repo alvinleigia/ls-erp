@@ -34,7 +34,7 @@ export function ProjectList({ parentId, canManage: manager = false, parentArchiv
     { accessorKey: "location", header: "Location", meta: { label: "Location" }, cell: ({ row }) => row.original.location || "—" },
     { accessorKey: "lifecycle", header: "Sales lifecycle", meta: { label: "Sales lifecycle" }, cell: ({ row }) => row.original.lifecycleName || choiceLabel(row.original.lifecycle) },
   ], [term, recordKey, query.allLevels])
-  const table = useReactTable({ data: data.items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data.total,
+  const table = useReactTable({ getRowId: row => row.id, data: data.items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data.total,
     state: { pagination: { pageIndex: query.page - 1, pageSize: query.pageSize } },
     onPaginationChange: updater => setQuery(previous => {
       const next = typeof updater === "function" ? updater({ pageIndex: previous.page - 1, pageSize: previous.pageSize }) : updater
@@ -58,13 +58,18 @@ export function ProjectList({ parentId, canManage: manager = false, parentArchiv
   }, [readTerm, queryString, revision])
   const action = data.canManage && !parentArchived && <Button asChild><Link href={`/crm/projects/new${parentId ? `?parentId=${encodeURIComponent(parentId)}` : ""}`}>{term(`${recordKey}.singular`, parentId ? "New subproject" : "New project", "New {label}")}</Link></Button>
   const content = <>
-    <div className="flex flex-wrap gap-2">{!parentId && <Select aria-label="Project levels" value={query.allLevels || "false"} onValueChange={allLevels => setQuery({ ...query, allLevels, page: 1 })}><option value="false">Top-level projects</option><option value="true">All levels</option></Select>}<Input className="min-w-0 flex-1 basis-48" aria-label={term(`${recordKey}.plural`, "Search projects", "Search {label}")} placeholder="Search name, code or location…" value={query.q} onChange={event => setQuery({ ...query, q: event.target.value, page: 1 })} />
+    <div className="flex flex-wrap gap-2">{!parentId && <Select aria-label="Project levels" value={query.allLevels || "false"} onValueChange={allLevels => setQuery({ ...query, allLevels, page: 1 })}><option value="false">Top-level projects</option><option value="true">All levels</option></Select>}<Input className="min-w-0 flex-1 basis-full placeholder-shown:text-ellipsis sm:basis-48" aria-label={term(`${recordKey}.plural`, "Search projects", "Search {label}")} placeholder="Search name, code or location…" value={query.q} onChange={event => setQuery({ ...query, q: event.target.value, page: 1 })} />
       <Select aria-label={term(`${recordKey}.singular`, "Project status", "{label} status")} value={query.archived} onValueChange={archived => setQuery({ ...query, archived, page: 1 })}><option value="false">Active</option><option value="true">Archived</option></Select>
       <Filters activeCount={Number(!!query.lifecycle) + Number(!!customFilter.customFieldId)} onReset={() => { setCustomFilter(emptyCustomFilter); setQuery({ ...query, lifecycle: "", page: 1 }) }}><label className="space-y-2 text-sm">Sales lifecycle<ChoiceSelect kind="project-statuses" id="lifecycle-filter" value={query.lifecycle} includeArchived clearable placeholder="All statuses" onChange={lifecycle => setQuery({ ...query, lifecycle, page: 1 })} /></label><CustomFieldFilter resource="project" value={customFilter} onChange={next => { setCustomFilter(next); setQuery({ ...query, page: 1 }) }} /></Filters>
       <ExportButton requirement="projects.export" href={`/api/real-estate/projects/export?${queryString}`} filename="projects.csv" disabled={loading || !!error || !data.total} /><Button variant="outline" onClick={() => setRevision(value => value + 1)}>Refresh</Button></div>
     {error && <p role="alert" className="text-destructive">{error}</p>}
     <div className="flex gap-2"><Button size="sm" variant={layout === "list" ? "secondary" : "ghost"} aria-pressed={layout === "list"} onClick={() => setLayout("list")}>List</Button><Button size="sm" variant={layout === "tree" ? "secondary" : "ghost"} disabled={query.allLevels === "true" || query.archived === "true"} aria-pressed={layout === "tree" && query.allLevels !== "true" && query.archived !== "true"} onClick={() => setLayout("tree")}>Hierarchy</Button></div>
-    {layout === "tree" && query.archived === "false" && query.allLevels !== "true" ? <ProjectTree key={queryString + revision} items={data.items} /> : <DataTable table={table} loading={loading} emptyMessage={term(`${recordKey}.plural`, "No projects match this selection.", "No {label} match this selection.")} />}
+    {layout === "tree" && query.archived === "false" && query.allLevels !== "true" ? <ProjectTree key={queryString + revision} items={data.items} /> : <DataTable table={table} loading={loading} emptyMessage={term(`${recordKey}.plural`, "No projects match this selection.", "No {label} match this selection.")}
+      responsive={{
+        label: term(`${recordKey}.plural`, parentId ? "Subprojects" : "Projects"),
+        rowLabel: row => row.name, stackedFields: "rows",
+        columns: { name: { placement: "title" }, code: { placement: "subtitle" } },
+      }} />}
     <TablePagination table={table} totalRows={data.total} loading={loading} />
   </>
   return parentId ? <Section title={term("realEstate.subproject.plural", "Subprojects")} description={term("realEstate.project.singular", "Organize sales by phase, building or group. Staff access comes from this project.", "Organize sales by phase, building or group. Staff access comes from this {label}.")} actions={action}>{content}</Section> : <div className={pageClass}><AccessPageHeader title={term("realEstate.project.plural", "Projects")} description="Manage property sales information and staff access." actions={action} /><Surface>{content}</Surface></div>

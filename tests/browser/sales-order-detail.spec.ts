@@ -33,10 +33,114 @@ async function fixture(page: Page, options: { limited?: boolean; draft?: boolean
   return { reads, writes, unexpected, record }
 }
 
+async function paymentsView(page: Page, mode: "manager" | "read-only" | "cancelled" = "manager") {
+  const state = await fixture(page)
+  const endpoint = "/api/sales-orders/test/receivables"
+  const manager = mode === "manager", cancelled = mode === "cancelled"
+  const lines = [
+    { id: "one", label: "Booking deposit", amount: "100000", paid: cancelled ? "0" : "100000", outstanding: cancelled ? "100000" : "0", dueOn: "2026-11-01" },
+    { id: "two", label: "Allotment", amount: "400000", paid: cancelled ? "0" : "150000", outstanding: cancelled ? "400000" : "250000", dueOn: "2026-11-03", expectedOn: "2026-11-09" },
+    { id: "three", label: "First instalment", amount: "500000", paid: "0", outstanding: "500000", dueOn: "2026-11-05" },
+    { id: "four", label: "Final instalment", amount: "1000000", paid: "0", outstanding: "1000000", dueOn: "2026-12-20" },
+    { id: "five", label: "Boundary wall", category: "ADDITIONAL", amount: "250000", paid: "0", outstanding: "250000", dueOn: null, condition: "After 50% work completion" },
+  ].map(line => ({ category: "CONSIDERATION", originalDueOn: line.dueOn, ...line }))
+  const pending = [{ label: "Registration", sourceKey: "registration", provisional: { category: "STATUTORY", quoted: "15000", reason: "Pending final amount" } }]
+  const payment = { id: "posted", amount: "150000", status: "POSTED", method: "BANK_TRANSFER", transferType: "NEFT",
+    actorName: "Sample admin", receivedOn: "2026-11-04", reference: "DEMO-002", createdAt: "2026-11-04T12:15:00Z",
+    bankName: "Sample Bank", note: "Partial payment against allotment" }
+  const refund = { ...payment, id: "refunded", reference: "DEMO-000", status: "REVERSED", note: "",
+    reversal: { kind: "REFUND", reason: "Returned to payer", reference: "REF-001", actorName: "Sample admin", effectiveOn: "2026-11-05" } }
+  const items = manager ? [payment, { ...payment, id: "deposit", reference: "DEMO-001", amount: "100000", note: "" }, refund] : []
+  await page.route("**" + endpoint + "/follow-ups", route => route.fulfill({ json: { canCreate: false } }))
+  await page.route("**/api/crm/work?collectionOrderId=test&*", route => route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 5, totalPages: 1 } }))
+  await page.route("**" + endpoint + "?*", route => route.fulfill({ json: {
+    account: { total: "2250000", version: 3 }, currency: "INR", today: "2026-11-05", status: cancelled ? "CANCELLED" : "CONFIRMED",
+    plan: { lines, pending }, lines, items, canReadPayments: manager, canRecord: manager, canChangeDates: manager,
+    canConfirmCharge: manager, canManageEstimates: manager, canReverse: manager, total: items.length, page: 1, pageSize: 10,
+    paid: cancelled ? "0" : "250000", outstanding: cancelled ? "0" : "2000000", overdue: cancelled ? "0" : "250000",
+    categoryBalances: cancelled ? [] : [
+      { category: "CONSIDERATION", amount: "2000000", paid: "250000", outstanding: "1750000" },
+      { category: "ADDITIONAL", amount: "250000", paid: "0", outstanding: "250000" },
+    ],
+  } }))
+  await page.goto("/sales-orders/test")
+  await page.getByRole("tab", { name: "Payments", exact: true }).click()
+  const section = page.getByRole("region", { name: "Receivables", exact: true })
+  await expect(section.locator("dt").filter({ hasText: "Known total" })).toBeVisible()
+  return { ...state, section }
+}
+
+test("responsive payment schedule, charge review and history retain permitted actions", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const { section, writes, reads } = await paymentsView(page)
+  await page.evaluate(() => document.documentElement.classList.remove("dark"))
+  const schedule = section.getByRole("table", { name: "Payment schedule" })
+  const row = schedule.getByRole("row").filter({ hasText: "Allotment" })
+  for (const status of ["Part paid", "Overdue"]) await expect(row.getByText(status, { exact: true })).toBeVisible()
+  for (const status of ["Paid", "Upcoming", "Due today", "Unscheduled"]) await expect(schedule.getByText(status, { exact: true })).toBeVisible()
+  await expect(section.getByRole("button", { name: /Actions for Booking deposit/ })).toHaveCount(0)
+  await section.screenshot({ path: test.info().outputPath("schedule.png"), animations: "disabled" })
+  await row.getByRole("button", { name: /Actions for Allotment/ }).click()
+  await page.getByRole("menuitem", { name: "Manage dates" }).click()
+  await expect(page.getByRole("dialog")).toContainText("Allotment")
+  await page.getByRole("button", { name: "Cancel", exact: true }).click()
+  await section.getByText("Charges to be confirmed (1)").click()
+  await expect(section.getByRole("button", { name: "Revise estimate for Registration" })).toBeVisible()
+  await section.getByText("Charges to be confirmed (1)").click()
+  await section.getByRole("tab", { name: "Payment history" }).click()
+  await expect(section.getByRole("table", { name: "Payment history" })).toBeVisible()
+  await section.getByRole("button", { name: /Show details for Payment DEMO-002/ }).click()
+  await expect(section.getByText("Partial payment against allotment")).toBeVisible()
+  await section.screenshot({ path: test.info().outputPath("history.png"), animations: "disabled" })
+  await page.setViewportSize({ width: 810, height: 1000 })
+  await expect(section.getByText("Sample Bank", { exact: true })).toHaveCount(1)
+  await section.screenshot({ path: test.info().outputPath("tablet.png"), animations: "disabled" })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(section.getByRole("list", { name: "Payment history" })).toBeVisible()
+  await expect(section.getByText("Partial payment against allotment")).toBeVisible()
+  await section.screenshot({ path: test.info().outputPath("history-mobile.png"), animations: "disabled" })
+  await section.getByRole("button", { name: /Actions for Payment DEMO-000/ }).click()
+  await expect(page.getByRole("menuitem", { name: "Receipt documents" })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: "Correct or refund" })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  const actions = section.getByRole("button", { name: /Actions for Payment DEMO-002/ })
+  await actions.click()
+  await page.getByRole("menuitem", { name: "Correct or refund" }).click()
+  await expect(page.getByRole("dialog")).toContainText("DEMO-002")
+  await page.getByRole("button", { name: "Go back" }).click()
+  await actions.click()
+  await page.getByRole("menuitem", { name: "Receipt documents" }).click()
+  await expect(page.getByRole("region", { name: "Payment receipt documents" })).toBeVisible()
+  await expect.poll(() => reads.includes("/api/payment-receipts/posted/documents")).toBe(true)
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).pointerEvents)).toBe("auto")
+  await section.getByRole("tab", { name: "Schedule", exact: true }).click()
+  await expect(section.getByRole("list", { name: "Payment schedule" })).toBeVisible()
+  await section.screenshot({ path: test.info().outputPath("mobile.png"), animations: "disabled" })
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  expect(writes).toEqual([])
+})
+
+for (const mode of ["read-only", "cancelled"] as const) {
+  test(`${mode} payment schedule does not allow payment or date changes`, async ({ page }) => {
+    const { section, writes } = await paymentsView(page, mode)
+    await expect(section.getByRole("tab", { name: "Payment history" })).toHaveCount(0)
+    await expect(section.getByRole("button", { name: /Record payment|Actions for/ })).toHaveCount(0)
+    await section.getByText("Charges to be confirmed (1)").click()
+    await expect(section.getByRole("button", { name: /Confirm amount|Revise estimate/ })).toHaveCount(0)
+    if (mode === "cancelled") {
+      await expect(section.getByText("Cancelled", { exact: true })).toHaveCount(5)
+      await expect(section.getByText("Paid", { exact: true })).toHaveCount(0)
+    }
+    expect(writes).toEqual([])
+  })
+}
+
 async function paymentForm(page: Page, scenario: "success" | "rejected" | "refresh failure") {
   const state = await fixture(page)
   const endpoint = "/api/sales-orders/test/receivables"
-  const line = { id: "first", label: "Booking", amount: "1000", category: "CONSIDERATION", dueOn: "2026-11-04" }
+  const line = { id: "first", originalDueOn: "2026-11-04", label: "Booking", amount: "1000", category: "CONSIDERATION", dueOn: "2026-11-04" }
   let posted = false, failRefresh = scenario === "refresh failure"
   await page.route("**" + endpoint + "/follow-ups", route => route.fulfill({ json: { canCreate: false } }))
   await page.route("**/api/crm/work?collectionOrderId=test&*", route => route.fulfill({
@@ -76,6 +180,7 @@ test("saved payment shows a toast and an inline confirmation alongside updated b
   await expect(dialog).toBeHidden()
   await expect(page.locator("[data-sonner-toast]")).toContainText("Payment recorded")
   await expect(notice).toContainText("INR 100.00 · NEFT")
+  await page.getByText("Balances by category", { exact: true }).click()
   await expect(page.getByRole("table", { name: "Balances by category" })).toContainText("INR 900.00")
   await page.screenshot({ path: test.info().outputPath("payment-saved.png"), animations: "disabled" })
   await page.getByRole("button", { name: "Record payment" }).click()
@@ -101,7 +206,8 @@ test("mobile payment confirmation survives a failed reload and refresh does not 
   await expect(notice).toBeVisible()
   await expect(page.getByRole("button", { name: "Record payment" })).toHaveCount(0)
   await page.getByRole("button", { name: "Refresh receivables" }).click()
-  await expect(page.getByRole("table", { name: "Balances by category" })).toContainText("INR 900.00")
+  await page.getByText("Balances by category", { exact: true }).click()
+  await expect(page.getByRole("list", { name: "Balances by category" })).toContainText("INR 900.00")
   await expect(warning).toHaveCount(0)
   await expect(notice).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("payment-saved-mobile.png"), animations: "disabled" })

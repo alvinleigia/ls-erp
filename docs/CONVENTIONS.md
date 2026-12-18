@@ -1034,6 +1034,15 @@ isolated navigation, lazy loading, module/access, confirmation and mobile checks
 - Shared presentation components live in `components/erp` and are imported directly. Permission-aware page actions, tabs and record editing live in `platform/access/{record-page,record-tabs,record-view}`. Use those access components for protected record views; do not recreate CRM alias files.
 - Keep inline-size containment on the CRM layout boundary. The surrounding app shell is a flex item; wide tables and board columns must scroll inside CRM instead of expanding the document on mobile. Verify layouts within that shell as well as isolated previews.
 
+### Responsive lists
+
+- For flat record lists, opt in through the `responsive` prop on `DataTable`. See `tests/browser/fixtures/responsive-table-preview.tsx` for a working example. Omit the prop for comparison grids, grouped headers and existing tables that should retain horizontal scrolling.
+- Supply a stable `getRowId`, an accessible list `label` and a `rowLabel` that distinguishes records in menu and disclosure buttons. Only pass permitted columns and actions. Use the existing TanStack row model, filters, selection logic and `TablePagination` in the calling view.
+- Key `columns` by TanStack column ID. Mark secondary fields with `placement: "detail"`. They remain available through Show details below 960 px. Hidden columns stay hidden. Below 640 px each row becomes a list item. Mark a title, optional subtitle, badge and selection control with the corresponding `placement`. Other values use their header or explicit `label`. Set `mobileHeader: true` to retain a custom header control on phones. Use `placement: "action"` for an existing row control that belongs beside the mobile title. Selection headers are retained automatically. Supply a `label` on the selection column to show a visible instruction beside the checkbox on phones.
+- Use `numeric: true` for right-aligned tabular values and keep formatting in the cell renderer. Use the shared `StatusBadge` for labelled states. Compute status and authorisation in the owning module. Pass permitted row commands through `actions` and keep dialogs outside the changing layout.
+- For long monetary fields use `stackedFields: "rows"` to pair each label with its amount on phones. Use `details` for supplementary information available at every width. Only include data the user may see.
+- Test with the narrowest supported panel and longest values. Override `widths: { compact, full }` in CSS pixels if your columns need more room. Run `npx.cmd playwright test --config playwright.responsive-table.config.ts` for the isolated preview and regression suite.
+
 ## Record detail views
 - Projects/subprojects use the shared `AccessRecordTabs`, `ReadOnlyFields`, `RecordMenu` and `EditPanel` from `platform/access/record-tabs.tsx` and `components/erp/record-detail.tsx`. Reuse these when adopting the pattern in other CRM records; do not copy panel/tab markup.
 - Saved records open read-only. Focused edits use the panel's fixed Cancel/Save footer and discard confirmation. Creation retains the standard page-header form actions.

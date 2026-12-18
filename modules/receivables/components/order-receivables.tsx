@@ -7,7 +7,7 @@ import { CategorySummary, ChargeCategory } from "./categories"
 import { SectionTabs } from "@/components/erp/section-tabs"
 import { useListState } from "@/components/erp/list-navigation"
 import { useCallback, useEffect, useState } from "react"
-import { CheckCircle2 } from "lucide-react"
+import { CheckCircle2, Wallet, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -17,12 +17,11 @@ import { Section } from "@/components/erp/section"
 import { Pagination } from "@/components/erp/pagination"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { useDateFormatter } from "@/hooks/use-date-formatter"
-import { SourceDocuments } from "@/platform/documents/source-controls"
-import { useBusinessModules } from "@/platform/module-provider"
+import { BalanceTotals } from "./balance-totals"
+import { PaymentHistory, type Payment } from "./payment-history"
 import { formatDecimalCurrency } from "@/lib/formatting"
 import { paymentMethodLabels as methods,transferTypeLabels,paymentMethodLabel } from '../payment-details'
 import { PaymentSchedule, type ScheduleLine as Line, type DateChange } from "./schedule"
-type Payment = { id: string; amount: string; receivedOn: string; method: string; reference: string; bankName:string;transferType:string;note: string; status: string; actorName: string; createdAt: string; reversal: { kind: string; reason: string; reference: string; effectiveOn: string; actorName: string } | null }
 type Result = { canApproveSchedule:boolean; revisions: RevisionContext | null; estimates: Estimate[]; canManageEstimates: boolean; dateHistory: DateChange[]; canChangeDates: boolean; account: { total: string; version: number } | null; currency: string; status: string; today: string; chargeConfirmations?: ChargeConfirmation[]; canConfirmCharge?: boolean; plan: ReceivablePlan; categoryBalances: CategoryBalance[]; lines: Line[]; paid: string; outstanding: string; overdue: string; items: Payment[]; total: number; page: number; pageSize: number; canOpen: boolean; canRecord: boolean; canReverse: boolean; canReadPayments: boolean }
 // Quotation amounts are positive decimal strings with at most four fractional digits.
 function scheduleSum(lines: ReceivablePlan["lines"]) {
@@ -38,8 +37,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   return result
 }
 export function OrderReceivables({ orderId, renderFollowUps }: { orderId: string; renderFollowUps?: (version: number, expectedOn?: string) => React.ReactNode }) {
-  const modules=useBusinessModules(),[receiptPayment,setReceiptPayment]=useState<string>()
-  const endpoint = `/api/sales-orders/${orderId}/receivables`, { formatDateOnly, formatDateTime } = useDateFormatter()
+  const endpoint = `/api/sales-orders/${orderId}/receivables`, { formatDateOnly } = useDateFormatter()
   const [data, setData] = useState<Result>(), [page, setPage] = useListState("order-receivables", "page", 1), [error, setError] = useState(""), [busy, setBusy] = useState(false)
   const [action, setAction] = useState<{ kind: "open" | "record" | "reverse"; payment?: Payment; key: string; version: number } | null>(null)
   const [dates, setDates] = useState<string[]>([]), [amount, setAmount] = useState(""), [effective, setEffective] = useState(""), [method, setMethod] = useState("BANK_TRANSFER"), [reference, setReference] = useState(""), [note, setNote] = useState(""), [reversal, setReversal] = useState("CORRECTION")
@@ -92,20 +90,53 @@ export function OrderReceivables({ orderId, renderFollowUps }: { orderId: string
       }
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
-  return <Section title="Receivables" help={(data) && (data.account) && <div><p className="font-medium">Payment allocation</p>Choose specific instalments or charges when recording a payment, or allocate automatically to the earliest due balance first. Blank due dates are excluded from overdue totals.</div>}><div className="space-y-4">
-    <p className="text-sm text-muted-foreground">Track amounts owed against the saved order. Record payments received elsewhere; this does not collect money or issue a tax invoice.</p>
-    <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={() => { setError(""); load().catch(e => { setData(undefined); setError(e.message) }) }}>Refresh receivables</Button>{data?.canOpen && <Button onClick={() => open("open")}>Open receivables</Button>}{data?.canRecord && <Button onClick={() => open("record")}>Record payment</Button>}</div>
+  return <Section title="Receivables" icon={Wallet}
+    description="Record payments received elsewhere. This does not collect money or issue a tax invoice."
+    help={data?.account && <div><p className="font-medium">Payment allocation</p>Choose specific instalments or charges when recording a payment, or allocate automatically to the earliest due balance first. Blank due dates are excluded from overdue totals.</div>}
+    actions={<>
+      <Button variant="outline" size="icon" title="Refresh receivables" aria-label="Refresh receivables" disabled={busy}
+        onClick={() => { setError(""); load().catch(e => { setData(undefined); setError(e.message) }) }}><RefreshCw /></Button>
+      {data?.canOpen && <Button onClick={() => open("open")}>Open receivables</Button>}
+      {data?.canRecord && <Button onClick={() => open("record")}>Record payment</Button>}
+    </>}>
+    <div className="@container space-y-4">
     {notice && <div role="status" className="flex items-start gap-2 text-sm font-medium">
       <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-teal-800 dark:text-teal-300" aria-hidden="true" />
       {notice}
     </div>}
     {error && !action && <p role="alert" className="text-destructive">{error}</p>}
     {data && <>
-      <PendingCharges orderId={orderId} estimates={data.estimates} manageEstimates={data.canManageEstimates} pending={data.plan.pending} confirmations={data.chargeConfirmations} version={data.account?.version} canConfirm={!!data.canConfirmCharge} currency={data.currency} onSaved={load} />
       {!data.account && <p>{data.plan.blocked || (data.status === "CONFIRMED" ? "Receivables have not been opened. Review the schedule and dates before opening." : "Confirm this order to open receivables.")}</p>}
-      {data.account && <><dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 lg:grid-cols-4">{[[data.plan.pending?.length ? "Known total" : "Order total", data.account.total], ["Net received", data.paid], ["Outstanding", data.outstanding], ["Overdue", data.overdue]].map(([label, value]) => <div key={label}><dt className="text-sm text-muted-foreground">{label}</dt><dd className="break-words text-lg font-semibold">{money(value)}</dd></div>)}</dl>
-        <CategorySummary balances={data.categoryBalances ?? []} money={money} />
-        {data.status === "CANCELLED" && <p>Order cancelled. The schedule and payment history are retained; no balance is due.</p>}<SectionTabs scope={`order-receivables-${orderId}`} keepMounted tabs={[{value:'overview',label:'Schedule',content:<>{data.revisions && <Revisions key={data.account.version} context={data.revisions} canApprove={data.canApproveSchedule} editable={data.canChangeDates} version={data.account.version} lines={data.lines} money={money} endpoint={endpoint} today={data.today} currency={data.currency} onSaved={load}/>}<PaymentSchedule key={orderId} endpoint={endpoint} lines={data.lines} version={data.account.version} history={data.dateHistory ?? []} canChange={data.canChangeDates} money={money} cancelled={data.status === "CANCELLED"} onSaved={load} /></>},...(data.canReadPayments?[{value:'payments',label:'Payment history',content:<>{data.canReadPayments && <div className="space-y-3"><h3 className="font-medium">Payment history</h3>{!data.items.length && <p>No payments recorded.</p>}{data.items.map(p => <article key={p.id} className="space-y-2 rounded-lg border p-4" aria-label={`Payment ${p.reference || p.id}`}><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0 break-words"><p className="font-medium">{money(p.amount)} · {paymentMethodLabel(p.method,p.transferType)}</p><p>{formatDateOnly(p.receivedOn.slice(0, 10))} · {p.reference || "No reference"}</p><p className="text-sm text-muted-foreground">Recorded by {p.actorName} · {formatDateTime(p.createdAt)}</p></div>{p.status === "POSTED" && data.canReverse && <Button variant="outline" onClick={() => open("reverse", p)}>Correct or refund</Button>}</div>{p.note && <p className="whitespace-pre-wrap break-words text-sm">{p.note}</p>}{p.reversal && <p className="break-words text-sm">{p.reversal.kind === "REFUND" ? "Full refund recorded" : "Entry corrected"} · {formatDateOnly(p.reversal.effectiveOn.slice(0, 10))} · {p.reversal.actorName}<br />{p.reversal.reason}{p.reversal.reference && ` · ${p.reversal.reference}`}</p>}{modules.can("paymentDocuments.read")&&<><Button variant="outline" onClick={()=>setReceiptPayment(current=>current===p.id?undefined:p.id)}>{receiptPayment===p.id?"Hide receipt documents":"Receipt documents"}</Button>{receiptPayment===p.id&&<SourceDocuments key={`${p.id}-${p.status}`} endpoint={`/api/payment-receipts/${p.id}/documents`} permissionResource="paymentDocuments" title="Payment receipt documents" description="Issue a receipt for this recorded payment. A receipt does not collect money or change the balance."/>}</>}</article>)}<Pagination {...data} onPageChange={setPage} label="Payments pagination" /></div>}</>}]:[]),...(renderFollowUps?[{value:'followups',label:'Collection follow-ups',content:<>{renderFollowUps?.(data.account.version, data.lines.flatMap(line => line.expectedOn && line.outstanding !== "0" ? [line.expectedOn.slice(0, 10)] : []).sort()[0])}</>}]:[])]}/></>}
+      {data.account && <BalanceTotals balances={{ currency: data.currency, total: data.account.total, paid: data.paid,
+        outstanding: data.outstanding, overdue: data.overdue }} totalLabel={data.plan.pending?.length ? "Known total" : "Order total"} />}
+      <div className="divide-y empty:hidden">
+        {data.account && <CategorySummary balances={data.categoryBalances ?? []} money={money} />}
+        <PendingCharges orderId={orderId} estimates={data.estimates} manageEstimates={data.canManageEstimates}
+          pending={data.plan.pending} confirmations={data.chargeConfirmations} version={data.account?.version}
+          canConfirm={!!data.canConfirmCharge} currency={data.currency} onSaved={load} />
+      </div>
+      {data.account && <>
+        {data.status === "CANCELLED" && <p>Order cancelled. The schedule and payment history are retained. No balance is due.</p>}
+        <div className="[&>[data-record-tabs]>[role=tablist]]:flex-wrap [&>[data-record-tabs]>[role=tablist]>button]:px-2">
+          <SectionTabs scope={`order-receivables-${orderId}`} keepMounted tabs={[
+            { value: "overview", label: "Schedule", content: <>
+              {data.revisions && <Revisions key={data.account.version} context={data.revisions} canApprove={data.canApproveSchedule}
+                editable={data.canChangeDates} version={data.account.version} lines={data.lines} money={money}
+                endpoint={endpoint} today={data.today} currency={data.currency} onSaved={load} />}
+              <PaymentSchedule key={orderId} endpoint={endpoint} lines={data.lines} version={data.account.version}
+                history={data.dateHistory ?? []} canChange={data.canChangeDates} money={money}
+                today={data.today} cancelled={data.status === "CANCELLED"} onSaved={load} />
+            </> },
+            ...(data.canReadPayments ? [{ value: "payments", label: "Payment history", content: <div className="space-y-3">
+              <PaymentHistory payments={data.items} canReverse={data.canReverse} onReverse={payment => open("reverse", payment)} money={money} />
+              <Pagination {...data} onPageChange={setPage} label="Payments pagination" />
+            </div> }] : []),
+            ...(renderFollowUps ? [{ value: "followups", label: "Collection follow-ups", content: <>
+              {renderFollowUps(data.account.version, data.lines.flatMap(line => line.expectedOn && line.outstanding !== "0" ? [line.expectedOn.slice(0, 10)] : []).sort()[0])}
+            </> }] : []),
+          ]} />
+        </div>
+      </>}
     </>}
     <Dialog open={!!action} onOpenChange={value => { if (!value && !busy) { setAction(null); setError("") } }}><DialogContent className="max-h-[90dvh] overflow-y-auto"><DialogHeader><DialogTitle>{action?.kind === "open" ? "Open receivables" : action?.kind === "record" ? "Record payment" : "Correct or refund payment"}</DialogTitle><DialogDescription>{action?.kind === "open" ? "Amounts include approved order amendments and known extra charges. Review categories and dates before confirming. Categories are fixed. Authorised managers can revise outstanding due dates with a reason. Leave unknown dates blank." : action?.kind === "record" ? "Enter a payment already received in the order currency. Partial payments are supported." : "Correct a mistaken entry, or record a full refund already paid externally. The original entry remains in history."}</DialogDescription></DialogHeader>
       {action?.kind === "open" ? <div className="space-y-4">{data?.canApproveSchedule && sale.length>0 && <label className="flex gap-2 text-sm"><input type="checkbox" disabled={busy} checked={!!historical} onChange={e=>{setHistorical(e.target.checked?blankPlan(data.today):undefined);setDates(data.plan.lines.map(l=>l.dueOn||""))}}/>Use verified historical schedule</label>}
@@ -138,7 +169,7 @@ export function OrderReceivables({ orderId, renderFollowUps }: { orderId: string
         <FormField id="opening-reason" label="Reason for provisional charges"><Textarea id="opening-reason" value={reason} maxLength={1000} disabled={busy} onChange={e => setReason(e.target.value)} /></FormField>
       </div>}
       </div> : <>
-        {action?.kind === "record" ? <><FormField id="payment-amount" label={`Amount (${data?.currency})`}><Input id="payment-amount" inputMode="decimal" value={amount} disabled={busy} onChange={e => setAmount(e.target.value)} /></FormField><FormField id="payment-method" label="Payment method"><select id="payment-method" className="erp-field w-full" value={method} disabled={busy} onChange={e => {setMethod(e.target.value);setTransferType('');setBankName('')}}>{Object.entries(methods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></FormField></> : <><p className="font-medium">Full amount: {action?.payment && money(action.payment.amount)}</p><FormField id="payment-reversal" label="Reversal type"><select id="payment-reversal" className="erp-field w-full" value={reversal} disabled={busy} onChange={e => setReversal(e.target.value)}><option value="CORRECTION">Correct a mistaken entry</option><option value="REFUND">Record a full refund</option></select></FormField></>}
+        {action?.kind === "record" ? <><FormField id="payment-amount" label={`Amount (${data?.currency})`}><Input id="payment-amount" inputMode="decimal" value={amount} disabled={busy} onChange={e => setAmount(e.target.value)} /></FormField><FormField id="payment-method" label="Payment method"><select id="payment-method" className="erp-field w-full" value={method} disabled={busy} onChange={e => {setMethod(e.target.value);setTransferType('');setBankName('')}}>{Object.entries(methods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></FormField></> : <><p className="break-words">{action?.payment?.reference || "No reference"} · {action?.payment && formatDateOnly(action.payment.receivedOn.slice(0, 10))}</p><p className="font-medium">Full amount: {action?.payment && money(action.payment.amount)}</p><FormField id="payment-reversal" label="Reversal type"><select id="payment-reversal" className="erp-field w-full" value={reversal} disabled={busy} onChange={e => setReversal(e.target.value)}><option value="CORRECTION">Correct a mistaken entry</option><option value="REFUND">Record a full refund</option></select></FormField></>}
         {action?.kind==='record'&&<div className="space-y-4">
           {(method==='BANK_TRANSFER'||method==='CHEQUE')&&<><FormField id="payment-bank" label="Payer bank / drawn on (optional)"><Input id="payment-bank" maxLength={200} value={bankName} disabled={busy} onChange={e=>setBankName(e.target.value)}/></FormField><FormField id="payment-transfer-type" label="Transfer / instrument type (optional)"><select id="payment-transfer-type" className="erp-field w-full" value={transferType} disabled={busy} onChange={e=>setTransferType(e.target.value)}><option value="">Not specified</option>{Object.entries(transferTypeLabels).filter(([key])=>method==='CHEQUE'?key==='DD':key!=='DD').map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></FormField></>}
           <FormField id="payment-allocation" label="Payment towards"><select id="payment-allocation" className="erp-field w-full" disabled={busy} value={allocationMode} onChange={e=>setAllocationMode(e.target.value)}><option value="automatic">Automatically allocate by due date</option>

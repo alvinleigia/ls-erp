@@ -72,8 +72,10 @@ export function RecordPanel({ title, description, onClose, actions, children }: 
   </SheetContent></Sheet>
 }
 
-export function RecordMenu({ actions }: { actions: { label: string; onSelect: () => void; disabled?: boolean }[] }) {
-  return <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline" size="icon" aria-label="More actions"><MoreHorizontal /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">{actions.map(action => <DropdownMenuItem key={action.label} disabled={action.disabled} onSelect={action.onSelect}>{action.label}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>
+export type RecordMenuAction = { label: string; onSelect: () => void; disabled?: boolean }
+
+export function RecordMenu({ actions, label = "More actions", modal = true }: { actions: RecordMenuAction[]; label?: string; modal?: boolean }) {
+  return <DropdownMenu modal={modal}><DropdownMenuTrigger asChild><Button type="button" variant="outline" size="icon" aria-label={label}><MoreHorizontal /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">{actions.map(action => <DropdownMenuItem key={action.label} disabled={action.disabled} onSelect={action.onSelect}>{action.label}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>
 }
 
 export function EditPanel({ open, title, description, help, onClose, onSubmit, saving, disabled, dirty, error, children, footerActions, saveLabel = "Save changes" }: {

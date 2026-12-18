@@ -37,13 +37,24 @@ export function SalesOrderList() {
     { id: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status}>{orderStatus(row.original.status)}</StatusBadge> },
     { id: "amount", header: "Consideration", cell: ({ row }) => formatDecimalCurrency(row.original.consideration, row.original.currency) },
     { accessorKey: "revision", header: "Source revision" },
-    { id: "orderedOn", header: term("salesOrders.order.singular", "Order date", "{label} date"), cell: ({ row }) => formatDateOnly(row.original.orderedOn) },
+    { id: "orderedOn", header: term("salesOrders.order.singular", "Order date", "{label} date"), cell: ({ row }) => <span className="whitespace-nowrap">{formatDateOnly(row.original.orderedOn)}</span> },
     { id: "createdAt", header: "Created", cell: ({ row }) => formatDateTime(row.original.createdAt) },
   ], [term, formatDateTime, formatDateOnly])
   // eslint-disable-next-line react-hooks/incompatible-library
-  const table = useReactTable({ data: data.items, columns, state: { pagination }, onPaginationChange: setPagination, manualPagination: true, pageCount: Math.max(1, Math.ceil(data.total / pagination.pageSize)), getCoreRowModel: getCoreRowModel() })
-  return <div className={pageClass}><AccessPageHeader title={term("salesOrders.order.plural", "Sales Orders")} description="Create a draft from a saved quotation, review its terms, then confirm the agreement." actions={<Button asChild variant="outline"><Link href="/crm/quotations">Open quotations</Link></Button>} /><Surface>
+  const table = useReactTable({ getRowId: row => row.id, data: data.items, columns, state: { pagination }, onPaginationChange: setPagination, manualPagination: true, pageCount: Math.max(1, Math.ceil(data.total / pagination.pageSize)), getCoreRowModel: getCoreRowModel() })
+  const title = term("salesOrders.order.plural", "Sales Orders")
+  return <div className={pageClass}><AccessPageHeader title={title} description="Create a draft from a saved quotation, review its terms, then confirm the agreement." actions={<Button asChild variant="outline"><Link href="/crm/quotations">Open quotations</Link></Button>} /><Surface>
     <div className="flex flex-wrap gap-3"><Input aria-label="Search orders" placeholder="Search orders or customers..." className="max-w-sm" value={q} onChange={e => { setQ(e.target.value); setPagination(p => ({ ...p, pageIndex: 0 })) }} /><Select aria-label="Order status" value={status} onValueChange={value => { setStatus(value); setPagination(p => ({ ...p, pageIndex: 0 })) }}><option value="">All statuses</option>{["DRAFT", "CONFIRMED", "CANCELLED"].map(s => <option key={s} value={s}>{orderStatus(s)}</option>)}</Select><Button variant="outline" onClick={() => setRefresh(n => n + 1)}>Refresh</Button></div>
-    {error && <p role="alert" className="text-destructive">{error}</p>}<DataTable table={table} emptyMessage={loading ? "Loading..." : "No orders found. Open a saved quotation to create one."} /><TablePagination table={table} totalRows={data.total} loading={loading} />
+    {error && <p role="alert" className="text-destructive">{error}</p>}
+    <DataTable table={table} loading={loading} emptyMessage="No orders found. Open a saved quotation to create one."
+      responsive={{
+        label: title, rowLabel: row => [row.reference, row.title].filter(Boolean).join(" · "),
+        widths: { compact: 700, full: 1040 }, stackedFields: "rows",
+        columns: {
+          title: { placement: "title" }, customerName: { placement: "subtitle" }, status: { placement: "badge" },
+          amount: { numeric: true }, revision: { placement: "detail", numeric: true }, createdAt: { placement: "detail" },
+        },
+      }} />
+    <TablePagination table={table} totalRows={data.total} loading={loading} />
   </Surface></div>
 }

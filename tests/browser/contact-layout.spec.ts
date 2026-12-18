@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test"
+import { moduleKeys, moduleSettings } from "../../platform/modules"
 
 // All contact data and writes are intercepted. These tests never modify hosted records.
 async function contactFixture(page: Page, { populated = false, canEdit = true } = {}) {
@@ -26,6 +27,12 @@ async function contactFixture(page: Page, { populated = false, canEdit = true } 
       return route.abort()
     }
     const list = (items: unknown[], total = items.length) => ({ items, total, page: Number(url.searchParams.get("page") || 1), pageSize: Number(url.searchParams.get("pageSize") || 20), totalPages: Math.max(1, Math.ceil(total / Number(url.searchParams.get("pageSize") || 20))) })
+    const preview = url.origin === "http://127.0.0.1:3012"
+    if (preview && path === "/api/modules") return route.fulfill({ json: {
+      modules: moduleSettings(moduleKeys.map(key => ({ key, enabled: true, allowed: true }))),
+      permissions: canEdit ? null : ["contacts.read", "accounts.read", "activities.read"],
+    } })
+    if (preview && path === "/api/settings/terminology") return route.fulfill({ json: { labels: {} } })
     if (path === "/api/crm/contacts/ui-contact") return route.fulfill({ json: contact })
     if (path === "/api/crm/contacts/ui-contact/accounts") return route.fulfill({ json: list(linked ? [account] : []) })
     if (path === "/api/crm/accounts") return route.fulfill({ json: list([account]) })
@@ -37,16 +44,16 @@ async function contactFixture(page: Page, { populated = false, canEdit = true } 
       const items = populated ? [{ id: "ui-work", title: "Discuss Taylor business proposal", type: "CALL", priority: 2, status: "OPEN", dueOn: "2026-09-30T00:00:00Z", startsAt: null, assignee: { name: "CRM Test Admin" }, contact, planLaunch: null }] : []
       return route.fulfill({ json: { ...list(items, populated ? 21 : 0), canManage: canEdit, timeZone: "Asia/Kolkata" } })
     }
-    return route.continue()
+    return preview ? route.fulfill({ json: list([]) }) : route.continue()
   })
   await page.goto("/crm/contacts/ui-contact")
   await expect(page.getByRole("heading", { name: "Alex Taylor", exact: true })).toBeVisible()
-  await expect.poll(() => queries.length).toBeGreaterThan(0)
   return { writes, queries }
 }
 
 test("contact filters keep context, support nested dropdowns, and paginate", async ({ page }, info) => {
   const { queries, writes } = await contactFixture(page, { populated: true })
+  await page.getByRole("tab", { name: "Activities", exact: true }).click()
   const activities = page.getByRole("region", { name: "Activities and follow-ups" })
   await expect(activities.getByRole("link", { name: "Discuss Taylor business proposal" }).filter({ visible: true })).toBeVisible()
   await page.screenshot({ path: info.outputPath("contact-desktop.png"), fullPage: true })
@@ -58,8 +65,9 @@ test("contact filters keep context, support nested dropdowns, and paginate", asy
   await page.getByRole("menuitemradio", { name: "Overdue", exact: true }).click()
   await expect.poll(() => queries.at(-1)?.get("due")).toBe("overdue")
   expect(queries.at(-1)?.get("state")).toBe("open")
-  await page.getByRole("button", { name: "Activity type", exact: true }).click()
-  await page.getByRole("menuitemradio", { name: "Call", exact: true }).click()
+  await page.getByRole("combobox", { name: "Activity type", exact: true }).click()
+  await page.getByRole("option", { name: /^Call \(all types/ }).click()
+  await expect.poll(() => queries.at(-1)?.get("type")).toBe("CALL")
   await page.getByRole("button", { name: "Activity sorting", exact: true }).click()
   await page.getByRole("menuitemradio", { name: "Highest priority", exact: true }).click()
   await page.getByRole("combobox", { name: "Assigned staff" }).click()
@@ -87,29 +95,32 @@ test("contact filters keep context, support nested dropdowns, and paginate", asy
 
 test("contact status keeps archive confirmation and versioned saves", async ({ page }) => {
   const { writes } = await contactFixture(page)
+  await page.getByRole("button", { name: "Edit details", exact: true }).click()
   await page.getByRole("button", { name: "Contact status" }).focus()
   await page.keyboard.press("Enter")
   await page.getByRole("menuitemradio", { name: "Archived", exact: true }).click()
-  await page.getByRole("button", { name: "Save contact", exact: true }).click()
+  await page.getByRole("button", { name: "Save changes", exact: true }).click()
   const dialog = page.getByRole("dialog", { name: "Archive this contact?" })
   await expect(dialog).toBeVisible()
   expect(writes).toHaveLength(0)
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
   expect(writes).toHaveLength(0)
-  await page.getByRole("button", { name: "Save contact", exact: true }).click()
+  await page.getByRole("button", { name: "Save changes", exact: true }).click()
   await dialog.getByRole("button", { name: "Archive contact", exact: true }).click()
   await expect(dialog).not.toBeVisible()
   expect(writes[0].body).toMatchObject({ archived: true, version: 7, name: "Alex Taylor" })
   await expect(page.getByRole("link", { name: "Create enquiry" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Edit details", exact: true }).click()
   await page.getByRole("button", { name: "Contact status" }).click()
   await page.getByRole("menuitemradio", { name: "Active", exact: true }).click()
-  await page.getByRole("button", { name: "Save contact", exact: true }).click()
+  await page.getByRole("button", { name: "Save changes", exact: true }).click()
   await expect(page.getByRole("link", { name: "Create enquiry" })).toBeVisible()
   expect(writes[1].body).toMatchObject({ archived: false, version: 8 })
 })
 
 test("account linking and confirmed unlinking remain separate from contact save", async ({ page }) => {
   const { writes } = await contactFixture(page)
+  await page.getByRole("tab", { name: "Business accounts", exact: true }).click()
   const accounts = page.getByRole("region", { name: "Business accounts", exact: true })
   await accounts.getByRole("combobox", { name: "Link an account" }).click()
   await page.getByRole("option", { name: "Taylor Enterprises", exact: true }).click()
@@ -132,7 +143,10 @@ for (const theme of ["light", "dark"]) {
     await contactFixture(page)
     await page.evaluate(theme => document.documentElement.classList.toggle("dark", theme === "dark"), theme)
     expect(await page.locator("html").evaluate(element => element.classList.contains("dark"))).toBe(theme === "dark")
+    await page.getByRole("tab", { name: "Interactions" }).click()
     await expect(page.getByText("No interactions logged yet", { exact: true })).toBeVisible()
+    await page.getByRole("tab", { name: "Activities", exact: true }).click()
+    await expect(page.getByRole("button", { name: "Filters", exact: true })).toBeVisible()
     for (const previous of await page.getByRole("button", { name: "Previous page", exact: true }).all()) await expect(previous).toBeDisabled()
     await expect(page.locator("select:visible")).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
@@ -150,8 +164,9 @@ test("populated contact uses readable activity cards on narrow screens", async (
   await page.setViewportSize({ width: 360, height: 800 })
   await contactFixture(page, { populated: true })
   await page.evaluate(() => document.documentElement.classList.add("dark"))
+  await page.getByRole("tab", { name: "Activities", exact: true }).click()
   const activities = page.getByRole("region", { name: "Activities and follow-ups" })
-  await expect(activities.getByRole("article").getByRole("link", { name: "Discuss Taylor business proposal" })).toBeVisible()
+  await expect(activities.getByRole("listitem").getByRole("link", { name: "Discuss Taylor business proposal" })).toBeVisible()
   await expect(activities.getByRole("table")).not.toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await page.screenshot({ path: info.outputPath("contact-populated-mobile-dark.png"), fullPage: true })
@@ -160,11 +175,17 @@ test("populated contact uses readable activity cards on narrow screens", async (
 })
 
 test("staff with view-only access cannot edit contact or account links", async ({ page }) => {
-  await contactFixture(page, { canEdit: false })
-  await expect(page.getByRole("textbox", { name: "Full name", exact: true })).toBeDisabled()
-  await expect(page.getByRole("button", { name: "Contact status" })).toBeDisabled()
-  await expect(page.getByRole("button", { name: "Save contact" })).toHaveCount(0)
+  const { writes } = await contactFixture(page, { canEdit: false })
+  await expect(page.getByRole("button", { name: /^Edit (details|contact details)$/i })).toHaveCount(0)
+  await expect(page.getByRole("textbox", { name: "Full name", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Contact status" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0)
+  await page.getByRole("tab", { name: "Business accounts", exact: true }).click()
+  await expect(page.getByText("No linked business accounts", { exact: true })).toBeVisible()
   await expect(page.getByRole("combobox", { name: "Link an account" })).toHaveCount(0)
+  await page.getByRole("tab", { name: "Activities", exact: true }).click()
   await page.getByRole("button", { name: "Filters", exact: true }).click()
+  await expect(page.getByRole("dialog", { name: "Activity filters" })).toBeVisible()
   await expect(page.getByRole("combobox", { name: "Assigned staff" })).toHaveCount(0)
+  expect(writes).toEqual([])
 })

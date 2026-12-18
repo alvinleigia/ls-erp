@@ -126,6 +126,7 @@ export function RecordList({ kind, enquiryId, accountId, extensionReferences, he
     ]
   }, [kind, formatDate, completing, complete, term])
   const table = useReactTable({
+    getRowId: row => row.id,
     data: items, columns: mayAssign && selection.enabled ? [assignmentSelectionColumn<Row>(selection, row => row.version ? { id: row.id, version: row.version, label: row.title || "Enquiry" } : null, loading || loadedQuery !== queryString), ...columns] : columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, manualFiltering: true,
     rowCount: total, state: { pagination, globalFilter: search },
     onPaginationChange: updater => setPagination(previous => {
@@ -154,7 +155,18 @@ export function RecordList({ kind, enquiryId, accountId, extensionReferences, he
     {kind === "enquiries" && <RecordDatasetFilter resource="enquiries" />}
     {error && <p className="text-destructive" role="alert">{error} <Button variant="link" onClick={() => setRevision(value => value + 1)}>Retry</Button></p>}
     {mayAssign ? <BulkAssignment toolbar={toolbar} selection={selection} endpoint="/api/crm/enquiries/assign" assigneeEndpoint="/api/crm/assignees" label={title} onChanged={() => { setRevision(value => value + 1); onChanged?.() }} help="Inherited open follow-ups move with their enquiry. Independently assigned activities, completed calls and linked opportunities keep their existing staff. Customer, project and commercial details are unchanged." /> : toolbar}
-    <DataTable table={table} loading={loading} emptyMessage={`No ${title.toLowerCase()} found.`} />
+    <DataTable table={table} loading={loading} emptyMessage={`No ${title.toLowerCase()} found.`} responsive={kind === "enquiries" ? {
+      label: title, rowLabel: row => row.title || row.id,
+      widths: { compact: 700, full: 1100 }, stackedFields: "rows",
+      columns: {
+        "assignment-selection": { placement: "selection", label: "Select all on this page" },
+        title: { placement: "title" }, contact: { placement: "subtitle" }, status: { placement: "badge" },
+        company: { placement: "detail" }, source: { placement: "detail" }, lostReasonName: { placement: "detail" },
+      },
+    } : kind === "tasks" ? undefined : {
+      label: title, rowLabel: row => row.name || row.id, stackedFields: "rows",
+      columns: { name: { placement: "title" }, email: { placement: "subtitle" } },
+    }} />
     <TablePagination resolved={!error} table={table} totalRows={total} loading={loading} />
   </>
   return enquiryId || accountId || extensionReferences?.primaryId ? <Section title={title} help={help}>{content}</Section> : <section className={pageClass}><AccessPageHeader title={title} help={help} actions={kind !== "tasks" && !accountId && <>{kind === "enquiries" && <Button variant="outline" asChild><Link href="/crm/enquiries/import">{term("crm.enquiry.plural", "Import enquiries", "Import {label}")}</Link></Button>}<Button asChild><Link href={"/crm/" + kind + "/new"}>{term(`${recordKey}.singular`, `New ${kind === "accounts" ? "account" : kind === "contacts" ? "contact" : "enquiry"}`, "New {label}")}</Link></Button></>} /><Surface>{content}</Surface></section>

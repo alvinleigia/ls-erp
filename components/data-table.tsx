@@ -3,6 +3,7 @@
 import * as React from "react"
 import type { Table as TableInstance, VisibilityState } from "@tanstack/react-table"
 import { flexRender } from "@tanstack/react-table"
+import { ResponsiveTable, type ResponsiveTableOptions } from "@/components/erp/responsive-table"
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -27,6 +28,7 @@ type DataTableProps<TData> = {
   table: TableInstance<TData>
   loading?: boolean
   emptyMessage?: string
+  responsive?: ResponsiveTableOptions<TData>
 }
 
 type DataTableToolbarProps<TData> = {
@@ -49,7 +51,10 @@ export function DataTable<TData>({
   table,
   loading = false,
   emptyMessage = "No results found.",
+  responsive,
 }: DataTableProps<TData>) {
+  if (responsive) return <ResponsiveTable table={table} options={responsive} loading={loading} emptyMessage={emptyMessage} />
+
   const visibleColumns = table.getVisibleLeafColumns()
   const colSpan = Math.max(1, visibleColumns.length)
 

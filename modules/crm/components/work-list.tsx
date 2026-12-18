@@ -67,18 +67,27 @@ export function WorkList({ outcome: initialOutcome, callDirection: initialDirect
     }, 150)
     return () => { clearTimeout(timer); controller.abort() }
   }, [readTerm, queryString, revision])
+  const showCompleted = state === "completed"
+  const showOutcome = showCompleted && type === "CALL"
   const columns = React.useMemo<ColumnDef<CrmWorkRow>[]>(() => [
-    { accessorKey: "title", header: term("crm.activity.singular", "Activity"), cell: ({ row }) => <div><Link className="font-medium underline" href={`/crm/activities/${row.original.id}`}>{row.original.title}</Link>{row.original.planLaunch && <p className="text-xs text-muted-foreground">{row.original.planLaunch.planName} · Step {(row.original.planPosition ?? 0) + 1}</p>}</div> },
+    { accessorKey: "title", header: term("crm.activity.singular", "Activity"), cell: ({ row: { original: item } }) => <div>
+      <Link className="font-medium underline" href={`/crm/activities/${item.id}`}>{item.title}</Link>
+      {item.planLaunch && <p className="text-xs text-muted-foreground">{item.planLaunch.planName} · Step {(item.planPosition ?? 0) + 1}</p>}
+      {!showOutcome && item.type === "CALL" && item.status === "COMPLETED" && <p className="text-xs text-muted-foreground">
+        {callOutcomeLabels[item.outcome as keyof typeof callOutcomeLabels] || "Unclassified"}
+        {!showCompleted && item.completedAt && ` · Completed ${formatDate(item.completedAt)}`}
+      </p>}
+    </div> },
     { accessorKey: "type", header: "Type", cell: ({ row }) => row.original.activityTypeName || row.original.type },
     { id: "contact", header: term("crm.contact.singular", "Customer"), cell: ({ row }) => row.original.contact.name },
     { id: "owner", header: "Assigned to", cell: ({ row }) => row.original.assignee.name || "Staff member" },
     { accessorKey: "priority", header: "Priority", cell: ({ row }) => ["", "Low", "Normal", "High"][row.original.priority] },
     { accessorKey: "dueOn", header: "Scheduled", cell: ({ row }) => row.original.startsAt ? `${formatDate(row.original.dueOn.slice(0, 10))} ${wallTime(row.original.startsAt, data?.timeZone || "UTC").slice(11)}` : `${formatDate(row.original.dueOn.slice(0, 10))} · All day` },
     { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status}>{row.original.status.replaceAll("_", " ")}</StatusBadge> },
-    ...(state === "completed" ? [{ accessorKey: "completedAt", header: "Completed", cell: ({ row }: { row: { original: CrmWorkRow } }) => row.original.completedAt ? formatDate(row.original.completedAt) : "—" }] : []),
-    ...(state === "completed" && type === "CALL" ? [{ accessorKey: "outcome", header: "Outcome", cell: ({ row }: { row: { original: CrmWorkRow } }) => callOutcomeLabels[row.original.outcome as keyof typeof callOutcomeLabels] || "Unclassified" }] : []),
-  ], [formatDate, data?.timeZone, term, state, type])
-  const table = useReactTable({ data: data?.items ?? [], columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, manualFiltering: true, rowCount: data?.total ?? 0, state: { pagination, globalFilter: q, columnVisibility: { contact: !contactId } },
+    ...(showCompleted ? [{ accessorKey: "completedAt", header: "Completed", cell: ({ row }: { row: { original: CrmWorkRow } }) => row.original.completedAt ? formatDate(row.original.completedAt) : "—" }] : []),
+    ...(showOutcome ? [{ accessorKey: "outcome", header: "Outcome", cell: ({ row }: { row: { original: CrmWorkRow } }) => callOutcomeLabels[row.original.outcome as keyof typeof callOutcomeLabels] || "Unclassified" }] : []),
+  ], [formatDate, data?.timeZone, term, showCompleted, showOutcome])
+  const table = useReactTable({ getRowId: row => row.id, data: data?.items ?? [], columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, manualFiltering: true, rowCount: data?.total ?? 0, state: { pagination, globalFilter: q, columnVisibility: { contact: !contactId } },
     onPaginationChange: updater => setPagination(previous => { const next = typeof updater === "function" ? updater(previous) : updater; return previous.pageSize !== next.pageSize ? { ...next, pageIndex: 0 } : next }),
     onGlobalFilterChange: value => { setQ(String(value)); setPagination(previous => ({ ...previous, pageIndex: 0 })) },
   })
@@ -93,7 +102,6 @@ export function WorkList({ outcome: initialOutcome, callDirection: initialDirect
   </>
   const content = <>
     <RecordDatasetFilter resource="activities" />
-    <div className="flex justify-end"><ExportButton requirement="activities.export" href={`/api/crm/work/export?${queryString}`} filename="activities.csv" disabled={loading || !!error || !data?.total} /></div>
 
     {planLaunchId && <p className="text-sm">{term("crm.activity.plural", "Showing accessible activities from this plan application.", "Showing accessible {label} from this plan application.")} <Link className="underline" href="/crm/activities">Show all my work</Link></p>}
 
@@ -109,22 +117,24 @@ export function WorkList({ outcome: initialOutcome, callDirection: initialDirect
             <FormField id="activity-sort" label="Sort by"><DropdownSelect id="activity-sort" label={term("crm.activity.singular", "Activity sorting", "{label} sorting")} className="w-full" value={sort} options={[{ value: "dueOn", label: "Earliest due" }, { value: "priority", label: "Highest priority" }, { value: "updatedAt", label: "Recently updated" }]} onValueChange={value => { setSort(value); reset() }} /></FormField>
             {data?.canManage && scope === "visible" && <FormField id="work-owner" label="Assigned staff" className="min-[440px]:col-span-2"><div className="flex min-w-0 gap-2"><div className="min-w-0 flex-1"><RecordSelect id="work-owner" endpoint="/api/crm/assignees" value={owner} onChange={value => { setOwner(value); reset() }} /></div>{owner && <Button variant="ghost" onClick={() => { setOwner(""); reset() }}>Clear</Button>}</div></FormField>}
       </Filters>
-      <Button variant="ghost" size="icon" aria-label={term("crm.activity.plural", "Refresh activities", "Refresh {label}")} title={term("crm.activity.plural", "Refresh activities", "Refresh {label}")} disabled={loading} onClick={() => setRevision(value => value + 1)}><RefreshCw className="size-4" aria-hidden="true" /></Button>
+      <div className="flex items-center gap-2">
+        <ExportButton requirement="activities.export" href={`/api/crm/work/export?${queryString}`} filename="activities.csv" disabled={loading || !!error || !data?.total} />
+        <Button variant="ghost" size="icon" aria-label={term("crm.activity.plural", "Refresh activities", "Refresh {label}")} title={term("crm.activity.plural", "Refresh activities", "Refresh {label}")} disabled={loading} onClick={() => setRevision(value => value + 1)}><RefreshCw className="size-4" aria-hidden="true" /></Button>
+      </div>
     </div>
-    {(outcome || direction) && <p className="text-sm">{outcome && `Call outcome: ${callOutcomeLabels[outcome as keyof typeof callOutcomeLabels] || outcome}`}{outcome && direction && " ? "}{direction && `Direction: ${direction === "INBOUND" ? "Inbound" : "Outbound"}`}</p>}
+    {(outcome || direction) && <p className="text-sm">{outcome && `Call outcome: ${callOutcomeLabels[outcome as keyof typeof callOutcomeLabels] || outcome}`}{outcome && direction && " · "}{direction && `Direction: ${direction === "INBOUND" ? "Inbound" : "Outbound"}`}</p>}
     {completionPeriod && <div className="flex items-center gap-3 text-sm">Completed/logged from {formatDate(completionPeriod.completedFrom)} through {formatDate(completionPeriod.completedThrough)}<Button size="sm" variant="outline" onClick={() => { setCompletionPeriod(null); reset() }}>Clear period</Button></div>}
     {error && <p role="alert" className="text-destructive">{error}</p>}
-    {!loading && !error && data?.items.length === 0 ? <EmptyState title={term("crm.activity.plural", "No activities match these filters", "No {label} match these filters")} description={term("crm.activity.singular", "Try another status or filter, or schedule an activity", "Try another status or filter, or schedule a {label}") + " " + term("crm.contact.singular", "for this customer.", "for this {label}.")} /> : <>
-      <div className="hidden md:block"><DataTable table={table} loading={loading} emptyMessage={term("crm.activity.plural", "No activities match these filters.", "No {label} match these filters.")} /></div>
-      <div className="space-y-3 md:hidden">{loading ? <p className="py-4 text-sm text-muted-foreground">{term("crm.activity.plural", "Loading activities…", "Loading {label}…")}</p> : data?.items.map(item => <article key={item.id} className="space-y-2 rounded-lg border p-3">
-        <div className="flex items-start justify-between gap-2"><Link className="min-w-0 break-words font-medium underline underline-offset-4" href={`/crm/activities/${item.id}`}>{item.title}</Link><span className="rounded bg-muted px-2 py-0.5 text-xs">{item.status.replaceAll("_", " ")}</span></div>
-        {item.planLaunch && <p className="text-xs text-muted-foreground">{item.planLaunch.planName} · Step {(item.planPosition ?? 0) + 1}</p>}
-        {!contactId && <p className="break-words text-sm">{item.contact.name}</p>}
-        {item.type === "CALL" && item.status === "COMPLETED" && <p className="text-sm">{callOutcomeLabels[item.outcome as keyof typeof callOutcomeLabels] || "Unclassified"}{item.completedAt && ` ? Completed ${formatDate(item.completedAt)}`}</p>}
-        <p className="text-sm">{formatDate(item.dueOn.slice(0, 10))} · {item.startsAt ? wallTime(item.startsAt, data?.timeZone || "UTC").slice(11) : "All day"}</p>
-        <p className="break-words text-xs text-muted-foreground">{item.activityTypeName || item.type} · {item.assignee.name || "Staff member"} · {["", "Low", "Normal", "High"][item.priority]} priority</p>
-      </article>)}</div>
-    </>}
+    {!loading && !error && data?.items.length === 0 ? <EmptyState title={term("crm.activity.plural", "No activities match these filters", "No {label} match these filters")} description={term("crm.activity.singular", "Try another status or filter, or schedule an activity", "Try another status or filter, or schedule a {label}") + " " + term("crm.contact.singular", "for this customer.", "for this {label}.")} /> :
+      <DataTable table={table} loading={loading} emptyMessage={term("crm.activity.plural", "No activities match these filters.", "No {label} match these filters.")}
+        responsive={{
+          label: term("crm.activity.plural", "Activities"), rowLabel: row => row.title, stackedFields: "rows",
+          widths: { compact: 700, full: showCompleted ? 1080 : 900 },
+          columns: {
+            title: { placement: "title" }, contact: { placement: "subtitle" }, status: { placement: "badge" },
+            ...(showCompleted ? { priority: { placement: "detail" }, dueOn: { placement: "detail" } } : {}),
+          },
+        }} />}
     <TablePagination resolved={!error} table={table} totalRows={data?.total ?? 0} loading={loading} />
   </>
   return embedded ? <Section title={term("crm.activity.plural", "Activities and follow-ups", "{label} and follow-ups")} description={`${term("crm.activity.plural", "Upcoming work and completed activities.", "Upcoming work and completed {label}.")} Times use ${data?.timeZone || "the business time zone"}.`} icon={CalendarClock} actions={allowCreate ? actions : undefined} help={guidance}>{content}</Section> : <section className={pageClass}><AccessPageHeader title={dataset.value ? datasetLabels[dataset.value.kind] : "My Work"} actions={<><Button variant="outline" asChild><Link href="/crm/calendar">Calendar</Link></Button>{allowCreate && actions}</>}  help={<>Work through reminders and follow-ups, review customer history, then record an outcome and the next step. Times use {data?.timeZone || "the business time zone"}.</>}/><Surface>{content}</Surface></section>

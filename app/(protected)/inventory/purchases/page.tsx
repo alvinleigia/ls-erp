@@ -296,6 +296,7 @@ export default function InventoryPurchasesPage() {
   )
 
   const table = useReactTable({
+    getRowId: row => row.id,
     data: items,
     columns,
     state: { sorting, pagination, globalFilter: search },
@@ -328,7 +329,16 @@ export default function InventoryPurchasesPage() {
 
       <Surface>
       <TableToolbar table={table} searchPlaceholder="Search by PO number or supplier"><div className="w-full sm:w-56"><RecordSelect id="purchase-office" endpoint="/api/inventory/office-choices?resource=inventoryPurchases" value={officeId} onChange={value=>{setOfficeId(value);setPagination(p=>({...p,pageIndex:0}))}} placeholder="All accessible offices" /></div><Button variant="ghost" onClick={()=>setOfficeId("")}>All offices</Button><Select aria-label="Status filter" value={statusFilter} onValueChange={value => { setStatusFilter(value); setPagination(prev => ({ ...prev, pageIndex: 0 })) }}><option value="all">All statuses</option><option value="DRAFT">Draft</option><option value="ORDERED">Ordered</option><option value="RECEIVED">Received</option><option value="CANCELED">Canceled</option></Select><Button type="button" variant="outline" disabled={loading} onClick={() => void loadItems()}>Refresh</Button></TableToolbar>
-      <DataTable table={table} loading={loading} emptyMessage="No purchase orders found." />
+      <DataTable table={table} loading={loading} emptyMessage="No purchase orders found."
+        responsive={{
+          label: "Purchase orders", rowLabel: row => row.orderNumber, stackedFields: "rows",
+          widths: { compact: 720, full: 940 },
+          columns: {
+            orderNumber: { placement: "title", mobileHeader: true }, supplier: { placement: "subtitle" },
+            totalCents: { numeric: true },
+            status: { placement: "badge" }, actions: { placement: "action" },
+          },
+        }} />
       <TablePagination table={table} totalRows={totalRows} loading={loading} />
       </Surface>
 

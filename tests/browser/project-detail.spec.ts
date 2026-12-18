@@ -15,11 +15,11 @@ async function fixture(page: Page, manager = true, subproject = false) {
       if (conflict) return route.fulfill({ status: 409, json: { error: "This record changed. Refresh before saving." } })
       if (path.endsWith("/members")) return route.fulfill({ json: { version: ++project.version } })
       const customPatch = body.customFields
-      Object.assign(project, body, { id: "test", version: project.version + 1, customFields: [{ ...custom, value: customPatch.rera ?? project.customFields[0].value }] })
+      Object.assign(project, body, { id: "test", rootId: body.parentId || project.parentId || "test", version: project.version + 1, customFields: [{ ...custom, value: customPatch.rera ?? project.customFields[0].value }] })
       return route.fulfill({ json: project })
     }
     reads.push(req.url())
-    if (path === "/api/modules") return route.fulfill({ json: { permissions: null, modules: [{ key: "crm", allowed: true, enabled: true }, { key: "realEstate", allowed: true, enabled: true }] } })
+    if (path === "/api/modules") return route.fulfill({ json: { permissions: manager ? null : ["projects.read"], modules: [{ key: "crm", allowed: true, enabled: true }, { key: "realEstate", allowed: true, enabled: true }] } })
     if (path === "/api/real-estate/projects/test" || path === "/api/real-estate/projects/parent") return route.fulfill({ json: project })
     if (path === "/api/real-estate/choices/defaults") return route.fulfill({ json: { "project-statuses": { id: "planning", name: "Pre launch" } } })
     if (path === "/api/settings/display") return route.fulfill({ json: { settings: { currency: "INR", dateFormat: "dd/MM/yyyy", timeZone: "Asia/Kolkata" } } })
@@ -78,6 +78,8 @@ test("mobile panel, keyboard tabs, archive confirmation and staff permissions", 
   await page.goto("/crm/projects/test")
   await page.getByRole("tab", { name: "Overview", exact: true }).focus()
   await page.keyboard.press("ArrowRight")
+  await expect(page.getByRole("tab", { name: "Launch phases", exact: true })).toBeFocused()
+  await page.keyboard.press("ArrowRight")
   await expect(page.getByRole("tab", { name: "Subprojects", exact: true })).toBeFocused()
   await page.keyboard.press("Home")
   await page.screenshot({ path: info.outputPath("overview-mobile.png"), fullPage: true })
@@ -114,7 +116,12 @@ test("creation defaults currency, preserves parent and opens the saved detail", 
   await page.getByRole("button", { name: "Save project", exact: true }).click()
   await expect(page.getByRole("heading", { name: "Tower A", exact: true })).toBeVisible()
   expect(state.writes[0].body).toMatchObject({ currency: "INR", parentId: "parent", name: "Tower A", code: "GM-A" })
-  await expect(page.getByRole("tab", { name: "Subprojects", exact: true })).toHaveCount(0)
+  await page.getByRole("tab", { name: "Subprojects", exact: true }).click()
+  await expect.poll(() => state.reads.some(request => {
+    const url = new URL(request)
+    return url.pathname === "/api/real-estate/projects" && url.searchParams.get("parentId") === "test"
+  })).toBe(true)
   await page.getByRole("tab", { name: "Team", exact: true }).click()
-  await expect(page.getByText("Staff access is inherited from the parent project.")).toBeVisible()
+  await expect(page.getByText("Staff access is inherited from the top-level project.")).toBeVisible()
+  await expect(page.getByRole("link", { name: "Manage top-level project" })).toHaveAttribute("href", "/crm/projects/parent")
 })

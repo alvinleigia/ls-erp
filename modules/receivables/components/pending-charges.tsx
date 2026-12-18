@@ -42,8 +42,8 @@ export function PendingCharges({ orderId, estimates = [], manageEstimates, pendi
       await onSaved(); setSelected(undefined)
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
-  return <div className="space-y-3 rounded-lg border p-4" aria-label="Unpriced extras">
-    <h3 className="font-medium">Charges to be confirmed{remaining.length ? ` (${remaining.length})` : " — all confirmed"}</h3>
+  return <details key={version ? "opened" : "preview"} open={!version} className="space-y-3 text-sm" aria-label="Unpriced extras">
+    <summary className="cursor-pointer py-2 font-medium">Charges to be confirmed{remaining.length ? ` (${remaining.length})` : " — all confirmed"}</summary>
     {remaining.length > 0 && <p className="text-sm text-muted-foreground">These extras are excluded from the known total and outstanding balance until confirmed. Known instalments can still be collected.</p>}
     {pending.map(charge => {
       const saved = confirmations.find(row => row.sourceKey === charge.sourceKey)
@@ -77,5 +77,5 @@ export function PendingCharges({ orderId, estimates = [], manageEstimates, pendi
       <FormField id="charge-confirm-reason" label={revising ? "Reason for estimate revision" : "Confirmation reason / customer agreement reference"}><Textarea id="charge-confirm-reason" maxLength={revising ? 1000 : 2000} disabled={busy} value={reason} onChange={e => setReason(e.target.value)} /></FormField>
       {error && <p role="alert" className="text-destructive">{error}</p>}<DialogFooter><Button variant="outline" disabled={busy} onClick={() => setSelected(undefined)}>Go back</Button><Button loading={busy} disabled={!amount.trim() || !reason.trim()} onClick={save}>{revising ? "Save estimate" : "Confirm charge"}</Button></DialogFooter>
     </DialogContent></Dialog>
-  </div>
+  </details>
 }

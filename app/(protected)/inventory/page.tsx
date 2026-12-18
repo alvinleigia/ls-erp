@@ -410,6 +410,7 @@ export default function InventoryProductsPage() {
   )
 
   const table = useReactTable({
+    getRowId: row => row.id,
     data: items,
     columns,
     state: { sorting, pagination, globalFilter: search },
@@ -434,7 +435,18 @@ export default function InventoryProductsPage() {
       <Surface>
       <p className="mb-3 text-sm text-muted-foreground">{stockContext ? `Stock office: ${stockContext.companyName} / ${stockContext.name}${stockContext.active ? "" : " (Closed; read only)"}` : "Choose an accessible workspace office to view stock."}</p>
       <TableToolbar table={table} searchPlaceholder="Search products by name/SKU"><div className="w-full sm:w-56"><RecordSelect id="inventory-office" endpoint="/api/inventory/office-choices?resource=inventoryProducts" value={officeId} onChange={value=>{setOfficeId(value);setPagination(p=>({...p,pageIndex:0}))}} placeholder="Stock office" /></div><Button variant="ghost" onClick={()=>setOfficeId("")}>Workspace office</Button><Select aria-label="Status filter" value={statusFilter} onValueChange={value => { setStatusFilter(value); setPagination(prev => ({ ...prev, pageIndex: 0 })) }}><option value="all">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></Select><Button type="button" variant="outline" disabled={loading} onClick={() => void loadProducts()}>Refresh</Button></TableToolbar>
-      <DataTable table={table} loading={loading} emptyMessage="No products found." />
+      <DataTable table={table} loading={loading} emptyMessage="No products found."
+        responsive={{
+          label: "Products", rowLabel: row => row.name, stackedFields: "rows",
+          widths: { compact: 700, full: 1000 },
+          columns: {
+            name: { placement: "title", mobileHeader: true }, sku: { placement: "subtitle", mobileHeader: true },
+            mrpCents: { numeric: true }, onHandQty: { numeric: true },
+            costPriceCents: { placement: "detail", numeric: true }, reorder: { placement: "detail", numeric: true },
+            supplierCount: { placement: "detail", numeric: true },
+            status: { placement: "badge" }, actions: { placement: "action" },
+          },
+        }} />
       <TablePagination table={table} totalRows={totalRows} loading={loading} />
       </Surface>
 

@@ -156,3 +156,41 @@ test("active status, shared table and focused form controls retain their labels"
   await page.screenshot({ path: info.outputPath("inventory-fields-light.png"), animations: "disabled" })
   expect(writes).toHaveLength(0)
 })
+
+test("phone inventory lists keep sorting, stock details and existing record menus", async ({ page, baseURL }, info) => {
+  test.skip(baseURL !== "http://127.0.0.1:3012", "Only run against the isolated preview.")
+  const { writes, queries } = await fixture(page)
+  await page.setViewportSize({ width: 360, height: 820 })
+  for (const [path, label, title, action] of [
+    ["/inventory", "Products", product.name, "Edit"],
+    ["/inventory/categories", "Categories", category.name, "Edit"],
+    ["/inventory/suppliers", "Suppliers", supplier.name, "Edit"],
+    ["/inventory/purchases", "Purchase orders", purchase.orderNumber, "Mark as received"],
+  ]) {
+    await page.goto(path)
+    const list = page.getByRole("list", { name: label })
+    await expect(list.getByRole("button", { name: title, exact: true })).toBeVisible()
+    if (path === "/inventory") {
+      await page.getByRole("button", { name: "SKU", exact: true }).click()
+      await expect.poll(() => queries.some(url => url.searchParams.get("sort") === "sku")).toBe(true)
+      await expect(list).toContainText(product.sku)
+      await expect(list).toContainText("On hand")
+      await list.getByRole("button", { name: "Show details for Test product" }).click()
+      await expect(list).toContainText("2/10")
+      await expect(list).toContainText("Suppliers")
+    }
+    if (path === "/inventory/suppliers") await expect(list.getByText("Phone", { exact: true }).locator("..").locator("dd")).toHaveText("—")
+    if (path === "/inventory/purchases") {
+      await expect(list).toContainText(purchase.office.name)
+      await expect(list).toContainText(supplier.name)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.locator("main").screenshot({ path: info.outputPath(label.toLowerCase().replace(" ", "-") + "-mobile.png"), animations: "disabled" })
+    await list.getByRole("button", { name: "Record actions" }).click()
+    await expect(page.getByRole("menuitem", { name: action, exact: true })).toBeEnabled()
+    await page.keyboard.press("Escape")
+    await list.getByRole("button", { name: title, exact: true }).click()
+    await expect(page.getByRole("dialog")).toBeVisible()
+  }
+  expect(writes).toEqual([])
+})

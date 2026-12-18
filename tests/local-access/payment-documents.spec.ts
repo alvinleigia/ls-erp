@@ -26,15 +26,19 @@ test('posted partial payment issues a receipt, preserves the balance, then warns
   expect(current.version).toBe(0)
   await page.goto(`/sales-orders/${order.id}`);await page.getByRole('tab',{name:'Payments',exact:true}).click()
   await page.getByRole('tab',{name:'Payment history',exact:true}).click();
-  const card=page.getByRole('article',{name:'Payment QA-TXN',exact:true});await card.getByRole('button',{name:'Receipt documents',exact:true}).click()
-  const receipt=card.getByRole('region',{name:'Payment receipt documents',exact:true})
+  const openReceipt = async () => {
+    await page.getByRole('button', { name: /^Actions for Payment QA-TXN/ }).click()
+    await page.getByRole('menuitem', { name: 'Receipt documents', exact: true }).click()
+  }
+  await openReceipt()
+  const receipt=page.getByRole('region',{name:'Payment receipt documents',exact:true})
   await receipt.getByRole('button',{name:'Prepare document',exact:true}).click();await expect(receipt.getByRole('button',{name:'Download draft preview',exact:true})).toBeVisible()
   const downloading=page.waitForEvent('download');await receipt.getByRole('button',{name:'Download draft preview',exact:true}).click();await(await downloading).saveAs(test.info().outputPath('receipt-draft.pdf'));expect((await json(context,endpoint)).total).toBe(0)
   await receipt.getByRole('button',{name:'Issue document',exact:true}).click();await page.getByRole('button',{name:'Confirm issuance',exact:true}).click();await expect(receipt.getByRole('link',{name:'Download issued PDF',exact:true})).toHaveCount(1)
   const issued=(await json(context,endpoint)).items[0],state=await json(context,`/api/sales-orders/${order.id}/receivables`);expect(state.paid).toBe('30');expect(state.outstanding).toBe('70');expect(state.account.version).toBe(2)
   await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await receipt.scrollIntoViewIfNeeded();await page.screenshot({path:test.info().outputPath('receipt-issued-mobile.png'),fullPage:true,animations:'disabled'})
   await json(context,`/api/sales-orders/${order.id}/receivables/payments/${payment.id}/reverse`,200,'POST',{requestKey:crypto.randomUUID(),version:2,kind:'REFUND',reason:'QA refund',reference:'QA-REFUND',effectiveOn:'2026-01-01'})
-  await page.reload();await card.getByRole('button',{name:'Receipt documents',exact:true}).click();await expect(receipt.getByRole('status')).toContainText('payment was reversed');await expect(receipt.getByRole('button',{name:'Prepare document',exact:true})).toHaveCount(0)
+  await page.reload();await openReceipt();await expect(receipt.getByRole('status')).toContainText('payment was reversed');await expect(receipt.getByRole('button',{name:'Prepare document',exact:true})).toHaveCount(0)
   const silent=await context.request.get(`${endpoint}/${issued.id}/pdf?providerKey=payment-receipt`,{maxRedirects:0});expect(silent.status()).toBe(409)
   const historical=receipt.getByRole('link',{name:'Download historical original PDF',exact:true}),href=await historical.getAttribute('href');expect(href).toContain('acknowledgeReversal=true');expect((await context.request.get(href!,{maxRedirects:0})).status()).toBe(303)
   await page.setViewportSize({width:1440,height:1000});await receipt.scrollIntoViewIfNeeded();await page.screenshot({path:test.info().outputPath('receipt-reversed-desktop.png'),fullPage:true,animations:'disabled'})

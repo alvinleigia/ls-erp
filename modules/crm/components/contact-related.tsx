@@ -53,27 +53,37 @@ export function ContactRelated({ contactId }: { contactId: string }) {
   }, [contactId, kind, sourceId, pagination, revision, setKind, setSourceId, setPagination])
   function choose(next: ContactRelatedKind) { setKind(next); setSourceId(""); setPagination({ pageIndex: 0, pageSize: 10 }) }
   const columns: ColumnDef<ContactRelatedRow>[] = [
-    { accessorKey: "title", header: "Record", cell: ({ row: { original: row } }) => <div className="min-w-48"><Link className="font-medium underline underline-offset-4" href={row.href}>{row.title}</Link>{row.reference && <p className="mt-1 text-sm text-muted-foreground">{row.reference}</p>}</div> },
+    { accessorKey: "title", header: "Record", cell: ({ row: { original: row } }) => <div><Link className="font-medium underline underline-offset-4" href={row.href}>{row.title}</Link>{row.reference && <p className="mt-1 text-sm text-muted-foreground">{row.reference}</p>}</div> },
     { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status}>{statusLabel(row.original.status) || "—"}</StatusBadge> },
-    { accessorKey: "relationship", header: "Contact role", cell: ({ row }) => <span className="whitespace-nowrap">{row.original.relationship || "—"}</span> },
-    { accessorKey: "responsible", header: "Responsible", cell: ({ row }) => <span className="whitespace-nowrap">{row.original.responsible || "—"}</span> },
-    { accessorKey: "context", header: "Context", cell: ({ row }) => <div className="min-w-48 max-w-xs whitespace-normal">{row.original.context || "—"}</div> },
-    { accessorKey: "createdAt", header: "Created", cell: ({ row }) => <span className="whitespace-nowrap">{formatDateTime(row.original.createdAt)}</span> },
+    { accessorKey: "relationship", header: "Contact role", cell: ({ row }) => row.original.relationship || "—" },
+    { accessorKey: "responsible", header: "Responsible", cell: ({ row }) => row.original.responsible || "—" },
+    { accessorKey: "context", header: "Context", cell: ({ row }) => row.original.context || "—" },
+    { accessorKey: "createdAt", header: "Created", cell: ({ row }) => formatDateTime(row.original.createdAt) },
     ...(data?.mode === "sources" ? [{ id: "documents", header: "Documents", cell: ({ row }: { row: { original: ContactRelatedRow } }) => <Button type="button" variant="outline" size="sm" onClick={() => { setSourceId(row.original.id); setPagination({ pageIndex: 0, pageSize: 10 }) }}>View documents<ArrowUpRight className="size-4" aria-hidden="true" /></Button> }] : []),
   ]
   // eslint-disable-next-line react-hooks/incompatible-library
-  const table = useReactTable({ data: data?.items ?? [], columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data?.total ?? 0,
+  const table = useReactTable({ getRowId: row => row.id, data: data?.items ?? [], columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data?.total ?? 0,
     state: { pagination }, onPaginationChange: updater => setPagination(previous => { const next = typeof updater === "function" ? updater(previous) : updater; return previous.pageSize !== next.pageSize ? { ...next, pageIndex: 0 } : next }),
   })
   return <Section title="Related records" icon={Files} description="Only records you can access are shown. Saved commercial documents use their saved customer identities. Viewing a contact does not grant access to its sales or financial records." actions={<Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => setRevision(value => value + 1)}><RefreshCw className="size-4" aria-hidden="true" />Refresh</Button>}>
     <div className="flex flex-wrap items-center gap-3">
       <DropdownSelect label="Related record type" value={kind} options={(data?.groups ?? [kind]).map(value => ({ value, label: labels[value] }))} onValueChange={value => choose(value as ContactRelatedKind)} disabled={loading || !data?.groups.length} />
       {sourceId && <Button type="button" variant="ghost" onClick={() => { setSourceId(""); setPagination({ pageIndex: 0, pageSize: 10 }) }}><ArrowLeft className="size-4" aria-hidden="true" />Back to sources</Button>}
-      {data && <span className="text-sm text-muted-foreground">{data.sourceTitle || (data.mode === "sources" ? kind === "receipts" ? "Choose a payment to view its issued receipts." : "Choose an order to view its issued documents." : labels[kind])}</span>}
+      {(data?.sourceTitle || data?.mode === "sources") && <span className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+        {data.sourceTitle || (kind === "receipts" ? "Choose a payment to view its issued receipts." : "Choose an order to view its issued documents.")}
+      </span>}
     </div>
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {!loading && data?.groups.length === 0 ? <p className="text-sm text-muted-foreground">No related record sections are available with your current access.</p> : <>
-      <DataTable table={table} loading={loading} emptyMessage="No accessible related records found." />
+      <DataTable key={`${kind}:${sourceId}`} table={table} loading={loading} emptyMessage="No accessible related records found."
+        responsive={{
+          label: labels[kind], rowLabel: row => row.title, stackedFields: "rows",
+          widths: { compact: 680, full: 1024 },
+          columns: {
+            title: { placement: "title" }, status: { placement: "badge" },
+            context: { placement: "detail" }, createdAt: { placement: "detail" },
+          },
+        }} />
       {sourceId ? <Pagination resolved={!error && !!data} page={pagination.pageIndex + 1} pageSize={10} total={data?.total ?? 0} totalPages={data?.totalPages} loading={loading} onPageChange={page => setPagination({ pageIndex: page - 1, pageSize: 10 })} /> : <TablePagination resolved={!error && !!data} table={table} totalRows={data?.total ?? 0} loading={loading} />}
     </>}
   </Section>

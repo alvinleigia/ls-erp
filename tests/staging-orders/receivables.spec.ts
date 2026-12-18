@@ -40,6 +40,7 @@ test('hosted receivables: schedule, payments, reversals, isolation and mobile UI
     const path = `/api/sales-orders/${order.id}/receivables`, page = await admin.newPage(), browserErrors: string[] = []
     page.on('pageerror', error => browserErrors.push(error.message))
     await page.goto(`/sales-orders/${order.id}`)
+    await page.getByRole('tab', { name: 'Payments', exact: true }).click()
     const section = page.getByRole('region', { name: 'Receivables', exact: true })
     await section.getByRole('button', { name: 'Open receivables', exact: true }).click()
     await page.getByLabel('Order consideration · INR 100.00', { exact: true }).fill('2026-01-01')
@@ -65,11 +66,14 @@ test('hosted receivables: schedule, payments, reversals, isolation and mobile UI
     await page.setViewportSize({ width: 390, height: 844 })
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
     await section.screenshot({ path: test.info().outputPath('receivables-mobile.png'), animations: 'disabled' })
-    await section.getByRole('button', { name: 'Correct or refund', exact: true }).click()
+    await section.getByRole('tab', { name: 'Payment history' }).click()
+    await section.getByRole('button', { name: /^Actions for Payment QA-/ }).click()
+    await page.getByRole('menuitem', { name: 'Correct or refund', exact: true }).click()
     await page.getByLabel('Reason', { exact: true }).fill('QA duplicate entry correction')
     await page.getByRole('dialog').screenshot({ path: test.info().outputPath('reversal-mobile.png'), animations: 'disabled' })
     await page.getByRole('button', { name: 'Confirm reversal', exact: true }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
+    await section.getByRole('button', { name: /^Show details for Payment QA-/ }).click()
     await expect(section).toContainText('Entry corrected')
     current = await json(admin, path); expect(current.outstanding).toBe('120')
     const full = { ...payload, version: 3, amount: '120', requestKey: randomUUID() }

@@ -24,8 +24,14 @@ for (const mode of ["disabled", "denied", "readonly", "editor"] as const) {
     else await expect(page.getByRole("button", { name: "New category" })).toBeEnabled()
     await page.getByRole("row").filter({ hasText: "Test category" }).getByRole("button", { name: "Record actions" }).click()
     await expect(page.getByRole("menuitem", { name: "Delete", exact: true })).toBeDisabled()
-    if (mode === "readonly") await expect(page.getByRole("menuitem", { name: "Edit", exact: true })).toBeDisabled()
-    else {
+    if (mode === "readonly") {
+      await expect(page.getByRole("menuitem", { name: "Edit", exact: true })).toBeDisabled()
+      await page.keyboard.press("Escape")
+      await page.setViewportSize({ width: 360, height: 800 })
+      await page.getByRole("list", { name: "Categories" }).getByRole("button", { name: "Record actions" }).click()
+      await expect(page.getByRole("menuitem", { name: "Edit", exact: true })).toBeDisabled()
+      await expect(page.getByRole("menuitem", { name: "Delete", exact: true })).toBeDisabled()
+    } else {
       await page.getByRole("menuitem", { name: "Edit", exact: true }).click()
       await expect(page.locator("#cat-status")).toBeDisabled()
       await expect(page.getByRole("button", { name: "Save changes" })).toBeEnabled()

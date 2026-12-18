@@ -41,7 +41,7 @@ export function Filters({ children, activeCount = 0, onReset, label = "Filters" 
 }
 
 export function TableToolbar<T>({ showSearch = true, table, searchPlaceholder = "Search…", children }: { table: Table<T>; searchPlaceholder?: string; showSearch?: boolean; showColumnToggle?: boolean; children?: ReactNode }) {
-  return <div className="flex flex-wrap items-center gap-2">{showSearch && <div className="relative min-w-0 basis-full sm:basis-56 sm:flex-1"><Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden="true" /><Input aria-label={searchPlaceholder} className="pl-9" placeholder={searchPlaceholder} value={String(table.getState().globalFilter ?? "")} onChange={event => table.setGlobalFilter(event.target.value)} /></div>}{children}</div>
+  return <div className="flex flex-wrap items-center gap-2">{showSearch && <div className="relative min-w-0 basis-full sm:basis-56 sm:flex-1"><Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden="true" /><Input aria-label={searchPlaceholder} className="pl-9 placeholder-shown:text-ellipsis" placeholder={searchPlaceholder} value={String(table.getState().globalFilter ?? "")} onChange={event => table.setGlobalFilter(event.target.value)} /></div>}{children}</div>
 }
 
 

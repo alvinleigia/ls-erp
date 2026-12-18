@@ -72,6 +72,18 @@ the Chrome executable path if Chrome is installed elsewhere.
 References: [Playwright authentication](https://playwright.dev/docs/auth) and
 [connecting over CDP](https://playwright.dev/docs/api/class-browsertype#browser-type-connect-over-cdp).
 
+## Responsive lists and payments
+
+Run `npx.cmd playwright test --config playwright.responsive-table.config.ts` to
+check the shared table, CRM, sales documents, orders, payments, property and
+inventory together. This starts the isolated preview at `http://127.0.0.1:3012`
+and uses intercepted sample data. No login or database is required.
+
+Inspect the desktop, tablet and phone screenshots in
+`test-results/responsive-table`. The suite checks visible balances, actions and
+filters. Verifying stored payments or a hosted deployment requires a separate
+environment check.
+
 ## Setup verification
 
 On 2026-09-27, the dedicated Chrome launcher successfully connected on port 9223

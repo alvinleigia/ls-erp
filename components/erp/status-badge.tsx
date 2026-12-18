@@ -21,6 +21,7 @@ const statusTones = new Map<string, Tone>([
   ...["PENDING", "IN_PROGRESS", "DRAFT", "UNDER_REVIEW", "REVIEW_REQUIRED", "CHANGES_REQUIRED", "DUPLICATE", "REVIEW"].map(code => [code, "warning"] as const),
   ...["CANCELED", "CANCELLED", "REJECTED", "REVOKED", "OVERDUE", "EXPIRED", "INVALID", "FAILED", "LOST"].map(code => [code, "danger"] as const),
   ["NO_SHOW", "secondary"],
+  ["AVAILABLE", "success"], ["RESERVED", "warning"], ["ALLOCATED", "engaged"], ["SOLD", "secondary"],
 ])
 
 const chartTone: Record<Tone, string> = {
@@ -39,8 +40,9 @@ export function statusColor(status: string, surface: "chart" | "calendar" = "cha
   return surface === "calendar" ? calendarTone[tone] : chartTone[tone]
 }
 
-export function StatusBadge({ status, children }: { status?: string | null; children: ReactNode }) {
-  const tone = statusTones.get(status ?? "") ?? "neutral"
+export function StatusBadge({ status, tone = statusTones.get(status ?? "") ?? "neutral", children }: {
+  status?: string | null; tone?: Tone; children: ReactNode
+}) {
   return <span data-tone={tone} className={cn("inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-xs font-medium [overflow-wrap:anywhere]", tones[tone])}>
     {children}
   </span>

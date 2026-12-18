@@ -234,8 +234,8 @@ export default function InventorySuppliersPage() {
           </div>
         ),
       },
-      { accessorKey: "phone", meta: { label: "Phone" }, header: "Phone" },
-      { accessorKey: "city", meta: { label: "City" }, header: "City" },
+      { accessorKey: "phone", meta: { label: "Phone" }, header: "Phone", cell: ({ row }) => row.original.phone || "—" },
+      { accessorKey: "city", meta: { label: "City" }, header: "City", cell: ({ row }) => row.original.city || "—" },
       { accessorKey: "leadTimeDays", meta: { label: "Lead days" }, header: "Lead days" },
       {
         accessorKey: "status",
@@ -272,6 +272,7 @@ export default function InventorySuppliersPage() {
   )
 
   const table = useReactTable({
+    getRowId: row => row.id,
     data: items,
     columns,
     state: { sorting, pagination, globalFilter: search },
@@ -306,7 +307,15 @@ export default function InventorySuppliersPage() {
 
       <Surface>
       <TableToolbar table={table} searchPlaceholder="Search suppliers"><Select aria-label="Status filter" value={statusFilter} onValueChange={value => { setStatusFilter(value); setPagination(prev => ({ ...prev, pageIndex: 0 })) }}><option value="all">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></Select><Button type="button" variant="outline" disabled={loading} onClick={() => void loadItems()}>Refresh</Button></TableToolbar>
-      <DataTable table={table} loading={loading} emptyMessage="No suppliers found." />
+      <DataTable table={table} loading={loading} emptyMessage="No suppliers found."
+        responsive={{
+          label: "Suppliers", rowLabel: row => row.name, stackedFields: "rows",
+          widths: { compact: 640, full: 900 },
+          columns: {
+            name: { placement: "title", mobileHeader: true }, leadTimeDays: { numeric: true },
+            status: { placement: "badge" }, actions: { placement: "action" },
+          },
+        }} />
       <TablePagination table={table} totalRows={totalRows} loading={loading} />
       </Surface>
 

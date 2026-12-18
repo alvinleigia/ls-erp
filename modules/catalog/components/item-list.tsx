@@ -3,6 +3,7 @@ import { useListState } from "@/components/erp/list-navigation"
 import * as React from "react"
 import Link from "@/platform/access/link"
 import { getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table"
+import { StatusBadge } from "@/components/erp/status-badge"
 import { DataTable } from "@/components/data-table"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -30,9 +31,16 @@ export function CatalogList({ extensionKey, contextId, newHref = "/catalog/new",
     { accessorKey: "code", header: "Code", cell: ({ row }) => <Link className="underline" href={`/catalog/${row.original.id}`}>{row.original.displayCode === undefined ? row.original.code : row.original.displayCode || "—"}</Link> },
     { accessorKey: "name", header: "Name", cell: ({ row }) => <Link className="underline" href={`/catalog/${row.original.id}`}>{row.original.displayName || row.original.name}</Link> }, { accessorKey: "kind", header: "Kind", cell: ({ row }) => catalogKindLabels[row.original.kind] || row.original.kind },
     { accessorKey: "price", header: "Price", cell: ({ row }) => row.original.price === null ? "Price not set" : formatDecimalCurrency(row.original.price, row.original.currency, display) },
-    { accessorKey: "availability", header: "Availability", cell: ({ row }) => <><span>{catalogAvailabilityLabels[row.original.reservationState || row.original.availability] || row.original.availability}</span>{!row.original.reservationState && row.original.reservationBlockedReason && <p className="text-xs text-muted-foreground">Launch not open</p>}</> },
+    { accessorKey: "availability", header: "Availability", cell: ({ row: { original: item } }) => {
+      const state = item.reservationState || item.availability
+      const blocked = !item.reservationState && item.reservationBlockedReason
+      return <div className="space-y-1">
+        <StatusBadge status={state} tone={blocked ? "neutral" : undefined}>{catalogAvailabilityLabels[state] || item.availability}</StatusBadge>
+        {blocked && <p className="text-xs text-muted-foreground">Launch not open</p>}
+      </div>
+    } },
   ], [display])
-  const table = useReactTable({ data: data.items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data.total,
+  const table = useReactTable({ getRowId: row => row.id, data: data.items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data.total,
     state: { pagination: { pageIndex: query.page - 1, pageSize: query.pageSize } },
     onPaginationChange: updater => setQuery(previous => { const next = typeof updater === "function" ? updater({ pageIndex: previous.page - 1, pageSize: previous.pageSize }) : updater; return { ...previous, page: next.pageSize !== previous.pageSize ? 1 : next.pageIndex + 1, pageSize: next.pageSize } }),
   })
@@ -49,8 +57,18 @@ export function CatalogList({ extensionKey, contextId, newHref = "/catalog/new",
     }, 150)
     return () => { clearTimeout(timer); controller.abort() }
   }, [query, revision, extensionKey, contextId])
-  return <div className={embedded ? "space-y-5" : pageClass}><AccessPageHeader title={embedded ? "Units" : "Sales catalog"} description="Products and uniquely identified units. Availability is managed explicitly." actions={data.canCreate && <><Button asChild variant="outline"><Link href="/catalog/import">Import items</Link></Button><Button asChild><Link href={newHref}>New item</Link></Button></>} />
-    <Surface><div className="flex flex-wrap gap-3"><Input className="min-w-0 flex-1 basis-48" aria-label="Search catalog" placeholder="Search number, unit code, project or name..." value={query.q} onChange={e => setQuery({ ...query, q: e.target.value, page: 1 })} /><Select aria-label="Catalog status" value={query.archived} onValueChange={archived => setQuery({ ...query, archived, page: 1 })}><option value="false">Active</option><option value="true">Archived</option></Select><Select aria-label="Availability" value={query.availability} onValueChange={availability => setQuery({ ...query, availability, page: 1 })}><option value="">All availability</option><option value="AVAILABLE">Available</option><option value="UNAVAILABLE">Unavailable</option><option value="SOLD">Sold</option><option value="RESERVED">Reserved</option><option value="ALLOCATED">Allocated</option></Select><Button variant="outline" onClick={() => setRevision(v => v + 1)}>Refresh</Button></div>
-      {error && <p role="alert" className="text-destructive">{error}</p>}<DataTable table={table} loading={loading} emptyMessage="No catalog items found." /><TablePagination table={table} totalRows={data.total} loading={loading} />
+  const title = embedded ? "Units" : "Sales catalog"
+  return <div className={embedded ? "space-y-5" : pageClass}><AccessPageHeader title={title} description="Products and uniquely identified units. Availability is managed explicitly." actions={data.canCreate && <><Button asChild variant="outline"><Link href="/catalog/import">Import items</Link></Button><Button asChild><Link href={newHref}>New item</Link></Button></>} />
+    <Surface><div className="flex flex-wrap gap-3"><Input className="min-w-0 flex-1 basis-full placeholder-shown:text-ellipsis sm:basis-48" aria-label="Search catalog" placeholder="Search number, unit code, project or name..." value={query.q} onChange={e => setQuery({ ...query, q: e.target.value, page: 1 })} /><Select aria-label="Catalog status" value={query.archived} onValueChange={archived => setQuery({ ...query, archived, page: 1 })}><option value="false">Active</option><option value="true">Archived</option></Select><Select aria-label="Availability" value={query.availability} onValueChange={availability => setQuery({ ...query, availability, page: 1 })}><option value="">All availability</option><option value="AVAILABLE">Available</option><option value="UNAVAILABLE">Unavailable</option><option value="SOLD">Sold</option><option value="RESERVED">Reserved</option><option value="ALLOCATED">Allocated</option></Select><Button variant="outline" onClick={() => setRevision(v => v + 1)}>Refresh</Button></div>
+      {error && <p role="alert" className="text-destructive">{error}</p>}
+      <DataTable table={table} loading={loading} emptyMessage="No catalog items found."
+        responsive={{
+          label: title, rowLabel: row => row.displayName || row.name, stackedFields: "rows",
+          columns: {
+            name: { placement: "title" }, code: { placement: "subtitle" },
+            price: { numeric: true }, availability: { placement: "badge" },
+          },
+        }} />
+      <TablePagination table={table} totalRows={data.total} loading={loading} />
     </Surface></div>
 }

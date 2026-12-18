@@ -23,6 +23,7 @@ test('collect known amounts, then confirm pending extras on desktop and mobile w
     await expect(charges.getByRole('button')).toHaveCount(0)
     await page.getByRole('button', { name: 'Open receivables', exact: true }).click()
     await page.getByRole('button', { name: 'Confirm schedule', exact: true }).click()
+    await charges.locator('summary').first().click()
     await expect(charges.getByRole('button')).toHaveCount(2)
     await page.getByRole('button', { name: 'Record payment', exact: true }).click()
     const dialog = page.getByRole('dialog')
@@ -47,6 +48,7 @@ test('collect known amounts, then confirm pending extras on desktop and mobile w
       { category: 'CONSIDERATION', amount: '100', paid: '30', outstanding: '70' },
       { category: 'MAINTENANCE', amount: '25.5', paid: '0', outstanding: '25.5' },
     ])
+    await page.getByText('Balances by category', { exact: true }).click()
     await expect(page.getByRole('table', { name: 'Balances by category' })).toContainText('Sale consideration')
     await page.setViewportSize({ width: 390, height: 844 })
     await charges.getByRole('button', { name: 'Confirm amount for Documentation', exact: true }).click()
@@ -75,8 +77,9 @@ test('collect known amounts, then confirm pending extras on desktop and mobile w
     await dialog.getByRole('button', { name: 'Go back', exact: true }).click()
     expect((await json(context, endpoint)).account.version).toBe(4)
     await page.getByRole('tab', { name: 'Schedule', exact: true }).click()
-    const dates = page.getByRole('button', { name: 'Manage dates for Maintenance' })
+    const dates = page.getByRole('button', { name: /^Actions for Maintenance/ })
     await dates.click()
+    await page.getByRole('menuitem', { name: 'Manage dates' }).click()
     await dialog.getByLabel('New due date').fill('2099-02-01')
     await expect(dialog.getByRole('button', { name: 'Confirm reschedule' })).toBeDisabled()
     await dialog.getByLabel('Reason or agreement reference').fill('Approved new milestone')
@@ -86,6 +89,7 @@ test('collect known amounts, then confirm pending extras on desktop and mobile w
     await expect(page.getByText('Approved new milestone')).toBeVisible()
     await page.setViewportSize({ width: 390, height: 844 })
     await dates.click()
+    await page.getByRole('menuitem', { name: 'Manage dates' }).click()
     await dialog.getByRole('button', { name: 'Expected payment', exact: true }).click()
     await dialog.getByLabel('Expected payment date').fill('2099-03-01')
     await dialog.getByLabel('Reason or agreement reference').fill('Customer called')
@@ -115,6 +119,7 @@ test('collect known amounts, then confirm pending extras on desktop and mobile w
     await expect(dialog.getByText(/Confirmed receivables/)).toContainText('100.00')
     await dialog.getByRole('button', { name: 'Confirm schedule' }).click()
     await expect(dialog).toHaveCount(0)
+    await charges.locator('summary').first().click()
     await page.getByRole('button', { name: 'Revise estimate for Filing fee' }).click()
     await dialog.getByLabel('New estimate (INR)').fill('21')
     await dialog.getByLabel('Reason for estimate revision').fill('Updated estimate')
@@ -165,7 +170,7 @@ test('collect known amounts, then confirm pending extras on desktop and mobile w
     await dialog.getByLabel('Reason for schedule change').fill('Historical opening')
     await dialog.getByRole('button',{name:'Confirm schedule'}).click()
     await expect(dialog).toHaveCount(0)
-    await expect(page.getByRole('row').filter({hasText:'Legacy booking'})).toBeVisible()
+    await expect(page.getByRole('list', { name: 'Payment schedule' }).getByRole('listitem').filter({hasText:'Legacy booking'})).toBeVisible()
   } finally { await context.close(); await f.db.end() }
 })
 test('change a percentage quotation to exact amounts and fill the last balance', async ({browser})=>{

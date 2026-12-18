@@ -1,4 +1,5 @@
 import { categoryLabels, extraCategories, type CategoryBalance, type ReceivableCategory } from "@/types/receivables"
+import { PaymentTable } from "./payment-table"
 import { FormField } from "@/components/form-field"
 
 export function ChargeCategory({ id, value, disabled, onChange }: {
@@ -14,16 +15,19 @@ export function ChargeCategory({ id, value, disabled, onChange }: {
 
 export function CategorySummary({ balances, money }: { balances: CategoryBalance[]; money: (n: string) => string }) {
   if (!balances.some(row => row.category !== "UNCLASSIFIED")) return null
-  return <div className="overflow-x-auto">
-    <table className="erp-table">
-      <caption className="pb-3 text-left font-medium">Balances by category</caption>
-      <thead><tr><th>Category</th><th>Known total</th><th>Net received</th><th>Outstanding</th></tr></thead>
-      <tbody>{balances.map(row => <tr key={row.category}>
-        <td>{categoryLabels[row.category]}</td>
-        <td className="whitespace-nowrap">{money(row.amount)}</td>
-        <td className="whitespace-nowrap">{money(row.paid)}</td>
-        <td className="whitespace-nowrap">{money(row.outstanding)}</td>
-      </tr>)}</tbody>
-    </table>
-  </div>
+  return <details className="text-sm">
+    <summary className="cursor-pointer py-2 font-medium">Balances by category</summary>
+    <PaymentTable rows={balances} rowId={row => row.category}
+      responsive={{
+        label: "Balances by category", rowLabel: row => categoryLabels[row.category],
+        columns: { category: { placement: "title" }, amount: { numeric: true }, paid: { numeric: true }, outstanding: { numeric: true } },
+      }}
+      columns={[
+        { id: "category", header: "Category", cell: ({ row }) => categoryLabels[row.original.category] },
+        { id: "amount", header: "Known total", cell: ({ row }) => money(row.original.amount) },
+        { id: "paid", header: "Net received", cell: ({ row }) => money(row.original.paid) },
+        { id: "outstanding", header: "Outstanding", cell: ({ row }) => <strong>{money(row.original.outstanding)}</strong> },
+      ]}
+    />
+  </details>
 }
