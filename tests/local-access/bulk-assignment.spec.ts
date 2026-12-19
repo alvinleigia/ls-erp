@@ -35,6 +35,7 @@ test("shared bulk assignment clears page selections and handles review, stale ro
     const writes: number[] = []
     await page.route("**/api/crm/enquiries/assign", async route => { await new Promise(resolve => setTimeout(resolve, 350)); await route.continue() })
     page.on("request", request => { if (request.method() === "POST" && new URL(request.url()).pathname === "/api/crm/enquiries/assign") writes.push(request.postDataJSON().records.length) })
+    await page.setViewportSize({width:1740,height:980})
     await page.goto("/crm/enquiries")
     await expect(page.getByRole("link", { name: "Bulk enquiry 23", exact: true })).toBeVisible()
     await expectSelectionHidden(page)

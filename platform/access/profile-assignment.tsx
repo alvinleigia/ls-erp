@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { defaultRecordRules } from "./rules"
 
 import * as React from "react"
@@ -18,14 +19,13 @@ export function ProfileAssignmentEditor({ onClose, onSaved, user }: { onClose: (
   const [saving, setSaving] = React.useState(false), [error, setError] = React.useState("")
   const [revision, reload] = React.useReducer(value => value + 1, 0)
   const [conflict, setConflict] = React.useState(false), [denied, setDenied] = React.useState(false)
-  React.useEffect(() => {
-    const controller = new AbortController(); setCurrent(null); setRoleIds([]); setError(""); setConflict(false); setDenied(false)
-    if (userId) fetch(`/api/access/users/${userId}`, { cache: "no-store", signal: controller.signal }).then(async response => {
-      const data = await response.json(); if (controller.signal.aborted) return; if (!response.ok) throw new Error(data.error || "Unable to load access settings.")
-      if (!controller.signal.aborted) { setCurrent(data); setRoleIds(data.accessAssignments.map((item: Assignment["accessAssignments"][number]) => item.roleId)); setScopes({ rules: data.accessPolicy.rules }) }
-    }).catch(error => { if (!controller.signal.aborted) setError(error.message) })
-    return () => controller.abort()
-  }, [userId, revision])
+  React.useEffect(() => startRequest(signal => {
+    setCurrent(null); setRoleIds([]); setError(""); setConflict(false); setDenied(false)
+    if (userId) fetch(`/api/access/users/${userId}`, { cache: "no-store", signal }).then(async response => {
+      const data = await response.json(); if (signal.aborted) return; if (!response.ok) throw new Error(data.error || "Unable to load access settings.")
+      if (!signal.aborted) { setCurrent(data); setRoleIds(data.accessAssignments.map((item: Assignment["accessAssignments"][number]) => item.roleId)); setScopes({ rules: data.accessPolicy.rules }) }
+    }).catch(error => { if (!signal.aborted) setError(error.message) })
+  }), [userId, revision])
   const eligible = current?.id === userId && ["STAFF", "MANAGER"].includes(current.role)
   return <DraftPanel key={`${current?.id || "loading"}:${current?.accessPolicy.version ?? revision}`} title="Assign access profiles" description="Combine module profiles, then set the user's record visibility. Profiles grant actions; record limits apply separately to each action." fingerprint={{ userId, roleIds, scopes }} saving={saving} disabled={!eligible || conflict || denied} error={error} footerActions={userId && <button type="button" disabled={saving} className="text-sm underline" onClick={reload}>Reload saved access</button>} onClose={onClose} onSubmit={async () => {
     if (!current || current.id !== userId) return

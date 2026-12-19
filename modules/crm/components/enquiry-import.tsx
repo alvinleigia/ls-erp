@@ -6,7 +6,9 @@ import * as React from "react"
 import { useCreationOfficeSnapshot } from "@/platform/companies/creation-snapshot"
 import { useTerminology } from "@/platform/terminology/provider"
 import { importFieldLabel } from "../import-labels"
-import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"
+import { type ColumnDef, getCoreRowModel } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import { Upload, Download, CheckCircle2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -50,14 +52,13 @@ export function EnquiryImport() {
   const fileInput = React.useRef<HTMLInputElement>(null)
   const handleError = (e: unknown) => setError(e instanceof Error ? e.message : "Unable to complete this request.")
   const refreshHistory = React.useCallback(async (page = historyPage) => { setHistory(await request<History>(`${endpoint}?page=${page}&pageSize=10`)) }, [historyPage])
-  React.useEffect(() => {
-    const controller = new AbortController()
+  React.useEffect(() => startRequest(signal => {
     setHistoryLoading(true)
-    request<History>(`${endpoint}?page=${historyPage}&pageSize=10`, { signal: controller.signal }).then(data => { if (!controller.signal.aborted) setHistory(data) }).catch(error => { if (!controller.signal.aborted) setError(error.message) }).finally(() => { if (!controller.signal.aborted) setHistoryLoading(false) })
-    return () => controller.abort()
-  }, [historyPage])
-  async function open(id: string, page = 1, filter = "all", size = 20) {
-    const data = await request<Batch>(`${endpoint}/${id}?page=${page}&pageSize=${size}&result=${filter}`)
+    request<History>(`${endpoint}?page=${historyPage}&pageSize=10`, { signal }).then(data => { if (!signal.aborted) setHistory(data) }).catch(error => { if (!signal.aborted) setError(error.message) }).finally(() => { if (!signal.aborted) setHistoryLoading(false) })
+  }), [historyPage])
+  async function open(id: string, page = 1, filter = "all", size = 20, signal?: AbortSignal) {
+    const data = await request<Batch>(`${endpoint}/${id}?page=${page}&pageSize=${size}&result=${filter}`, { signal })
+    if (signal?.aborted) return data
     setBatch(data); setConfig(data.config); setResult(filter)
     const url = new URL(window.location.href); url.searchParams.set("batch", id)
     window.history.replaceState(null, "", url)
@@ -66,8 +67,10 @@ export function EnquiryImport() {
   React.useEffect(() => {
     stopped.current = false
     const id = new URLSearchParams(window.location.search).get("batch")
-    if (id) open(id).catch(handleError)
-    return () => { stopped.current = true }
+    const stop = startRequest(signal => {
+      if (id) open(id, 1, "all", 20, signal).catch(error => { if (!signal.aborted) handleError(error) })
+    })
+    return () => { stop(); stopped.current = true }
   }, [])
   async function act(work: () => Promise<void>) {
     setBusy(true); setError("")
@@ -116,7 +119,7 @@ export function EnquiryImport() {
     { id: "errors", header: "What to correct", cell: ({ row }) => <div className="min-w-52 max-w-md whitespace-normal text-sm">{row.original.errors.map((e, i) => <p key={i}><span className="font-medium">{e.field}:</span> {e.message}</p>)}</div> },
     ...(headers || []).flatMap((h, index) => importReportColumns.includes(h) ? [] : [{ id: `column-${h}`, header: h, cell: ({ row }: { row: { original: Row } }) => <span className="block max-w-64 truncate" title={row.original.values[index]}>{row.original.values[index]}</span> }]),
   ], [headers])
-  const table = useReactTable({ data: batch?.items || [], columns, getCoreRowModel: getCoreRowModel(), manualPagination: true })
+  const table = useDataTable({ data: batch?.items || [], columns, getCoreRowModel: getCoreRowModel(), manualPagination: true })
   const ready = batch?.counts.READY || 0, failed = (batch?.counts.INVALID || 0) + (batch?.counts.DUPLICATE || 0)
   const totalRows = Object.values(batch?.counts || {}).reduce((sum, n) => sum + n, 0)
   const defaults = (batch?.fields || []).filter(f => f.allowDefault)

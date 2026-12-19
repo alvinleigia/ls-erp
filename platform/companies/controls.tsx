@@ -3,7 +3,8 @@ import { useListState } from "@/components/erp/list-navigation"
 import * as React from "react"
 import Link from "next/link"
 import { useListRouter as useRouter } from "@/components/erp/list-navigation"
-import { getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table"
+import { getCoreRowModel, type ColumnDef } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
 import { DataTable } from "@/components/data-table"
 import { FormField } from "@/components/form-field"
 import { Button } from "@/components/ui/button"
@@ -43,10 +44,9 @@ export function CompanyStructureList({ kind }: { kind: Kind }) {
     { accessorKey: "name", header: path.singular, meta: { label: path.singular }, cell: ({ row }) => <Link href={`${path.page}/${row.original.id}`} className="underline">{row.original.name}</Link> },
     { accessorKey: "code", header: "Code", meta: { label: "Code" } },
     { id: "parent", header: kind === "company" ? "Parent company" : "Company", meta: { label: kind === "company" ? "Parent company" : "Company" }, cell: ({ row }) => ("company" in row.original ? row.original.company.name : row.original.parent?.name) || "Independent company" },
-    { id: "status", header: "Status", meta: { label: "Status" }, cell: ({ row }) => row.original.archived ? "Archived" : row.original.isInitial ? "Active Â· Initial" : "Active" },
+    { id: "status", header: "Status", meta: { label: "Status" }, cell: ({ row }) => row.original.archived ? "Archived" : row.original.isInitial ? "Active · Initial" : "Active" },
   ], [kind, path])
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const table = useReactTable({ data: data.items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data.total, state: { pagination: { pageIndex: query.page - 1, pageSize: query.pageSize } }, onPaginationChange: updater => setQuery(previous => { const next = typeof updater === "function" ? updater({ pageIndex: previous.page - 1, pageSize: previous.pageSize }) : updater; return { ...previous, page: next.pageSize !== previous.pageSize ? 1 : next.pageIndex + 1, pageSize: next.pageSize } }) })
+  const table = useDataTable({ data: data.items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data.total, state: { pagination: { pageIndex: query.page - 1, pageSize: query.pageSize } }, onPaginationChange: updater => setQuery(previous => { const next = typeof updater === "function" ? updater({ pageIndex: previous.page - 1, pageSize: previous.pageSize }) : updater; return { ...previous, page: next.pageSize !== previous.pageSize ? 1 : next.pageIndex + 1, pageSize: next.pageSize } }) })
   return <div className={pageClass}>
     <PageHeader title="Companies and offices" description="Define your operating companies, subsidiaries and their offices." backHref="/settings" actions={<Button asChild><Link href={`${path.page}/new`}>New {kind}</Link></Button>}  help={<div><p className="font-medium">Business structure</p>This directory defines your business structure. Office membership, record permissions and employee workplace assignments are configured separately.</div>}/>
     <nav aria-label="Company structure" className="flex gap-2"><Button asChild variant={kind === "company" ? "default" : "outline"}><Link href="/settings/companies">Companies</Link></Button><Button asChild variant={kind === "office" ? "default" : "outline"}><Link href="/settings/offices">Offices</Link></Button></nav>

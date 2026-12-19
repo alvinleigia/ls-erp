@@ -7,7 +7,9 @@ import { BalanceTotals } from "./balance-totals"
 import { AttributionFilters, emptyAttributionFilters } from "@/platform/collaborators/report-controls"
 import { attributionQuery, type AttributionFilter } from "@/platform/collaborators/report-validation"
 import { useEffect, useMemo, useState } from "react"
-import { getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table"
+import { getCoreRowModel, type ColumnDef } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import { DataTable } from "@/components/data-table"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
@@ -66,18 +68,18 @@ export function ReceivableOverviewPage() {
   const [data, setData] = useState(empty), [error, setError] = useState(""), [loading, setLoading] = useState(true), [refresh, setRefresh] = useState(0)
   const attributionParams = new URLSearchParams(attributionQuery(attribution)).toString()
   const choiceParams = new URLSearchParams({ ...attributionQuery(attribution), recordQuery: q, status, ...(category ? { category } : {}), ...(currency ? { currency } : {}) }).toString()
-  useEffect(() => {
-    const controller = new AbortController(); setLoading(true); setError(""); setData(empty)
+  useEffect(() => startRequest(signal => {
+    setLoading(true); setError(""); setData(empty)
     const timer = setTimeout(async () => {
       try {
         const [field, order] = sort.split(":"), query = new URLSearchParams({ ...Object.fromEntries(new URLSearchParams(attributionParams)), q, status, sort: field, order, page: String(pagination.pageIndex + 1), pageSize: String(pagination.pageSize), ...(category ? { category } : {}), ...(currency ? { currency } : {}) })
-        const response = await fetch(`/api/receivables?${query}`, { cache: "no-store", signal: controller.signal }), body = await response.json()
+        const response = await fetch(`/api/receivables?${query}`, { cache: "no-store", signal }), body = await response.json()
         if (!response.ok) throw Error(body.error || "Unable to load receivables.")
-        if (!controller.signal.aborted) setData(body)
-      } catch (e) { if (!controller.signal.aborted) setError((e as Error).message) } finally { if (!controller.signal.aborted) setLoading(false) }
+        if (!signal.aborted) setData(body)
+      } catch (e) { if (!signal.aborted) setError((e as Error).message) } finally { if (!signal.aborted) setLoading(false) }
     }, 150)
-    return () => { clearTimeout(timer); controller.abort() }
-  }, [pagination, q, status, category, currency, sort, refresh, attributionParams])
+    return () => clearTimeout(timer)
+  }), [pagination, q, status, category, currency, sort, refresh, attributionParams])
   const resetPage = () => setPagination(p => ({ ...p, pageIndex: 0 }))
   const columns = useMemo<ColumnDef<ReceivableOverviewRow>[]>(() => [
     { id: "title", header: "Order / customer", cell: ({ row }) => <>
@@ -93,7 +95,7 @@ export function ReceivableOverviewPage() {
     { id: "nextDue", header: "Earliest unpaid due date", cell: ({ row }) => row.original.nextDue ? <span className="whitespace-nowrap">{formatDateOnly(row.original.nextDue)}</span> : "—" },
     { id: "status", header: "Status", cell: ({ row }) => <DueStatus order={row.original} today={data.today} /> },
   ], [formatDateOnly, data.today])
-  const table = useReactTable({ data: data.items, columns, getRowId: row => row.orderId, state: { pagination },
+  const table = useDataTable({ data: data.items, columns, getRowId: row => row.orderId, state: { pagination },
     onPaginationChange: setPagination, manualPagination: true, pageCount: Math.max(1, Math.ceil(data.total / pagination.pageSize)),
     getCoreRowModel: getCoreRowModel() })
   const filterCount = Object.keys(attributionQuery(attribution)).length + Number(!!category) + Number(!!currency)

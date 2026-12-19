@@ -139,7 +139,6 @@ export async function PATCH(
       return withRequestId(response, logContext.requestId)
     }
 
-    let nextOrganizationName = currentOrganizationName
     if (hasOrganizationChange) {
       if (authorized.context.mode !== "SUPER_ADMIN") {
         const response = NextResponse.json(
@@ -162,9 +161,6 @@ export async function PATCH(
           logApiRequestSuccess(logContext, 404, { reason: "organization_not_found", tenantId: id })
           return withRequestId(response, logContext.requestId)
         }
-        nextOrganizationName = organization.name
-      } else {
-        nextOrganizationName = null
       }
     }
 

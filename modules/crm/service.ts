@@ -70,6 +70,8 @@ function pageResult<T>(items: T[], total: number, page: number, pageSize: number
 export function createCrmService<Fields extends object = object, Metadata extends object = object, Addons extends object = object>(db: PrismaClient, identity: Pick<CrmActor, "tenantId" | "userId" | "requestId">, extensions: CrmExtensions<Fields, Metadata> = noCrmExtensions as CrmExtensions<Fields, Metadata>, presets: readonly CrmPreset[] = [], install?: (context: CrmServiceContext) => Addons, terms: readonly Term[] = crmTerms, participantPreset?: ParticipantPresetReader) {
   const readTerms = (tx: Tx, actor: { tenantId: string }) => readTermReplacements(tx, actor.tenantId, terms)
   async function run<T>(requirement: Requirement, operation: (tx: Tx, actor: CrmActor) => Promise<T>, lockSecurity: boolean | "exclusive" = false): Promise<T> {
+    const creatingEnquiry = requirement === "enquiries.create"
+    const retryUntil = creatingEnquiry ? Date.now() + 12_000 : 0
     for (let attempt = 0; ; attempt++) {
       try {
         // A page loads several CRM panels concurrently through the small tenant
@@ -92,7 +94,20 @@ export function createCrmService<Fields extends object = object, Metadata extend
         const introductionError = introductionBoundaryError(error); if (introductionError) throw introductionError
         const officeError = officeBoundaryError(error); if (officeError) throw officeError
         const code = (error as { code?: string })?.code
-        if (serializationConflict(error) && attempt < 2) continue
+        if (serializationConflict(error)) {
+          // Only a database-confirmed rollback can be replayed. Parallel enquiry
+          // writers can collide on the same index page even in different tenants.
+          // Wait outside the transaction so retries do not stay in lockstep.
+          if (creatingEnquiry && attempt < 12) {
+            const ceiling = Math.min(80 * 2 ** attempt, 1_600)
+            const delay = Math.ceil(ceiling * (0.5 + Math.random() / 2))
+            if (Date.now() + delay <= retryUntil) {
+              await new Promise(resolve => setTimeout(resolve, delay))
+              continue
+            }
+          } else if (!creatingEnquiry && attempt < 2) continue
+          throw new CrmError(409, "This record changed. Refresh and try again.")
+        }
         if (code === "P2002") {
           // The PostgreSQL driver adapter reports constraint fields in its
           // nested cause rather than Prisma's legacy meta.target location.
@@ -106,7 +121,6 @@ export function createCrmService<Fields extends object = object, Metadata extend
           if (target.includes("enquiryId") && attempt < 2) continue
           throw new CrmError(409, target.includes("enquiryId") ? ["This ", termText("crm.enquiry.singular", "enquiry"), " already has an ", termText("crm.opportunity.singular", "opportunity"), ". Refresh to open it."] : termText("crm.contact.singular", "A contact with this email or phone already exists in this business. Ask your manager if you cannot find it.", "A {label} with this email or phone already exists in this business. Ask your manager if you cannot find it."))
         }
-        if (serializationConflict(error)) throw new CrmError(409, "This record changed. Refresh and try again.")
         throw error
       }
     }

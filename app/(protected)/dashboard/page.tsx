@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { DonutFrame, DonutKey } from "@/components/erp/donut"
 import { statusColor } from "@/components/erp/status-badge"
 import { barTooltip, chartAxis, chartColors, chartGrid, chartTooltip } from "@/components/erp/chart-theme"
@@ -187,9 +188,8 @@ export default function DashboardPage() {
     }
   }, [])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(signal => {
     if (modulesLoading) return
-    const controller = new AbortController()
     const query = new URLSearchParams({ range, ...Object.fromEntries(new URLSearchParams(attributionParams)) })
     if (range === "custom" && appliedCustom?.from && appliedCustom?.to) {
       query.set("startDate", toDateOnlyLocal(appliedCustom.from))
@@ -199,7 +199,7 @@ export default function DashboardPage() {
     setLoading(true)
     setError(null)
 
-    fetch(`/api/dashboard/summary?${query.toString()}`, { cache: "no-store", signal: controller.signal })
+    fetch(`/api/dashboard/summary?${query.toString()}`, { cache: "no-store", signal })
       .then(async (response) => {
         if (!response.ok) {
           const body = (await response.json().catch(() => null)) as { error?: string } | null
@@ -208,22 +208,18 @@ export default function DashboardPage() {
         return (await response.json()) as DashboardSummary
       })
       .then((data) => {
-        if (controller.signal.aborted) return
+        if (signal.aborted) return
         setSummary(data)
       })
       .catch((fetchError) => {
-        if (controller.signal.aborted) return
+        if (signal.aborted) return
         setError(fetchError instanceof Error ? fetchError.message : "Unable to load dashboard")
       })
       .finally(() => {
-        if (controller.signal.aborted) return
+        if (signal.aborted) return
         setLoading(false)
       })
-
-    return () => {
-      controller.abort()
-    }
-  }, [range, appliedCustom, refresh, flags, permissions, modulesLoading, attributionParams])
+  }), [range, appliedCustom, refresh, flags, permissions, modulesLoading, attributionParams])
 
   const rangeText = React.useMemo(() => {
     if (!summary?.range) return ""

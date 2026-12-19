@@ -10,8 +10,9 @@ import {
   SortingState,
   VisibilityState,
   getCoreRowModel,
-  useReactTable,
 } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, MoreHorizontalIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -140,10 +141,10 @@ export default function ServiceCategoriesPage() {
     statusFilter,
   ])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadCategories()
     return () => listRequest.current?.abort()
-  }, [loadCategories])
+  }), [loadCategories])
 
 
   const handlePaginationChange = React.useCallback(
@@ -359,7 +360,7 @@ export default function ServiceCategoriesPage() {
     [canEdit, canArchive, requestDelete, startEdit, formatDate]
   )
 
-  const table = useReactTable({
+  const table = useDataTable({
     data: categories,
     columns,
     state: {

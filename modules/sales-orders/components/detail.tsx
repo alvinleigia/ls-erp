@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { StatusBadge } from "@/components/erp/status-badge"
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
@@ -28,8 +29,10 @@ function OrderDetailBody({ id, renderPanels }: { id: string; renderPanels: (snap
   const { loadAccess, tab, setTab } = useRecordView()!
   const term = useTerminology(), { formatDateTime, formatDateOnly } = useDateFormatter()
   const [row, setRow] = useState<OrderDetail>(), [error, setError] = useState(""), [busy, setBusy] = useState(false), [action, setAction] = useState<"confirm" | "cancel" | null>(null), [reason, setReason] = useState("")
-  const load = useCallback(async (signal?: AbortSignal) => { const data = await orderRequest<OrderDetail>(`/api/sales-orders/${id}`, { signal }); loadAccess(data.recordAccess); setRow(data) }, [id, loadAccess])
-  useEffect(() => { const c = new AbortController(); load(c.signal).catch(e => { if (!c.signal.aborted) setError(e.message) }); return () => c.abort() }, [load])
+  const load = useCallback(async (signal?: AbortSignal) => { const data = await orderRequest<OrderDetail>(`/api/sales-orders/${id}`, { signal }); if (signal?.aborted) return; loadAccess(data.recordAccess); setRow(data) }, [id, loadAccess])
+  useEffect(() => startRequest(signal => {
+    load(signal).catch(e => { if (!signal.aborted) setError(e.message) });
+  }), [load])
   async function transition() {
     if (!row || !action) return
     setBusy(true); setError("")

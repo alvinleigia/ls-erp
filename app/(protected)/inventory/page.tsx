@@ -17,8 +17,9 @@ import {
   ColumnDef,
   SortingState,
   getCoreRowModel,
-  useReactTable,
 } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, MoreHorizontalIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -148,10 +149,10 @@ export default function InventoryProductsPage() {
     } catch { if (!signal.aborted) { setItems([]);setTotalRows(0);setStockContext(null);toast.error("Unable to load records. Please refresh.") } } finally { if (!signal.aborted) setLoading(false) }
   }, [pagination.pageIndex, pagination.pageSize, search, sorting, statusFilter, officeId])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadProducts()
     return () => listRequest.current?.abort()
-  }, [loadProducts])
+  }), [loadProducts])
 
   React.useEffect(() => {
     const loadDependencies = async () => {
@@ -409,7 +410,7 @@ export default function InventoryProductsPage() {
     [formatMoney, openEdit, canEdit, canArchive]
   )
 
-  const table = useReactTable({
+  const table = useDataTable({
     getRowId: row => row.id,
     data: items,
     columns,

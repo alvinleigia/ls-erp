@@ -12,10 +12,11 @@ export function ImageFileInput({ id, value, onChange, maxBytes, accept, disabled
   const input = React.useRef<HTMLInputElement>(null)
   const [original, setOriginal] = React.useState<File | null>(null), [editing, setEditing] = React.useState(false), [preview, setPreview] = React.useState<{ file: File; url: string } | null>(null)
   const [selectionError, setSelectionError] = React.useState("")
-  React.useEffect(() => { if (!value) { if (input.current) input.current.value = ""; setOriginal(null); setEditing(false) } }, [value])
+  if (!value && (original || editing)) { setOriginal(null); setEditing(false) }
+  if (preview && preview.file !== value) setPreview(null)
+  React.useEffect(() => { if (!value && input.current) input.current.value = "" }, [value])
   React.useEffect(() => {
     let cancelled = false, url: string | undefined
-    setPreview(null)
     if (value && ["image/jpeg", "image/png"].includes(value.type)) {
       // Check bounded image headers before asking the browser to decode a thumbnail.
       void import("./image-preparation").then(async ({ imageDimensions }) => {

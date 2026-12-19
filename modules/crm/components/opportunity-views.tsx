@@ -18,7 +18,8 @@ import { Select, Checkbox } from "@/components/erp/controls"
 import { useCurrentResourceAction } from "@/platform/access/view-guard"
 import * as React from "react"
 import Link from "@/platform/access/link"
-import { getCoreRowModel, useReactTable, type ColumnDef, type PaginationState } from "@tanstack/react-table"
+import { getCoreRowModel, type ColumnDef, type PaginationState } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -36,24 +37,25 @@ import { selectClass } from "./record-list"
 function useOpportunityPage(params: string, revision: number) {
   const readTerm = useTerminologyReader()
   const [data, setData] = React.useState<ListResponse<CrmOpportunityRow> | null>(null)
-  const [loading, setLoading] = React.useState(true)
-  const [loadedParams, setLoadedParams] = React.useState("")
+  const [settledRequest, setSettledRequest] = React.useState("")
+  const requestKey = JSON.stringify([params, revision])
+  const loading = settledRequest !== requestKey
   const [error, setError] = React.useState("")
   React.useEffect(() => {
     const controller = new AbortController()
     const timer = setTimeout(async () => {
-      setLoading(true); setError(""); setData(null)
       try {
         const response = await fetch(`/api/crm/opportunities?${params}`, { signal: controller.signal, cache: "no-store" })
         const result = await response.json()
+        if (controller.signal.aborted) return
         if (!response.ok) throw new Error(result.error || readTerm("crm.opportunity.plural", "Unable to load opportunities.", "Unable to load {label}."))
-        setData(result); setLoadedParams(params)
-      } catch (error) { if (!controller.signal.aborted) setError((error as Error).message) }
-      finally { if (!controller.signal.aborted) setLoading(false) }
+        setData(result); setError("")
+      } catch (error) { if (!controller.signal.aborted) { setData(null); setError((error as Error).message) } }
+      finally { if (!controller.signal.aborted) setSettledRequest(requestKey) }
     }, 150)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [readTerm, params, revision])
-  return { data, loading, error, current: loadedParams === params }
+  }, [readTerm, params, requestKey])
+  return { data, loading, error: loading ? "" : error, current: !loading && !error }
 }
 type Moves = { stages: CrmStageRow[]; busy: boolean; move: (record: CrmOpportunityRow, stage: CrmStageRow) => void }
 type Money = { formatMoney: (amount: string, currency: string) => string }
@@ -104,8 +106,7 @@ function OpportunityTable({ params, revision, formatMoney, selection, pagination
     { id: "overdue", header: term("crm.activity.plural", "Overdue activities", "Overdue {label}"), cell: ({ row }) => row.original.overdueActivityCount || "—" },
     { id: "stage", header: "Stage", cell: ({ row }) => <div className="max-w-44"><StageSelect record={row.original} stages={stages} busy={busy} move={move} /></div> },
   ], [formatDate, formatMoney, stages, busy, move, term])
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const table = useReactTable({ getRowId: row => row.id, data: data?.items ?? [], columns: mayAssign && selection.enabled ? [assignmentSelectionColumn<CrmOpportunityRow>(selection, row => ({ id: row.id, version: row.version, label: row.title }), loading || busy || !current), ...columns] : columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data?.total ?? 0, state: { pagination },
+  const table = useDataTable({ getRowId: row => row.id, data: data?.items ?? [], columns: mayAssign && selection.enabled ? [assignmentSelectionColumn<CrmOpportunityRow>(selection, row => ({ id: row.id, version: row.version, label: row.title }), loading || busy || !current), ...columns] : columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data?.total ?? 0, state: { pagination },
     onPaginationChange: updater => setPagination(previous => { const next = typeof updater === "function" ? updater(previous) : updater; return next.pageSize !== previous.pageSize ? { ...next, pageIndex: 0 } : next }),
   })
   return <div className="space-y-4">

@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { InfoHelp } from "@/components/erp/info-help"
 import { useEffect,useState,type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
@@ -13,7 +14,9 @@ export function TaxProfilePreview({id,onClose}:{id:string;onClose:()=>void}){
  const [profile,setProfile]=useState<Profile>(),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[reload,setReload]=useState(0),[error,setError]=useState('')
  const [currency,setCurrency]=useState('INR'),[amount,setAmount]=useState('100.00'),[discount,setDiscount]=useState('0'),[firstPortion,setFirst]=useState(''),[variant,setVariant]=useState('')
  const [saved,setSaved]=useState<{key:string;data:TaxProfilePreviewData}>(),key=JSON.stringify([id,profile?.version,currency,amount,discount,firstPortion,variant]),result=saved?.key===key?saved.data:undefined
- useEffect(()=>{const controller=new AbortController();setLoading(true);setProfile(undefined);setSaved(undefined);setError('');request<Profile>(`/api/tax-configuration/profiles/${id}`,{signal:controller.signal}).then(p=>{if(!controller.signal.aborted){setProfile(p);setVariant(p.current.snapshot.variants[0]?.key||'NONE')}}).catch(e=>{if(!controller.signal.aborted)setError(e.message)}).finally(()=>{if(!controller.signal.aborted)setLoading(false)});return()=>controller.abort()},[id,reload])
+ useEffect(()=>startRequest(signal => {
+    setLoading(true);setProfile(undefined);setSaved(undefined);setError('');request<Profile>(`/api/tax-configuration/profiles/${id}`,{signal}).then(p=>{if(!signal.aborted){setProfile(p);setVariant(p.current.snapshot.variants[0]?.key||'NONE')}}).catch(e=>{if(!signal.aborted)setError(e.message)}).finally(()=>{if(!signal.aborted)setLoading(false)});
+  }),[id,reload])
  async function preview(e:FormEvent){e.preventDefault();if(!profile)return;setBusy(true);setError('');setSaved(undefined);try{const data=await request<TaxProfilePreviewData>(`/api/tax-configuration/profiles/${id}/preview`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:profile.version,currency,amount,discount,variant,firstPortion:firstPortion||null})});setSaved({key,data})}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  return <Dialog open onOpenChange={v=>!v&&!busy&&onClose()}><DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl"><form className="space-y-4" onSubmit={preview}><DialogHeader><DialogTitle>Tax profile calculation preview</DialogTitle><DialogDescription>Test the saved profile without creating or changing a quotation, order or invoice. This preview does not approve tax eligibility, a place of supply or statutory issuance.</DialogDescription></DialogHeader>
   {loading?<p>Loading saved profile…</p>:profile&&<><p className="text-sm">{profile.name} · Saved version {profile.version} · {profile.current.snapshot.priceBasis==='INCLUSIVE'?'Price includes tax':'Tax added to price'}</p>

@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import * as React from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -23,16 +24,14 @@ export function PartnerLinkPanel({ endpoint, revision, onSaved }: { endpoint: st
   const [partnerId, setPartner] = React.useState("")
   const [reason, setReason] = React.useState("")
   const [reload, setReload] = React.useState(0)
-  React.useEffect(() => {
-    const controller = new AbortController()
+  React.useEffect(() => startRequest(signal => {
     setData(null); setError("")
-    fetch(endpoint, { cache: "no-store", signal: controller.signal }).then(async response => {
+    fetch(endpoint, { cache: "no-store", signal }).then(async response => {
       const next = await response.json()
       if (!response.ok) throw new Error(next.error || "Unable to load partner details.")
-      if (!controller.signal.aborted) setData(next)
-    }).catch(e => { if (!controller.signal.aborted) setError(e.message) })
-    return () => controller.abort()
-  }, [endpoint, revision, reload])
+      if (!signal.aborted) setData(next)
+    }).catch(e => { if (!signal.aborted) setError(e.message) })
+  }), [endpoint, revision, reload])
   async function save() {
     if (!data) return
     setSaving(true); setError("")

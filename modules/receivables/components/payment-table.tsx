@@ -1,6 +1,7 @@
 "use client"
 
-import { getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table"
+import { getCoreRowModel, type ColumnDef } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
 import { DataTable } from "@/components/data-table"
 import type { ResponsiveTableOptions } from "@/components/erp/responsive-table"
 
@@ -12,7 +13,6 @@ export function PaymentTable<T>({ rows, rowId, columns, responsive, emptyMessage
   responsive: ResponsiveTableOptions<T>
   emptyMessage?: string
 }) {
-  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack manages its own row model.
-  const table = useReactTable({ data: rows, columns, getRowId: rowId, getCoreRowModel: getCoreRowModel(), manualPagination: true })
+  const table = useDataTable({ data: rows, columns, getRowId: rowId, getCoreRowModel: getCoreRowModel(), manualPagination: true })
   return <DataTable table={table} responsive={{ stackedFields: "rows", ...responsive }} emptyMessage={emptyMessage} />
 }

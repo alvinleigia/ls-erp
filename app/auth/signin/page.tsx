@@ -60,7 +60,8 @@ export default function SignInPage() {
                 return;
               }
 
-              window.location.href = "/dashboard";
+              router.replace("/dashboard");
+              router.refresh();
             }}
           >
             <FormField id="email" label="Email">

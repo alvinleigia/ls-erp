@@ -1,5 +1,6 @@
 "use client"
 
+import { startRequest } from "@/lib/start-request"
 import * as React from "react"
 import { ReloadDraft } from "@/components/erp/reload-draft"
 import { Button } from "@/components/ui/button"
@@ -27,17 +28,15 @@ export function ParticipantEditor({ endpoint, sourceVersion, onSaved, labels = d
   const [kind, setKind] = React.useState<"PERSON" | "BUSINESS">("PERSON")
   const [role, setRole] = React.useState<AdditionalParticipant["role"]>("ADDITIONAL_CUSTOMER")
   const [choice, setChoice] = React.useState<{ id: string; name: string } | null>(null)
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(signal => {
     if (editing) return
-    const controller = new AbortController()
     setData(null); setError("")
-    void fetch(endpoint, { signal: controller.signal, cache: "no-store" }).then(async response => {
+    void fetch(endpoint, { signal, cache: "no-store" }).then(async response => {
       const next = await response.json()
       if (!response.ok) throw new Error(next.error || "Unable to load participants.")
-      if (!controller.signal.aborted) { setData(next); setDraft(draftRows(next)); setKind(next.canChoosePerson ? "PERSON" : "BUSINESS") }
-    }).catch(error => { if (!controller.signal.aborted) setError(error.message) })
-    return () => controller.abort()
-  }, [endpoint, sourceVersion, editing, reload])
+      if (!signal.aborted) { setData(next); setDraft(draftRows(next)); setKind(next.canChoosePerson ? "PERSON" : "BUSINESS") }
+    }).catch(error => { if (!signal.aborted) setError(error.message) })
+  }), [endpoint, sourceVersion, editing, reload])
   const dirty = !!data && JSON.stringify(draft) !== JSON.stringify(draftRows(data))
   const alreadyIncluded = !!choice && (data?.primary.some(row => row.party.kind === kind && row.party.id === choice.id && (row.role === "CUSTOMER" || row.role === role)) || draft.some(row => row.party.kind === kind && row.party.id === choice.id && row.role === role))
   async function save(event: React.FormEvent) {

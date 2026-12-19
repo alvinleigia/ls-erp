@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { useListState } from "@/components/erp/list-navigation"
 import { useCreationOfficeSnapshot } from "@/platform/companies/creation-snapshot"
 import { useBusinessModules } from "@/platform/module-provider"
@@ -177,7 +178,7 @@ export default function RosterPage() {
   )
   const [recurringPatternId, setRecurringPatternId] = React.useState<string>("")
   const [recurringImpactMode, setRecurringImpactMode] = React.useState<"UPDATE" | "CLONE">("UPDATE")
-  const [recurringImpactPreview, setRecurringImpactPreview] = React.useState<RecurringImpactPreview | null>(null)
+  const [impactResult, setRecurringImpactPreview] = React.useState<{ draft: object; preview: RecurringImpactPreview } | null>(null)
   const [recurringImpactLoading, setRecurringImpactLoading] = React.useState(false)
   const [recurringPatternName, setRecurringPatternName] = React.useState("")
   const [recurringValidFrom, setRecurringValidFrom] = React.useState("")
@@ -196,13 +197,14 @@ export default function RosterPage() {
   const [conflictRescheduleDate, setConflictRescheduleDate] = React.useState("")
   const [conflictRescheduleTime, setConflictRescheduleTime] = React.useState("")
 
-  const loadSettings = React.useCallback(async () => {
+  const loadSettings = React.useCallback(async (signal?: AbortSignal) => {
     try {
-      const response = await fetch("/api/settings/operations")
+      const response = await fetch("/api/settings/operations", { signal })
       if (!response.ok) {
         return
       }
       const data = (await response.json()) as { settings?: AppSettingsPayload }
+      if (signal?.aborted) return
       const nextSettings = data.settings
       if (nextSettings) {
         setSettings({
@@ -215,35 +217,34 @@ export default function RosterPage() {
         setFirstDayOfWeek(weekdayToSchedulerFirstDay(nextSettings.firstDayOfWeek))
       }
     } catch (error) {
+      if (signal?.aborted) return
       console.error(error)
     }
   }, [])
 
-  const loadTemplates = React.useCallback(async () => {
+  const loadTemplates = React.useCallback(async (signal?: AbortSignal) => {
     if (!readTemplates) { setTemplates([]); return }
     try {
       const response = await fetch("/api/shifts/templates?includeInactive=true", {
-        cache: "no-store",
+        cache: "no-store", signal,
       })
       if (!response.ok) {
         throw new Error("Failed to load shift templates.")
       }
       const data = (await response.json()) as { items?: ShiftTemplateRow[] }
+      if (signal?.aborted) return
       const items = data.items ?? []
       setTemplates(items)
     } catch (error) {
+      if (signal?.aborted) return
       console.error(error)
       toast.error("Unable to load shift templates.")
     }
   }, [readTemplates])
 
-  React.useEffect(() => {
-    void loadSettings()
-  }, [loadSettings])
+  React.useEffect(() => startRequest(signal => { void loadSettings(signal) }), [loadSettings])
 
-  React.useEffect(() => {
-    void loadTemplates()
-  }, [loadTemplates])
+  React.useEffect(() => startRequest(signal => { void loadTemplates(signal) }), [loadTemplates])
 
   const availabilityDates = React.useMemo(() => {
     if (rosterMode === "grid") {
@@ -274,28 +275,26 @@ export default function RosterPage() {
   const rosterStart = toISODate(availabilityDates[0]), rosterEnd = toISODate(availabilityDates[availabilityDates.length - 1])
   const rosterAllowed = enabled("shifts") && can("shiftRoster.read")
   const rosterKey = `${rosterStart}:${rosterEnd}:${rosterPage}:${rosterSearch}:${rosterRevision}:${rosterAllowed}`
-  React.useEffect(() => {
-    const controller = new AbortController()
+  React.useEffect(() => startRequest(signal => {
     setRosterError("")
     if (!rosterAllowed) { setStaff([]); setRosterView(null); return }
     const query = new URLSearchParams({ startDate: rosterStart, endDate: rosterEnd, page: String(rosterPage), pageSize: "100", q: rosterSearch })
     void (async () => {
       try {
-        const response = await fetch(`/api/shifts/roster?${query}`, { cache: "no-store", signal: controller.signal })
+        const response = await fetch(`/api/shifts/roster?${query}`, { cache: "no-store", signal })
         const data = await response.json()
         if (!response.ok) throw new Error(data.error || "Unable to load roster.")
-        if (controller.signal.aborted) return
+        if (signal.aborted) return
         if (rosterPage > data.totalPages) { setRosterPage(data.totalPages); return }
         setStaff(data.items ?? [])
         setRosterView({ key: rosterKey, days: data.days ?? [], total: data.total, totalPages: data.totalPages })
         setStaffFilter(current => current === "all" || data.items.some((item: StaffOption) => item.id === current) ? current : "all")
       } catch (error) {
-        if (controller.signal.aborted) return
+        if (signal.aborted) return
         setStaff([]); setRosterView(null); setRosterError(error instanceof Error ? error.message : "Unable to load roster.")
       }
     })()
-    return () => controller.abort()
-  }, [rosterAllowed, rosterStart, rosterEnd, rosterPage, rosterSearch, rosterRevision, rosterKey, setStaffFilter, setRosterPage])
+  }), [rosterAllowed, rosterStart, rosterEnd, rosterPage, rosterSearch, rosterRevision, rosterKey, setStaffFilter, setRosterPage])
 
   const filteredStaff = React.useMemo(() => {
     if (staffFilter === "all") {
@@ -304,7 +303,7 @@ export default function RosterPage() {
     return staff.filter((member) => member.id === staffFilter)
   }, [staff, staffFilter])
 
-  const loadOverrides = React.useCallback(async () => {
+  const loadOverrides = React.useCallback(async (signal?: AbortSignal) => {
     if (!availabilityDates.length || !staff.length) return
     const start = toISODate(availabilityDates[0])
     const end = toISODate(availabilityDates[availabilityDates.length - 1])
@@ -314,24 +313,24 @@ export default function RosterPage() {
     try {
       const response = await fetch(
         `/api/shifts/overrides?startDate=${start}&endDate=${end}&staffIds=${staffIds.join(",")}`,
-        { cache: "no-store" }
+        { cache: "no-store", signal }
       )
       if (!response.ok) {
         throw new Error("Failed to load overrides.")
       }
       const data = (await response.json()) as { items?: ShiftOverride[] }
+      if (signal?.aborted) return
       setOverrides(data.items ?? [])
     } catch (error) {
+      if (signal?.aborted) return
       console.error(error)
       toast.error("Unable to load roster overrides.")
     }
   }, [availabilityDates, staff, staffFilter])
 
-  React.useEffect(() => {
-    void loadOverrides()
-  }, [loadOverrides])
+  React.useEffect(() => startRequest(signal => { void loadOverrides(signal) }), [loadOverrides])
 
-  const loadFlexibleWeekPlans = React.useCallback(async () => {
+  const loadFlexibleWeekPlans = React.useCallback(async (signal?: AbortSignal) => {
     if (!availabilityDates.length || !staff.length) return
     const staffIds =
       staffFilter === "all"
@@ -352,7 +351,7 @@ export default function RosterPage() {
         weekStartKeys.map((weekStartDate) =>
           fetch(
             `/api/shifts/flexible-week-plans?weekStartDate=${weekStartDate}&staffIds=${staffIds.join(",")}`,
-            { cache: "no-store" }
+            { cache: "no-store", signal }
           )
         )
       )
@@ -363,19 +362,19 @@ export default function RosterPage() {
           return data.items ?? []
         })
       )
+      if (signal?.aborted) return
       setFlexibleWeekPlans(payloads.flat())
     } catch (error) {
+      if (signal?.aborted) return
       console.error(error)
       setFlexibleWeekPlans([])
       toast.error("Unable to load flexible weekly plans.")
     }
   }, [availabilityDates, staff, staffFilter])
 
-  React.useEffect(() => {
-    void loadFlexibleWeekPlans()
-  }, [loadFlexibleWeekPlans])
+  React.useEffect(() => startRequest(signal => { void loadFlexibleWeekPlans(signal) }), [loadFlexibleWeekPlans])
 
-  const loadFlexiblePatterns = React.useCallback(async () => {
+  const loadFlexiblePatterns = React.useCallback(async (signal?: AbortSignal) => {
     if (!readPlans) { setFlexiblePatterns([]); return }
     if (!availabilityDates.length || !staff.length) return
     const staffIds =
@@ -390,25 +389,25 @@ export default function RosterPage() {
     try {
       const response = await fetch(
         `/api/shifts/flexible-patterns?staffIds=${staffIds.join(",")}&startDate=${startDate}&endDate=${endDate}`,
-        { cache: "no-store" }
+        { cache: "no-store", signal }
       )
       if (!response.ok) {
         throw new Error("Failed to load flexible patterns.")
       }
       const data = (await response.json()) as { items?: StaffFlexiblePattern[] }
+      if (signal?.aborted) return
       setFlexiblePatterns(data.items ?? [])
     } catch (error) {
+      if (signal?.aborted) return
       console.error(error)
       setFlexiblePatterns([])
       toast.error("Unable to load flexible recurring patterns.")
     }
   }, [availabilityDates, staff, staffFilter, readPlans])
 
-  React.useEffect(() => {
-    void loadFlexiblePatterns()
-  }, [loadFlexiblePatterns])
+  React.useEffect(() => startRequest(signal => { void loadFlexiblePatterns(signal) }), [loadFlexiblePatterns])
 
-  const loadApprovedLeaves = React.useCallback(async () => {
+  const loadApprovedLeaves = React.useCallback(async (signal?: AbortSignal) => {
     if (!readLeaves) { setApprovedLeaves([]); return }
     if (!availabilityDates.length || !staff.length) return
     const start = toISODate(availabilityDates[0])
@@ -421,17 +420,19 @@ export default function RosterPage() {
     try {
       const response = await fetch(
         `/api/leaves/approved?startDate=${start}&endDate=${end}&staffIds=${staffIds.join(",")}`,
-        { cache: "no-store" }
+        { cache: "no-store", signal }
       )
       if (!response.ok) {
         throw new Error("Failed to load approved leaves.")
       }
       const data = (await response.json()) as { items?: LeaveRosterItem[] }
+      if (signal?.aborted) return
       if (requestVersion !== approvedLeavesRequestVersionRef.current) {
         return
       }
       setApprovedLeaves(data.items ?? [])
     } catch (error) {
+      if (signal?.aborted) return
       if (requestVersion !== approvedLeavesRequestVersionRef.current) {
         return
       }
@@ -441,11 +442,9 @@ export default function RosterPage() {
     }
   }, [availabilityDates, staff, staffFilter, readLeaves])
 
-  React.useEffect(() => {
-    void loadApprovedLeaves()
-  }, [loadApprovedLeaves])
+  React.useEffect(() => startRequest(signal => { void loadApprovedLeaves(signal) }), [loadApprovedLeaves])
 
-  const loadHistoryDays = React.useCallback(async () => {
+  const loadHistoryDays = React.useCallback(async (signal?: AbortSignal) => {
     if (!availabilityDates.length || !staff.length) return
     const start = toISODate(availabilityDates[0])
     const end = toISODate(availabilityDates[availabilityDates.length - 1])
@@ -459,22 +458,22 @@ export default function RosterPage() {
     try {
       const response = await fetch(
         `/api/shifts/history?startDate=${start}&endDate=${end}&staffIds=${staffIds.join(",")}`,
-        { cache: "no-store" }
+        { cache: "no-store", signal }
       )
       if (!response.ok) {
         throw new Error("Failed to load roster history.")
       }
       const data = (await response.json()) as { items?: RosterHistoryDay[] }
+      if (signal?.aborted) return
       setHistoryDays(data.items ?? [])
     } catch (error) {
+      if (signal?.aborted) return
       console.error(error)
       setHistoryDays([])
     }
   }, [availabilityDates, staff, staffFilter, rosterView])
 
-  React.useEffect(() => {
-    void loadHistoryDays()
-  }, [loadHistoryDays])
+  React.useEffect(() => startRequest(signal => { void loadHistoryDays(signal) }), [loadHistoryDays])
 
   const staffSchedulingModeMap = React.useMemo(() => {
     const map: Record<string, "STANDARD" | "FLEXIBLE"> = {}
@@ -804,11 +803,7 @@ export default function RosterPage() {
     [overrideStaffId, staffSchedulingModeMap]
   )
 
-  React.useEffect(() => {
-    if (useFlexibleSlot && overrideStaffId && !isOverrideStaffFlexible) {
-      setUseFlexibleSlot(false)
-    }
-  }, [isOverrideStaffFlexible, overrideStaffId, useFlexibleSlot])
+  if (useFlexibleSlot && overrideStaffId && !isOverrideStaffFlexible) setUseFlexibleSlot(false)
 
   const openOverrideEditor = React.useCallback(
     (staffId: string, dateValue: Date) => {
@@ -1269,6 +1264,9 @@ export default function RosterPage() {
     creationHeaders,
   ])
 
+  const impactDraft = React.useMemo(() => ({ recurringPatternId, recurringPatternName, recurringValidFrom, recurringValidTo, recurringCycleLength, recurringDraftWeeks, recurringImpactMode, creationHeaders }),
+    [recurringPatternId, recurringPatternName, recurringValidFrom, recurringValidTo, recurringCycleLength, recurringDraftWeeks, recurringImpactMode, creationHeaders])
+  const recurringImpactPreview = impactResult?.draft === impactDraft ? impactResult.preview : null
   const previewRecurringImpact = React.useCallback(async () => {
     if (!recurringPatternId) {
       toast.error("Impact preview is available after a recurring pattern exists.")
@@ -1317,7 +1315,7 @@ export default function RosterPage() {
         throw new Error(error.error || "Failed to preview recurring impact.")
       }
       const payload = (await response.json()) as { preview?: RecurringImpactPreview }
-      setRecurringImpactPreview(payload.preview ?? null)
+      setRecurringImpactPreview(payload.preview ? { draft: impactDraft, preview: payload.preview } : null)
     } catch (error) {
       console.error(error)
       toast.error(error instanceof Error ? error.message : "Unable to preview recurring impact.")
@@ -1332,20 +1330,7 @@ export default function RosterPage() {
     recurringValidFrom,
     recurringValidTo,
     creationHeaders,
-  ])
-
-  React.useEffect(() => {
-    if (!recurringImpactPreview) return
-    setRecurringImpactPreview(null)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    recurringPatternName,
-    recurringValidFrom,
-    recurringValidTo,
-    recurringCycleLength,
-    recurringDraftWeeks,
-    recurringImpactMode,
-    creationHeaders,
+    impactDraft,
   ])
 
   const clearOverride = React.useCallback(async () => {

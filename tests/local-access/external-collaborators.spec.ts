@@ -43,6 +43,8 @@ test("external directory keeps partners separate from employees and access after
     await page.getByRole("link", { name: "Regional partner", exact: true }).click()
     await page.getByRole("checkbox", { name: "Archived", exact: true }).uncheck()
     await page.getByRole("button", { name: "Save changes", exact: true }).click()
+    await page.getByRole("button", { name: "Collaborator status", exact: true }).click()
+    await page.getByRole("menuitemradio", { name: "Active", exact: true }).click()
     await expect(page.getByRole("link", { name: "Regional partner", exact: true })).toBeVisible()
     await page.screenshot({ path: "test-results/local-access/collaborator-desktop.png", fullPage: true, animations: "disabled" })
     expect(await counts()).toEqual(before)

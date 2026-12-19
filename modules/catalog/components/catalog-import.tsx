@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { StatusBadge } from "@/components/erp/status-badge"
 import { MetricCard } from "@/components/erp/metric-card"
 import * as React from "react"
@@ -34,12 +35,10 @@ export function CatalogImport() {
     api<{ items: { key: string; label: string }[] }>("/api/catalog/imports/options", { signal: controller.signal }).then(data => setOptions(data.items)).catch(e => { if (!controller.signal.aborted) setError(e.message) })
     return () => controller.abort()
   }, [])
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(signal => {
     if (!selection.id) { setResult(undefined); return }
-    const controller = new AbortController()
-    api<Result>(`/api/catalog/imports/${encodeURIComponent(selection.id)}?page=${selection.page}`, { signal: controller.signal }).then(data => { setResult(data); setProfile(data.profile); if (!active.current) setSummary(data); setTab("review") }).catch(e => { if (!controller.signal.aborted) { setError(e.message); setResult(undefined) } })
-    return () => controller.abort()
-  }, [selection.id, selection.page])
+    api<Result>(`/api/catalog/imports/${encodeURIComponent(selection.id)}?page=${selection.page}`, { signal }).then(data => { if (signal.aborted) return; setResult(data); setProfile(data.profile); if (!active.current) setSummary(data); setTab("review") }).catch(e => { if (!signal.aborted) { setError(e.message); setResult(undefined) } })
+  }), [selection.id, selection.page])
   React.useEffect(() => {
     if (tab !== "history") return
     const controller = new AbortController()

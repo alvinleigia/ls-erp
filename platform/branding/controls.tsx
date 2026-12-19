@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import * as React from "react"
 import Image from "next/image"
 import { useListRouter as useRouter } from "@/components/erp/list-navigation"
@@ -29,13 +30,12 @@ export function BrandingControls() {
   const load = React.useCallback(async (signal?: AbortSignal) => {
     const response = await fetch("/api/settings/branding", { cache: "no-store", signal }), data = await response.json()
     if (!response.ok) throw new Error(data.error || "Unable to load branding.")
+    if (signal?.aborted) return
     accept(data)
   }, [accept])
-  React.useEffect(() => {
-    const abort = new AbortController()
-    load(abort.signal).catch(e => { if (!abort.signal.aborted) setError(e.message) }).finally(() => { if (!abort.signal.aborted) setLoading(false) })
-    return () => abort.abort()
-  }, [load])
+  React.useEffect(() => startRequest(signal => {
+    load(signal).catch(e => { if (!signal.aborted) setError(e.message) }).finally(() => { if (!signal.aborted) setLoading(false) })
+  }), [load])
   async function selectFile(next: File | undefined) {
     const current = ++generation.current
     setFile(null); setPreview(null); setError(""); setProcessing(false)

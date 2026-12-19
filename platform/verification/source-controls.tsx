@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import * as React from "react"
 import { Section } from "@/components/erp/section"
 import { Button } from "@/components/ui/button"
@@ -15,11 +16,10 @@ const label = (s: string) => s.toLowerCase().replaceAll("_", " ").replace(/^./, 
 export function ParticipantVerificationSummary({ kind, id, version }: VerificationSource & { version?: number }) {
   const { can } = useBusinessModules()
   const [view, setView] = React.useState<View>(), [error, setError] = React.useState(""), [reload, setReload] = React.useState(0), { formatDateTime } = useDateFormatter()
-  React.useEffect(() => {
-    const controller = new AbortController(); setError(""); setView(undefined)
-    void fetch(`/api/verification/summary?${new URLSearchParams({ kind, id })}`, { cache: "no-store", signal: controller.signal }).then(async r => { const result = await r.json(); if (!r.ok) throw Error(result.error || "Unable to load verification summary."); if (!controller.signal.aborted) setView(result) }).catch(e => { if (!controller.signal.aborted) setError(e.message) })
-    return () => controller.abort()
-  }, [kind, id, version, reload])
+  React.useEffect(() => startRequest(signal => {
+    setError(""); setView(undefined)
+    void fetch(`/api/verification/summary?${new URLSearchParams({ kind, id })}`, { cache: "no-store", signal }).then(async r => { const result = await r.json(); if (!r.ok) throw Error(result.error || "Unable to load verification summary."); if (!signal.aborted) setView(result) }).catch(e => { if (!signal.aborted) setError(e.message) })
+  }), [kind, id, version, reload])
   return <Section title="Participant verification" help="Current internal verification for each selected participant role. This summary grants no access to private facts or files. Order participants come from the saved quotation, not the opportunity's current selections. Checkpoint rules select which roles need approval. Historical acceptance records describe the result at that action; they do not change when today's status changes.">
     <Button type="button" variant="outline" onClick={() => setReload(n => n + 1)}>Refresh verification summary</Button>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}{!view && !error && <p className="text-sm">Loading verification summary…</p>}

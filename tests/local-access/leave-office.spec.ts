@@ -1,5 +1,35 @@
 import { test, expect } from "@playwright/test"
-import { seed, login, json, assignProfiles } from "./fixtures"
+import { seed, login, json, assignOffices, assignProfiles } from "./fixtures"
+
+test("first leave visit loads options and requests concurrently with one stable staff profile", async ({ browser }) => {
+  const f = await seed()
+  const admin = await login(browser, f.origin, f.users.admin.email)
+  let staff: Awaited<ReturnType<typeof login>> | undefined
+  try {
+    const company = await json(admin.context, "/api/companies", 201, "POST", { name: "First visit", code: "FIRST" })
+    const office = await json(admin.context, "/api/offices", 201, "POST", { companyId: company.id, name: "Main", code: "MAIN" })
+    await assignOffices(admin.context, f.users.staff.id, [office.id], office.id)
+    staff = await login(browser, f.origin, f.users.staff.email)
+    const profiles = async () => (await f.db.query('SELECT id, "updatedAt" FROM "StaffProfile" WHERE "userId"=$1', [f.users.staff.id])).rows
+    expect(await profiles()).toHaveLength(0)
+    const { page } = staff
+    const load = async () => {
+      const responses = ["/api/leaves/request-options", "/api/leaves/requests"].map(path =>
+        page.waitForResponse(response => new URL(response.url()).pathname === path))
+      await page.goto("/leaves/requests")
+      expect((await Promise.all(responses)).map(response => response.status())).toEqual([200, 200])
+    }
+    await load()
+    const first = await profiles()
+    expect(first).toHaveLength(1)
+    await load()
+    expect(await profiles()).toEqual(first)
+  } finally {
+    await staff?.context.close()
+    await admin.context.close()
+    await f.db.end()
+  }
+})
 
 test("leave forms retain captured office identity and private history stays scoped after transfer", async ({ browser }) => {
   test.setTimeout(150_000)

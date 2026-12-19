@@ -34,10 +34,27 @@ export function ListNavigationProvider({ identity, children }: { identity: strin
   return <Context.Provider value={registry}>{children}</Context.Provider>
 }
 
+// Next updates useSearchParams in a transition. Controlled inputs need the
+// current URL synchronously, before a subsequent keystroke can replace it.
+const listChange = "erp:list-change"
+function subscribeToListChanges(notify: () => void) {
+  window.addEventListener(listChange, notify)
+  window.addEventListener("popstate", notify)
+  return () => {
+    window.removeEventListener(listChange, notify)
+    window.removeEventListener("popstate", notify)
+  }
+}
+
 /** Only allowlisted list controls use this hook; editors keep ordinary local state. */
 export function useListState<T>(scope: string, field: string, initial: T | (() => T), options: ListStateOptions = {}): [T, Dispatch<SetStateAction<T>>] {
   const [sample] = useState(initial), pathname = usePathname(), query = useSearchParams(), registry = useContext(Context)
-  const key = listStateKey(scope, field), raw = query.get(key), kind = options.kind, validate = options.validate
+  const key = listStateKey(scope, field), kind = options.kind, validate = options.validate
+  const raw = useSyncExternalStore(
+    subscribeToListChanges,
+    () => window.location.pathname === pathname ? new URLSearchParams(window.location.search).get(key) : query.get(key),
+    () => query.get(key),
+  )
   const resetScopes = options.resetScopes?.join("\n") || (options.resetPages ? scope : "")
   const value = useMemo(() => readListValue(raw, sample, field, { kind, validate }), [raw, sample, field, kind, validate])
   const setter = useCallback<Dispatch<SetStateAction<T>>>(action => {
@@ -50,6 +67,7 @@ export function useListState<T>(scope: string, field: string, initial: T | (() =
     if (resetScopes) resetListPages(url.searchParams, resetScopes.split("\n"), key)
     window.history.replaceState(null, "", url.pathname + url.search + url.hash)
     if (registry) remember(registry, url.pathname + url.search + url.hash)
+    window.dispatchEvent(new Event(listChange))
   }, [pathname, key, sample, field, kind, validate, resetScopes, registry])
   return [value, setter]
 }

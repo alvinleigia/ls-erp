@@ -76,8 +76,10 @@ test("custom-field scopes and team workflows display terminology but persist sta
   await expect(admin.page.getByRole("heading", { name: "Prospect sources", exact: true })).toBeVisible()
   await expect(admin.page.getByRole("link", { name: "Back to Leads", exact: true })).toBeVisible()
   await admin.page.goto("/crm/lost-reasons")
+  await admin.page.getByRole("button", { name: "About Lost reasons", exact: true }).click()
   await expect(admin.page.getByText(/Configure reasons shared by Leads and Deals/)).toBeVisible()
   await admin.page.goto("/crm/pipelines")
+  await admin.page.getByRole("button", { name: "About Sales pipelines", exact: true }).click()
   await expect(admin.page.getByText("Manage the stages your team uses to track Deals.", { exact: true })).toBeVisible()
 })
 

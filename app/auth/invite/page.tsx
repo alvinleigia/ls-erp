@@ -1,6 +1,6 @@
 "use client"
 
-import { useSearchParams } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { useState } from "react"
 import { toast } from "sonner"
 
@@ -11,6 +11,7 @@ import { FormField } from "@/components/form-field"
 import { useFormErrors } from "@/hooks/use-form-errors"
 
 export default function InvitePage() {
+  const router = useRouter()
   const searchParams = useSearchParams()
   const token = searchParams.get("token") ?? ""
   const [name, setName] = useState("")
@@ -66,7 +67,7 @@ export default function InvitePage() {
               </p>
               <Button
                 className="w-full"
-                onClick={() => (window.location.href = "/auth/signin")}
+                onClick={() => router.push("/auth/signin")}
               >
                 Go to sign in
               </Button>

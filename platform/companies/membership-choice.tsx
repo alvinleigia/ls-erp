@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import * as React from "react"
 import { SearchableSelect } from "@/components/searchable-select"
 import { Button } from "@/components/ui/button"
@@ -20,18 +21,17 @@ export function MembershipChoice({ kind, id, subject, draft, value = "", saved, 
   const baseKey = kind === "creation" ? membershipPreviewKey(subject, draft) : kind
   const key = JSON.stringify([baseKey, q, page, refresh])
   const [view, setView] = React.useState<{ key: string; items: Choice[]; selected: Choice | null; total: number; totalPages: number } | null>(null)
-  React.useEffect(() => {
-    const controller = new AbortController()
+  React.useEffect(() => startRequest(signal => {
     setError("")
     const timer = setTimeout(() => void (async () => {
       try {
         const proposed = kind === "creation" ? JSON.parse(baseKey) as { subject: MembershipSubject; draft: OfficeMembershipDraft } : null
         const target = proposed?.subject
         const response = proposed && target
-          ? await fetch(target.kind === "user" ? `/api/access/users/${encodeURIComponent(target.userId)}/offices/creation-choices` : "/api/access/initial-office-choices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ officeIds: proposed.draft.officeIds, companies: proposed.draft.companies, selected: value || null, q, page, pageSize: 20, ...(target.kind === "new" ? { role: target.role, status: target.status } : {}) }), signal: controller.signal, cache: "no-store" })
-          : await fetch(`/api/${kind === "office" ? "offices" : "companies"}?${new URLSearchParams({ status: "all", q, page: String(page), pageSize: "20" })}`, { signal: controller.signal, cache: "no-store" })
+          ? await fetch(target.kind === "user" ? `/api/access/users/${encodeURIComponent(target.userId)}/offices/creation-choices` : "/api/access/initial-office-choices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ officeIds: proposed.draft.officeIds, companies: proposed.draft.companies, selected: value || null, q, page, pageSize: 20, ...(target.kind === "new" ? { role: target.role, status: target.status } : {}) }), signal, cache: "no-store" })
+          : await fetch(`/api/${kind === "office" ? "offices" : "companies"}?${new URLSearchParams({ status: "all", q, page: String(page), pageSize: "20" })}`, { signal, cache: "no-store" })
         const data = await response.json()
-        if (controller.signal.aborted) return
+        if (signal.aborted) return
         if (!response.ok) { if ([401, 403].includes(response.status)) onDenied(); throw new Error(data.error || "Unable to load choices.") }
         if (kind === "creation") onValidation?.({ key: baseKey, valid: !value || !!data.selected })
         if (page > data.totalPages) { setPage(1); return }
@@ -40,11 +40,11 @@ export function MembershipChoice({ kind, id, subject, draft, value = "", saved, 
           : data.items.map((company: MembershipCompany) => ({ id: company.id, label: `${company.name} (${company.code})${company.archived ? " (closed)" : ""}`, company }))
         setView({ key, items, selected: data.selected ? creationChoice(data.selected) : null, total: data.total, totalPages: data.totalPages })
       } catch (error) {
-        if (!controller.signal.aborted) { setView(null); setError(error instanceof Error ? error.message : "Unable to load choices."); if (kind === "creation") onValidation?.({ key: baseKey, valid: false }) }
+        if (!signal.aborted) { setView(null); setError(error instanceof Error ? error.message : "Unable to load choices."); if (kind === "creation") onValidation?.({ key: baseKey, valid: false }) }
       }
     })(), 200)
-    return () => { clearTimeout(timer); controller.abort() }
-  }, [kind, baseKey, value, q, page, key, onValidation, onDenied])
+    return () => clearTimeout(timer)
+  }), [kind, baseKey, value, q, page, key, onValidation, onDenied])
   const ready = view?.key === key
   const selected = ready && view.selected || (picked?.id === value ? picked : saved?.id === value ? { id: value, label: officeLabel(saved) } : null)
   const currentLabel = !value ? "No creation office" : selected?.label || "Unavailable selection"

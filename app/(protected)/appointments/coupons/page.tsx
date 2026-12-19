@@ -12,8 +12,9 @@ import {
   ColumnDef,
   SortingState,
   getCoreRowModel,
-  useReactTable,
 } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, MoreHorizontalIcon, PlusIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -172,9 +173,9 @@ export default function AppointmentCouponsPage() {
     setLoading(false)
   }, [pagination.pageIndex, pagination.pageSize, search])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadCoupons()
-  }, [loadCoupons])
+  }), [loadCoupons])
 
   const loadScopeOptions = React.useCallback(async () => {
     setScopeOptionsLoading(true)
@@ -223,9 +224,9 @@ export default function AppointmentCouponsPage() {
     }
   }, [serviceAccess, categoryAccess, productAccess])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadScopeOptions()
-  }, [loadScopeOptions])
+  }), [loadScopeOptions])
 
   React.useEffect(() => {
     const loadSettings = async () => {
@@ -432,7 +433,7 @@ export default function AppointmentCouponsPage() {
     [formatMoney, openEdit, canEdit, canArchive]
   )
 
-  const table = useReactTable({
+  const table = useDataTable({
     data: items,
     columns,
     state: { sorting, pagination, globalFilter: search },

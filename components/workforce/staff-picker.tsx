@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { InfoHelp } from "@/components/erp/info-help"
 import * as React from "react"
 import { SearchableSelect } from "@/components/searchable-select"
@@ -19,8 +20,7 @@ export function WorkforceStaffPicker({ family, action, sourceId, startDate, endD
   const ids = value.filter(id => id !== "all").join(",")
   const key = JSON.stringify([family, action, sourceId, startDate, endDate, ids, q, page])
   const valid = action === "browse" || !!startDate && (!endDate || endDate >= startDate)
-  React.useEffect(() => {
-    const controller = new AbortController()
+  React.useEffect(() => startRequest(signal => {
     setError("")
     if (!valid) return
     const timer = setTimeout(() => void (async () => {
@@ -29,9 +29,9 @@ export function WorkforceStaffPicker({ family, action, sourceId, startDate, endD
         if (sourceId) query.set("sourceId", sourceId)
         if (startDate) query.set("startDate", startDate)
         if (endDate) query.set("endDate", endDate)
-        const response = await fetch(`/api/shifts/staff-choices?${query}`, { headers: action === "create" ? await headers?.() : undefined, cache: "no-store", signal: controller.signal })
+        const response = await fetch(`/api/shifts/staff-choices?${query}`, { headers: action === "create" ? await headers?.() : undefined, cache: "no-store", signal })
         const data = await response.json()
-        if (controller.signal.aborted) return
+        if (signal.aborted) return
         if (!response.ok) {
           if (response.status !== 409) setRemembered([])
           throw new Error(data.error || "Unable to load staff choices.")
@@ -39,10 +39,10 @@ export function WorkforceStaffPicker({ family, action, sourceId, startDate, endD
         if (page > data.totalPages) { setPage(data.totalPages); return }
         setView({ ...data, key })
         setRemembered(data.selected)
-      } catch (error) { if (!controller.signal.aborted) { setView(null); setError(error instanceof Error ? error.message : "Unable to load staff choices.") } }
+      } catch (error) { if (!signal.aborted) { setView(null); setError(error instanceof Error ? error.message : "Unable to load staff choices.") } }
     })(), 200)
-    return () => { clearTimeout(timer); controller.abort() }
-  }, [family, action, sourceId, startDate, endDate, headers, ids, q, page, key, valid])
+    return () => clearTimeout(timer)
+  }), [family, action, sourceId, startDate, endDate, headers, ids, q, page, key, valid])
   const ready = valid && view?.key === key
   const label = (staff: StaffOption) => staff.name?.trim() || staff.email
   const retained = ready ? view.selected : [...remembered, ...selected ?? []].filter(staff => value.includes(staff.id))

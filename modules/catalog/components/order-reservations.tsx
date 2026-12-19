@@ -14,6 +14,12 @@ import type { CheckpointReview } from "@/platform/verification/checkpoint-contra
 type Reservation = { id: string; displayLabel?: string; itemCode: string; itemName: string; status: string; version: number; expiresAt: string; events: { version: number; status: string; actorName: string; createdAt: string; reason: string }[] }
 type Result = { verificationReview?: CheckpointReview; items: Reservation[]; units: { displayCode?: string | null; displayName?: string; itemId: string; code: string; name: string; available: boolean; reservationBlockedReason?: string | null }[]; canCreate: boolean; canAllocate: boolean; canRelease: boolean; total: number; page: number; pageSize: number }
 const labels: Record<string, string> = { HELD: "Reserved", ALLOCATED: "Allocated", RELEASED: "Released", EXPIRED: "Expired" }
+// Compute the 24-hour default when the reservation dialog opens, in local input time.
+function defaultReservationExpiry(now = Date.now()) {
+  const tomorrow = new Date(now + 86_400_000)
+  return new Date(tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { cache: "no-store", ...init }), result = await response.json()
   if (!response.ok) throw Error(result.error || "Unable to update reservations.")
@@ -32,8 +38,7 @@ export function OrderReservations({ orderId }: { orderId: string }) {
     return () => { controller.abort(); clearInterval(timer) }
   }, [load])
   const open = (next: NonNullable<typeof action>) => {
-    const tomorrow = new Date(Date.now() + 86400000)
-    setExpiry(new Date(tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60000).toISOString().slice(0, 16))
+    setExpiry(defaultReservationExpiry())
     setReason(""); setError(""); setAction(next)
   }
   async function save() {

@@ -28,6 +28,7 @@ test("real tenant sign-ins retain receipt idempotency, stock audits and fresh ac
     const summary=await json(manager.context,"/api/dashboard/summary")
     expect(summary.stockOffice.id).toBe(current.officeId)
     await manager.page.goto("/dashboard")
+    await manager.page.getByRole("tab", { name: "Operations", exact: true }).click()
     await expect(manager.page.getByText(new RegExp("Stock office:.*"+summary.stockOffice.name))).toBeVisible()
     await manager.page.screenshot({path:"test-results/local-access/inventory-dashboard-office.png",fullPage:true,animations:"disabled"})
     const movements = (await f.db.query('SELECT "quantityDelta" FROM "InventoryStockMovement" WHERE "productId"=$1 ORDER BY "createdAt",id', [product.id])).rows
@@ -60,7 +61,8 @@ test("office stock forms keep saved sources and reject stale creation drafts",as
     await row.getByRole("button",{name:"Record actions"}).click()
     await page.getByRole("menuitem",{name:"Edit",exact:true}).click()
     await expect(page.getByText(/Stock office:.*East warehouse/).last()).toBeVisible()
-    await page.getByText("Pricing and stock",{exact:true}).click()
+    await page.getByRole("tab", { name: "Pricing and stock", exact: true }).click()
+
     await page.getByLabel("Stock on hand",{exact:true}).fill("8")
     const current=await json(manager.context,"/api/workspace/office")
     await json(manager.context,"/api/workspace/office",200,"PATCH",{officeId:west,version:current.version})

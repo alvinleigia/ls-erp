@@ -3,7 +3,9 @@ import { SectionTabs } from "@/components/erp/section-tabs"
 import { useListState } from "@/components/erp/list-navigation"
 
 import * as React from "react"
-import { ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"
+import { ColumnDef, getCoreRowModel } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -174,9 +176,9 @@ export default function OrganizationsPageClient({
     setLoading(false)
   }, [pagination.pageIndex, pagination.pageSize, search])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadOrganizations()
-  }, [loadOrganizations])
+  }), [loadOrganizations])
 
 
 
@@ -451,8 +453,7 @@ export default function OrganizationsPageClient({
     [openMembersDialog]
   )
 
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const table = useReactTable({
+  const table = useDataTable({
     data: items,
     columns,
     state: { pagination, globalFilter: search },

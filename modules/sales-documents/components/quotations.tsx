@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { RecordDatasetFilter, useRecordDataset } from "@/components/erp/record-dataset"
 import { datasetLabels } from "@/platform/reporting/record-dataset"
 import { useDateFormatter } from "@/hooks/use-date-formatter"
@@ -17,7 +18,8 @@ import * as React from "react"
 import { useBusinessModules } from "@/platform/module-provider"
 import Link from "@/platform/access/link"
 import { useListRouter as useRouter } from "@/components/erp/list-navigation"
-import { getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table"
+import { getCoreRowModel, type ColumnDef } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
 import { DataTable } from "@/components/data-table"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -75,8 +77,7 @@ export function QuotationList({ opportunityId, all = false }: { opportunityId?: 
     ] : [{ accessorKey: "version", header: "Version" }]),
     ...(!template && !instalments ? [{ id: "amount", header: "Consideration", cell: ({ row }: { row: { original: Item } }) => formatDecimalCurrency(row.original.consideration || "0", row.original.currency || "USD", settings) }] : []),
   ], [template, settings, term, instalments, formatDateOnly])
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const table = useReactTable({ getRowId: row => row.id, data: data.items, columns, state: { pagination: query }, onPaginationChange: update => setQuery(previous => { const next = typeof update === "function" ? update(previous) : update; return next.pageSize !== previous.pageSize ? { ...next, pageIndex: 0 } : next }), manualPagination: true, pageCount: Math.max(1, Math.ceil(data.total / query.pageSize)), getCoreRowModel: getCoreRowModel() })
+  const table = useDataTable({ getRowId: row => row.id, data: data.items, columns, state: { pagination: query }, onPaginationChange: update => setQuery(previous => { const next = typeof update === "function" ? update(previous) : update; return next.pageSize !== previous.pageSize ? { ...next, pageIndex: 0 } : next }), manualPagination: true, pageCount: Math.max(1, Math.ceil(data.total / query.pageSize)), getCoreRowModel: getCoreRowModel() })
   const title = template ? term("salesDocuments.quotation.singular", "Quotation templates", "{label} templates")
     : instalments && dataset.value ? datasetLabels[dataset.value.kind] : term("salesDocuments.quotation.plural", "Quotations")
   const content = <>
@@ -116,23 +117,21 @@ function QuotationEditorBody({ id, opportunityId: initialOpportunityId, template
   const [version, setVersion] = React.useState<number>(), [document, setDocument] = React.useState<Document | null>(null), [context, setContext] = React.useState<{ label: string; value: string }[]>([])
   const [error, setError] = React.useState(""), [loading, setLoading] = React.useState(true), [failed, setFailed] = React.useState(false), [saving, setSaving] = React.useState(false), [canManage, setCanManage] = React.useState(false)
   const [templateId, setTemplateId] = React.useState(""), [confirm, setConfirm] = React.useState<"template" | "archive" | "layout" | null>(null)
-  React.useEffect(() => {
-    const controller = new AbortController()
+  React.useEffect(() => startRequest(signal => {
     setLoading(true); setFailed(false); setError("")
     async function load() {
       if (template) {
-        if (id) { const row = await request<Template>(`/api/crm/quotation-templates/${id}`, { signal: controller.signal }); setValue(editableQuotation(row.content)); setName(row.name); setVersion(row.version); setArchived(row.archived); setCanManage(row.canManage); setPaymentPlans(row.paymentPlansEnabled) }
-        else { const row = await request<{ canManage: boolean; paymentPlansEnabled: boolean }>("/api/crm/quotation-templates?pageSize=1", { signal: controller.signal }); setCanManage(row.canManage); setPaymentPlans(row.paymentPlansEnabled); const display = await request<{ settings: AppSettingsPayload }>("/api/settings/display", { signal: controller.signal }); setValue({ ...emptyQuotationContent, currency: display.settings.currency || "USD" }) }
+        if (id) { const row = await request<Template>(`/api/crm/quotation-templates/${id}`, { signal }); if (signal.aborted) return; setValue(editableQuotation(row.content)); setName(row.name); setVersion(row.version); setArchived(row.archived); setCanManage(row.canManage); setPaymentPlans(row.paymentPlansEnabled) }
+        else { const row = await request<{ canManage: boolean; paymentPlansEnabled: boolean }>("/api/crm/quotation-templates?pageSize=1", { signal }); if (signal.aborted) return; setCanManage(row.canManage); setPaymentPlans(row.paymentPlansEnabled); const display = await request<{ settings: AppSettingsPayload }>("/api/settings/display", { signal }); if (signal.aborted) return; setValue({ ...emptyQuotationContent, currency: display.settings.currency || "USD" }) }
       } else if (id) {
-        const row = await request<Document>(`/api/crm/quotations/${id}${revision ? `?revision=${revision}` : ""}`, { signal: controller.signal }); setPaymentPlans(row.paymentPlansEnabled); setDocument(row); loadAccess(row.recordAccess); setOpportunityId(row.opportunityId); setValue(editableQuotation(row.snapshot.content)); setCompanyDesign(row.snapshot.companyDesign??null); setCompanyDesignVersion(undefined); setVersion(row.version); setContext(row.snapshot.context)
+        const row = await request<Document>(`/api/crm/quotations/${id}${revision ? `?revision=${revision}` : ""}`, { signal }); if (signal.aborted) return; setPaymentPlans(row.paymentPlansEnabled); setDocument(row); loadAccess(row.recordAccess); setOpportunityId(row.opportunityId); setValue(editableQuotation(row.snapshot.content)); setCompanyDesign(row.snapshot.companyDesign??null); setCompanyDesignVersion(undefined); setVersion(row.version); setContext(row.snapshot.context)
       } else {
         if (!initialOpportunityId) throw new Error(readTerm("crm.opportunity.singular", "Open an opportunity and choose New document.", "Open an {label} and choose New document."))
-        const row = await request<{ companyDesign: QuotationCompanyDesign | null; content: QuotationContent; context: typeof context; paymentPlansEnabled: boolean }>(`/api/crm/opportunities/${initialOpportunityId}/quotations/defaults`, { signal: controller.signal }); setPaymentPlans(row.paymentPlansEnabled); setValue(editableQuotation(row.content)); setCompanyDesign(row.companyDesign); setCompanyDesignVersion(row.companyDesign?.version); setContext(row.context)
+        const row = await request<{ companyDesign: QuotationCompanyDesign | null; content: QuotationContent; context: typeof context; paymentPlansEnabled: boolean }>(`/api/crm/opportunities/${initialOpportunityId}/quotations/defaults`, { signal }); if (signal.aborted) return; setPaymentPlans(row.paymentPlansEnabled); setValue(editableQuotation(row.content)); setCompanyDesign(row.companyDesign); setCompanyDesignVersion(row.companyDesign?.version); setContext(row.context)
       }
     }
-    load().catch(error => { if (!controller.signal.aborted) { setError(error.message); setFailed(true) } }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [loadAccess, readTerm, id, template, initialOpportunityId, revision])
+    load().catch(error => { if (!signal.aborted) { setError(error.message); setFailed(true) } }).finally(() => { if (!signal.aborted) setLoading(false) })
+  }), [loadAccess, readTerm, id, template, initialOpportunityId, revision])
   const plansEnabled = paymentPlans && modules.enabled("paymentPlans")
   const scheduleLocked = !plansEnabled && value.instalments.length > 0
   const unavailable = !modules.enabled("salesDocuments")

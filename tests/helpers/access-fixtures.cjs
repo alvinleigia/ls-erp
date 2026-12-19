@@ -1,5 +1,5 @@
-const {materializeRules}=require('./resource-policy-data.cjs')
 /* eslint-disable @typescript-eslint/no-require-imports */
+const {materializeRules}=require('./resource-policy-data.cjs')
 // Explicit pre-profile account fixtures for existing workflow regression tests.
 // New-profile security tests deliberately create plain users instead.
 const {allPermissions}=require('../../platform/access/catalog.ts')

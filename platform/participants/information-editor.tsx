@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import * as React from "react"
 import { ReloadDraft } from "@/components/erp/reload-draft"
 import { Button } from "@/components/ui/button"
@@ -27,15 +28,14 @@ export function ParticipantInformationEditor({ endpoint, sourceVersion, onSaved 
   const [data, setData] = React.useState<ParticipantInformationView>(), [draft, setDraft] = React.useState<ParticipantInformation["records"]>([])
   const [editing, setEditing] = React.useState(false), [saving, setSaving] = React.useState(false), [conflict, setConflict] = React.useState(false), [reload, setReload] = React.useState(0)
   const [error, setError] = React.useState(""), [errors, setErrors] = React.useState<Record<string, string>>({})
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(signal => {
     if (editing) return
-    const c = new AbortController(); setData(undefined); setError("")
-    void fetch(endpoint, { signal: c.signal, cache: "no-store" }).then(async response => {
+    setData(undefined); setError("")
+    void fetch(endpoint, { signal, cache: "no-store" }).then(async response => {
       const next = await response.json(); if (!response.ok) throw new Error(next.error || "Unable to load customer details.")
-      if (!c.signal.aborted) { setData(next); setDraft(records(next)) }
-    }).catch(e => { if (!c.signal.aborted) setError(e.message) })
-    return () => c.abort()
-  }, [endpoint, sourceVersion, editing, reload])
+      if (!signal.aborted) { setData(next); setDraft(records(next)) }
+    }).catch(e => { if (!signal.aborted) setError(e.message) })
+  }), [endpoint, sourceVersion, editing, reload])
   const dirty = !!data && JSON.stringify(records(data)) !== JSON.stringify(draft)
   function change(index: number, purpose: Purpose, field: keyof Correspondence, value: string) {
     setDraft(rows => rows.map((row, i) => {

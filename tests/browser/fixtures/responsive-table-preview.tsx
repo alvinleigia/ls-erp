@@ -2,7 +2,8 @@
 
 import { useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { getCoreRowModel, getFilteredRowModel, getPaginationRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table"
+import { getCoreRowModel, getFilteredRowModel, getPaginationRowModel, type ColumnDef } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
 import { DataTable } from "@/components/data-table"
 import { Checkbox } from "@/components/erp/controls"
 import { TablePagination } from "@/components/erp/pagination"
@@ -42,8 +43,7 @@ const columns: ColumnDef<Item>[] = [
 export function ResponsiveTablePreview() {
   const params = useSearchParams()
   const [action, setAction] = useState("")
-  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack owns mutable state in this isolated preview.
-  const table = useReactTable({
+  const table = useDataTable({
     data: params.has("long") ? long : sample, columns, getRowId: item => item.id,
     initialState: { pagination: { pageIndex: 0, pageSize: 5 }, columnVisibility: { selection: params.has("select") } },
     getCoreRowModel: getCoreRowModel(), getFilteredRowModel: getFilteredRowModel(), getPaginationRowModel: getPaginationRowModel(),

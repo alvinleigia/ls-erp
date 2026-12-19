@@ -12,8 +12,9 @@ import {
   SortingState,
   VisibilityState,
   getCoreRowModel,
-  useReactTable,
 } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import {
   ArrowDownIcon,
   ArrowUpDownIcon,
@@ -210,19 +211,19 @@ export default function ServicesPage() {
   }, [])
 
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadServices()
     return () => listRequest.current?.abort()
-  }, [loadServices])
+  }), [loadServices])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadSettings()
-  }, [loadSettings])
+  }), [loadSettings])
 
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadTaxOptions()
-  }, [loadTaxOptions])
+  }), [loadTaxOptions])
 
 
   const handlePaginationChange = React.useCallback(
@@ -609,7 +610,7 @@ export default function ServicesPage() {
     ]
   )
 
-  const table = useReactTable({
+  const table = useDataTable({
     data: services,
     columns,
     state: {

@@ -6,7 +6,8 @@ import { CustomFieldFilter, emptyCustomFilter } from "@/modules/crm/components/c
 import { ExportButton } from "@/components/erp/export-button"
 import * as React from "react"
 import Link from "@/platform/access/link"
-import { getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table"
+import { getCoreRowModel, type ColumnDef } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
 import { DataTable } from "@/components/data-table"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -34,7 +35,7 @@ export function ProjectList({ parentId, canManage: manager = false, parentArchiv
     { accessorKey: "location", header: "Location", meta: { label: "Location" }, cell: ({ row }) => row.original.location || "—" },
     { accessorKey: "lifecycle", header: "Sales lifecycle", meta: { label: "Sales lifecycle" }, cell: ({ row }) => row.original.lifecycleName || choiceLabel(row.original.lifecycle) },
   ], [term, recordKey, query.allLevels])
-  const table = useReactTable({ getRowId: row => row.id, data: data.items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data.total,
+  const table = useDataTable({ getRowId: row => row.id, data: data.items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data.total,
     state: { pagination: { pageIndex: query.page - 1, pageSize: query.pageSize } },
     onPaginationChange: updater => setQuery(previous => {
       const next = typeof updater === "function" ? updater({ pageIndex: previous.page - 1, pageSize: previous.pageSize }) : updater

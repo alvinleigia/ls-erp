@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { SectionTabs } from "@/components/erp/section-tabs"
 import { InfoHelp } from "@/components/erp/info-help"
 import * as React from "react"
@@ -34,14 +35,13 @@ export function ModuleControls({ tenantId }: { tenantId?: string }) {
     const response = await fetch(endpoint, { signal, cache: "no-store" })
     const data = await response.json()
     if (!response.ok) throw new Error(data.error || "Unable to load modules.")
+    if (signal?.aborted) return
     setModules(data.modules); setCanManage(platform || data.canManage); setError("")
   }, [endpoint, platform])
-  React.useEffect(() => {
-    const controller = new AbortController()
-    load(controller.signal).catch(error => { if (!controller.signal.aborted) setError(error.message) })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [load])
+  React.useEffect(() => startRequest(signal => {
+    load(signal).catch(error => { if (!signal.aborted) setError(error.message) })
+      .finally(() => { if (!signal.aborted) setLoading(false) })
+  }), [load])
   async function save(module: Module) {
     setSaving(true)
     try {

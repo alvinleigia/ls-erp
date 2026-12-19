@@ -24,8 +24,9 @@ import {
   SortingState,
   VisibilityState,
   getCoreRowModel,
-  useReactTable,
 } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, MoreHorizontalIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -225,9 +226,9 @@ export default function ShiftRecurringPlansPage() {
     }
   }, [effectiveOn, pagination.pageIndex, pagination.pageSize, search, sorting, staffFilter, statusFilter])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadPlans()
-  }, [loadPlans])
+  }), [loadPlans])
 
 
 
@@ -840,7 +841,7 @@ export default function ShiftRecurringPlansPage() {
     loadImpactPreview,
   ])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     if (!editOpen || editLoading) return
     if (!editPatternId || !editStaffId || !editValidFrom || (editValidTo && editValidFrom > editValidTo)) {
       setEditPreview(null)
@@ -850,7 +851,7 @@ export default function ShiftRecurringPlansPage() {
       void previewEditImpact({ silent: true })
     }, 500)
     return () => clearTimeout(timer)
-  }, [
+  }), [
     editCycleLength,
     editDraftWeeks,
     editLoading,
@@ -862,10 +863,10 @@ export default function ShiftRecurringPlansPage() {
     previewEditImpact,
   ])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     if (!deactivateTarget) return
     void previewDeactivateImpact()
-  }, [deactivateTarget, previewDeactivateImpact])
+  }), [deactivateTarget, previewDeactivateImpact])
 
   const deactivatePattern = React.useCallback(async () => {
     if (!deactivateTarget) return
@@ -1219,7 +1220,7 @@ export default function ShiftRecurringPlansPage() {
     [formatDate, openAssignDialog, openCloneDialog, openEditDialog, canCreate, canEdit, canArchive, can]
   )
 
-  const table = useReactTable({
+  const table = useDataTable({
     data: items,
     columns,
     getCoreRowModel: getCoreRowModel(),

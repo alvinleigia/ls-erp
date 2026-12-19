@@ -8,8 +8,9 @@ import {
   ColumnDef,
   PaginationState,
   getCoreRowModel,
-  useReactTable,
 } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import { DataTable } from "@/components/data-table"
 import { PageHeader, pageClass, Surface, TableToolbar, Filters } from "@/components/erp/page"
 import { TablePagination } from "@/components/erp/pagination"
@@ -93,11 +94,9 @@ function CouponUsageContent() {
     }
   }, [officeId, couponCode, dateFrom, dateTo, pagination.pageIndex, pagination.pageSize, search, status])
 
-  React.useEffect(() => {
-    const controller = new AbortController()
-    void loadReport(controller.signal)
-    return () => controller.abort()
-  }, [loadReport, refresh])
+  React.useEffect(() => startRequest(signal => {
+    void loadReport(signal)
+  }), [loadReport, refresh])
 
   const columns = React.useMemo<ColumnDef<CouponUsageReportRow>[]>(
     () => [
@@ -141,7 +140,7 @@ function CouponUsageContent() {
     [context]
   )
 
-  const table = useReactTable({
+  const table = useDataTable({
     data: items,
     columns,
     state: { pagination, globalFilter: search },

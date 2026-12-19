@@ -1000,7 +1000,7 @@ isolated navigation, lazy loading, module/access, confirmation and mobile checks
 - Pass `totalRows` to `DataTablePagination`.
 - Use `columnDef.meta.label` for column labels.
 - Memoize column action handlers with `useCallback` and include them in `useMemo` deps.
-- Suppress `react-hooks/incompatible-library` on `useReactTable` (TanStack) with an inline eslint disable.
+- Use `useDataTable` from `@/hooks/use-data-table` for TanStack tables. This hook keeps the v8 instance and exposes a fresh view on each render. Keep the single compiler exception inside the hook. Use specific pagination, selection or filter state as effect dependencies because the returned view changes identity.
 - Prefer the standard DataTable + DataTableToolbar + DataTablePagination pattern for admin lists.
 
 ## Operational service ownership
@@ -1215,6 +1215,18 @@ and DraftPanel for small configuration editors. See CRM_RECORD_VIEWS.md.
 - Neutral components must not import business modules or authorization hooks. Callers determine allowed actions and tabs; APIs enforce them.
 - Permission-aware record components live in `platform/access` and consume the application route provider. Neutral `components/erp` presentation has no authorization dependency. Both are reused directly across modules.
 - The focused edit-panel pattern supersedes the earlier dedicated-edit-page-only guidance when migrating large record views.
+
+## Cancelling screen reads
+
+For reads that follow a record, page or filter, return `startRequest` from
+the React effect. Pass its signal to the request, check `signal.aborted`
+before applying the result or showing an error, and return a cleanup function
+for any debounce timer. See `lib/start-request.ts` and
+`tests/start-request.test.cjs`. Keep writes in explicit user actions.
+
+Derive selections from current inputs where possible. If changing records
+must also discard an editor's local draft, give the editor a key based on
+the record identity. Keep drafts intact during a refresh of the same record.
 
 ## Calendar dates and tenant timestamps
 

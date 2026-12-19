@@ -23,6 +23,7 @@ test("Back, save-return, reload and browser history preserve independent list co
   await page.goto('/navigation-fixture')
   await page.getByLabel('Search', { exact: true }).pressSequentially('Pilot enquiry', { delay: 2 })
   await expect(page.getByLabel('Search', { exact: true })).toHaveValue('Pilot enquiry')
+  expect(new URL(page.url()).searchParams.get('l.fixture.search')).toBe(JSON.stringify('Pilot enquiry'))
   await page.getByRole('combobox', { name: 'Status', exact: true }).selectOption('open')
   await page.getByRole('button', { name: '10 rows', exact: true }).click()
   await page.getByRole('button', { name: 'Page 5', exact: true }).click()
@@ -54,6 +55,8 @@ test("Back, save-return, reload and browser history preserve independent list co
 test("return addresses stay isolated by tenant and user; blocked storage still works", async ({ page }) => {
   await page.goto('/navigation-fixture?identity=tenant-a%3Auser-a')
   await page.getByRole('button', { name: 'Page 7', exact: true }).click()
+  await expect(page.getByLabel('current page')).toHaveText('7')
+  await expect(page).toHaveURL(/pageIndex%22%3A6/)
   await page.goto('/navigation-fixture/record?identity=tenant-b%3Auser-a')
   await expect(page.getByRole('link', { name: 'Back to list', exact: true })).toHaveAttribute('href', '/navigation-fixture')
   await page.goto('/navigation-fixture/record?identity=tenant-a%3Auser-b')

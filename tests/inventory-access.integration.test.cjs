@@ -77,7 +77,7 @@ before(async () => {
 after(async () => {
   for (const table of ["PurchaseOrder", "InventoryStockMovement", "InventoryProduct", "InventoryCategory", "Supplier"]) await root.query(`DELETE FROM "${table}" WHERE "tenantId" IN ($1,$2)`, [tenantA, tenantB])
   for (const table of ["RealEstateProjectStatus", "RealEstatePropertyCategory", "RealEstateBuyingTimeframe"]) await root.query(`DELETE FROM "${table}" WHERE "tenantId" IN ($1,$2)`, [tenantA, tenantB])
-  await root.query('DELETE FROM "TenantRoleAssignment" WHERE "tenantId"=$1', [tenantA])
+  await root.query('DELETE FROM "TenantRoleAssignment" WHERE "tenantId" IN ($1,$2)', [tenantA, tenantB])
   await root.query('DELETE FROM "Tenant" WHERE id IN ($1,$2)', [tenantA, tenantB])
   await root.end()
   await Promise.all([global.prisma, global.prismaBypassClient, ...[...(global.prismaScopedClientCache?.values() || [])].map(entry => entry.client)].filter(Boolean).map(client => client.$disconnect()))

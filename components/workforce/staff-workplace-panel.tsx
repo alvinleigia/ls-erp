@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { InfoHelp } from "@/components/erp/info-help"
 
 import * as React from "react"
@@ -25,27 +26,26 @@ export function StaffWorkplacePanel({ staffId }: { staffId: string }) {
   const [cancelOpen, setCancelOpen] = React.useState(false)
   const [revision, setRevision] = React.useState(0)
   const loadSequence = React.useRef(0)
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(signal => {
     if (!available) return
-    const sequence = ++loadSequence.current, controller = new AbortController()
+    const sequence = ++loadSequence.current
     setLoading(true); setView(null); setOfficeId(""); setError("")
     void (async () => {
       try {
-        const response = await fetch(`/api/shifts/workplaces?staffId=${encodeURIComponent(staffId)}&page=${page}&pageSize=10`, { cache: "no-store", signal: controller.signal })
+        const response = await fetch(`/api/shifts/workplaces?staffId=${encodeURIComponent(staffId)}&page=${page}&pageSize=10`, { cache: "no-store", signal })
         const data = await response.json()
         if (!response.ok) throw new Error(data.error ?? "Unable to load workplace.")
-        if (loadSequence.current !== sequence) return
+        if (signal.aborted || loadSequence.current !== sequence) return
         const current = data as WorkplaceView
         setView(current)
         const earliest = current.latest?.startDate && current.latest.startDate >= current.today ? new Date(current.latest.startDate + "T00:00:00Z") : null
         if (earliest) earliest.setUTCDate(earliest.getUTCDate() + 1)
         setStartsOn(earliest ? earliest.toISOString().slice(0, 10) : current.today)
       } catch (caught) {
-        if (!controller.signal.aborted) setError(caught instanceof Error ? caught.message : "Unable to load workplace.")
-      } finally { if (!controller.signal.aborted) setLoading(false) }
+        if (!signal.aborted) setError(caught instanceof Error ? caught.message : "Unable to load workplace.")
+      } finally { if (!signal.aborted) setLoading(false) }
     })()
-    return () => controller.abort()
-  }, [staffId, available, page, revision])
+  }), [staffId, available, page, revision])
   if (!available) return null
   async function save(action: "assign" | "cancel") {
     if (!view || saving) return

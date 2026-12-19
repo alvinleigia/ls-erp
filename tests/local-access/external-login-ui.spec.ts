@@ -39,7 +39,9 @@ test("partner login screens create bounded accounts and reuse profile, office an
     await dialog.locator("summary").filter({ hasText: /^Record access limits$/ }).click()
     await expect(dialog.locator("summary").filter({ hasText: /^Roster and daily overrides$/ })).toHaveCount(0)
     await expect(dialog.locator("summary").filter({ hasText: /^User directory/ })).toHaveCount(0)
-    await pick(page, "Add specific office", "Main office");await pick(page, "Creation office", "Main office")
+    await pick(page, "Add specific office", "Main office");
+    await page.getByRole("tab", { name: "Creation office", exact: true }).click()
+    await pick(page, "Creation office", "Main office")
     await expect(dialog.getByRole("button", { name: "Create login", exact: true })).toBeEnabled();await dialog.getByRole("button", { name: "Create login", exact: true }).click()
     const row = page.getByRole("row").filter({ hasText: email });await expect(row).toContainText("ACTIVE")
     const user = (await json(admin.context, `/api/collaborators/${partner.id}/logins?q=${encodeURIComponent(email)}`)).items[0]
@@ -62,6 +64,7 @@ test("partner login screens create bounded accounts and reuse profile, office an
     await assignment.getByRole("button", { name: "Save changes", exact: true }).click();await expect(assignment).toHaveCount(0)
     await json(external.context, "/api/crm/enquiries")
     await row.getByRole("button", { name: "Office access", exact: true }).click()
+    await page.getByRole("tab", { name: "Specific offices", exact: true }).click()
     const offices = page.getByRole("dialog", { name: "Office access", exact: true });await pick(page, "Add specific office", "UI West");await offices.getByRole("button", { name: "Save office access", exact: true }).click();await expect(offices).toHaveCount(0)
     const grants = await json(admin.context, `/api/access/users/${user.id}/offices`);expect(grants.offices.map((x: { officeId: string }) => x.officeId).sort()).toEqual([first.id, west.id].sort())
     await row.getByRole("button", { name: "Suspend", exact: true }).click();await page.getByRole("dialog", { name: "Suspend login?", exact: true }).getByRole("button", { name: "Cancel", exact: true }).click()

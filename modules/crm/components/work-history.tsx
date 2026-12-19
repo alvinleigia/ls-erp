@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { useListState } from "@/components/erp/list-navigation"
 import { useTerminology, useTerminologyReader } from "@/platform/terminology/provider"
 import { ActionBar } from "@/components/erp/page"
@@ -36,12 +37,10 @@ export function WorkHistory({ id, revision, canEdit, settings }: { id: string; r
   const [error, setError] = React.useState("")
   const [saving, setSaving] = React.useState(false)
   const [loading, setLoading] = React.useState(true)
-  React.useEffect(() => {
-    const controller = new AbortController()
+  React.useEffect(() => startRequest(signal => {
     setLoading(true)
-    void fetch(`/api/crm/work/${id}/history?page=${page}&pageSize=10`, { signal: controller.signal, cache: "no-store" }).then(async response => { const result = await response.json(); if (!response.ok) throw new Error(result.error || readTerm("crm.activity.singular", "Unable to load activity history.", "Unable to load {label} history.")); setData(result); setError("") }).catch(error => { if (!controller.signal.aborted) { setError(error.message); setData(null) } }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [readTerm, id, page, revision, refresh])
+    void fetch(`/api/crm/work/${id}/history?page=${page}&pageSize=10`, { signal, cache: "no-store" }).then(async response => { const result = await response.json(); if (!response.ok) throw new Error(result.error || readTerm("crm.activity.singular", "Unable to load activity history.", "Unable to load {label} history.")); if (signal.aborted) return; setData(result); setError("") }).catch(error => { if (!signal.aborted) { setError(error.message); setData(null) } }).finally(() => { if (!signal.aborted) setLoading(false) })
+  }), [readTerm, id, page, revision, refresh])
   async function add(event: React.FormEvent) {
     event.preventDefault(); setSaving(true); setError("")
     try { const response = await fetch(`/api/crm/work/${id}/history`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message }) }); const result = await response.json(); if (!response.ok) throw new Error(result.error || "Unable to save note."); setMessage(""); setPage(1); setRefresh(value => value + 1) }

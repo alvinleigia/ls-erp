@@ -53,10 +53,12 @@ before(async()=>{
 })
 after(async()=>{
  for(const tenant of [a,b]){
+  // Both synthetic tenants receive role assignments from grantPgFixtureUsers.
+  await root.query('DELETE FROM "TenantRoleAssignment" WHERE "tenantId"=$1',[tenant])
   await root.query('DELETE FROM "InventoryProductTax" WHERE "productId" IN (SELECT id FROM "InventoryProduct" WHERE "tenantId"=$1)',[tenant])
   for(const table of ['InventoryStockMovement','Appointment','AppointmentOrder','InventoryProduct','InventoryCategory','Service','ServiceCategory','RealEstateProjectStatus','RealEstatePropertyCategory','RealEstateBuyingTimeframe'])await root.query(`DELETE FROM "${table}" WHERE "tenantId"=$1`,[tenant])
  }
- await root.query('DELETE FROM "TenantRoleAssignment" WHERE "tenantId"=$1',[a]);await root.query('DELETE FROM "Tenant" WHERE id IN ($1,$2)',[a,b]);await root.end();await prisma.$disconnect();await global.prismaPool?.end()
+ await root.query('DELETE FROM "Tenant" WHERE id IN ($1,$2)',[a,b]);await root.end();await prisma.$disconnect();await global.prismaPool?.end()
 })
 const endpoints=[['','GET'],['','POST'],['/[id]','GET'],['/[id]','PATCH'],['/[id]','DELETE'],['/availability','POST'],['/resolve','POST'],['/orders','GET'],['/orders','POST'],['/orders/preview','POST'],['/orders/[id]','GET'],['/orders/[id]','PATCH'],['/orders/[id]/invoice','GET'],['/orders/[id]/invoice-email','POST'],['/coupons','GET'],['/coupons','POST'],['/coupons/[id]','PATCH'],['/coupons/[id]','DELETE']]
 test('every booking route fails closed for disabled, revoked and absent module flags',async()=>{

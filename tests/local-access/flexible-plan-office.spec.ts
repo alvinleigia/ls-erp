@@ -29,11 +29,13 @@ test("recurring forms retain office snapshots and office-scoped readers see only
       await admin.page.getByRole("button", { name: "New recurring plan", exact: true }).click()
       await captured
       const draft = admin.page.getByRole("dialog", { name: "New recurring plan", exact: true })
+      await draft.getByRole("tab", { name: "Pattern details", exact: true }).click()
       await draft.getByLabel("Staff", { exact: true }).click()
       await admin.page.getByRole("option", { name: staff, exact: true }).click()
       await draft.getByLabel("Pattern name", { exact: true }).fill(name)
       await draft.getByLabel("Valid from", { exact: true }).fill("2036-02-04")
       await draft.getByLabel("Valid to", { exact: true }).fill("2036-02-24")
+      await draft.getByRole("tab", { name: "Weekly availability", exact: true }).click()
       await expect(draft.getByRole("checkbox")).toHaveCount(7)
       for (const checkbox of await draft.getByRole("checkbox").all()) await checkbox.check()
     }
@@ -53,6 +55,7 @@ test("recurring forms retain office snapshots and office-scoped readers see only
     expect((await json(admin.context, "/api/shifts/flexible-patterns/list")).total).toBe(0)
     admin.page.once("dialog", dialog => dialog.accept()); await admin.page.reload()
     await fill("West staff", "West browser plan")
+    await admin.page.getByRole("tab", { name: "Pattern details", exact: true }).click()
     await admin.page.getByLabel("Pattern name", { exact: true }).scrollIntoViewIfNeeded()
     await admin.page.screenshot({ path: "test-results/local-access/flexible-office-form.png", fullPage: true })
     await save(200)

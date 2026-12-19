@@ -50,7 +50,7 @@ after(async()=>{
   await root.query('DELETE FROM "StaffProfile" WHERE "userId" IN (SELECT id FROM "User" WHERE "tenantId"=$1)',[tenant])
   for(const table of ['Service','ServiceCategory','LeaveGroup','LeaveDefinition','ShiftSchedule','ShiftTemplate','RealEstateProjectStatus','RealEstatePropertyCategory','RealEstateBuyingTimeframe'])await root.query(`DELETE FROM "${table}" WHERE "tenantId"=$1`,[tenant])
  }
- await root.query('DELETE FROM "TenantRoleAssignment" WHERE "tenantId"=$1',[a]);await root.query('DELETE FROM "Tenant" WHERE id IN ($1,$2)',[a,b]);await root.end();await prisma.$disconnect();await global.prismaPool?.end()
+ await root.query('DELETE FROM "TenantRoleAssignment" WHERE "tenantId" IN ($1,$2)', [a,b]);await root.query('DELETE FROM "Tenant" WHERE id IN ($1,$2)',[a,b]);await root.end();await prisma.$disconnect();await global.prismaPool?.end()
 })
 test('every Leaves/Shifts endpoint denies disabled, revoked and absent modules before domain work',async()=>{
  assert.ok(endpoints.length>=40)

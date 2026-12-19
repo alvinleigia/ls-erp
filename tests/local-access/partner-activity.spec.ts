@@ -39,6 +39,7 @@ test("activity type/origin filters preserve totals, current assignee credit, pag
     await page.getByRole("button", { name: "Filters", exact: true }).click();await page.getByLabel("Assigned user type", { exact: true }).click();await page.getByRole("menuitemradio", { name: "External collaborators", exact: true }).click()
     await pick(page, "Introducing collaborator", "Activity Alpha Agency");await page.getByRole("heading", { name: "Activity overview", exact: true }).click()
     await expect(page.getByRole("link", { name: /Open activities\s*1/ })).toBeVisible();await expect(page.getByRole("link", { name: /Completed in period\s*1/ }).first()).toBeVisible()
+    await page.getByRole("tab", { name: "User workload", exact: true }).click()
     await expect(page.getByRole("row").filter({ hasText: "Activity Partner" })).toContainText("External collaborator")
     await page.getByRole("link", { name: /Open activities\s*1/ }).click();await expect(page).toHaveURL(/responsibleType=external/);await expect(page).toHaveURL(new RegExp(`introducedByCollaboratorId=${s.agency.id}`))
     await expect(page.getByRole("link", { name: "External Alpha task", exact: true })).toBeVisible();await expect(page.getByRole("link", { name: "Internal Alpha task", exact: true })).toHaveCount(0)

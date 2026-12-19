@@ -271,15 +271,8 @@ export function RosterOverridesSplit({
     return overrides.filter((override) => override.date === needle)
   }, [filterText, overrides])
 
-  React.useEffect(() => {
-    if (!filtered.length) {
-      setSelectedIndex(null)
-      return
-    }
-    if (selectedIndex === null || selectedIndex >= filtered.length) {
-      setSelectedIndex(0)
-    }
-  }, [filtered, selectedIndex])
+  const validIndex = !filtered.length ? null : selectedIndex === null || selectedIndex >= filtered.length ? 0 : selectedIndex
+  if (validIndex !== selectedIndex) setSelectedIndex(validIndex)
 
   const addOverride = React.useCallback(() => {
     const today = defaultDate ?? new Date().toISOString().slice(0, 10)

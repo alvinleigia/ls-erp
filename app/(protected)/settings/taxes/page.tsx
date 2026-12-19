@@ -8,8 +8,9 @@ import {
   ColumnDef,
   SortingState,
   getCoreRowModel,
-  useReactTable,
 } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, MoreHorizontalIcon, PlusIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -87,9 +88,9 @@ export default function SettingsTaxesPage() {
     setLoading(false)
   }, [pagination.pageIndex, pagination.pageSize, search])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadTaxes()
-  }, [loadTaxes])
+  }), [loadTaxes])
 
   const openCreate = () => {
     setEditing(null)
@@ -207,8 +208,7 @@ export default function SettingsTaxesPage() {
     [openEdit, removeTax, canEdit, canArchive]
   )
 
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const table = useReactTable({
+  const table = useDataTable({
     data: items,
     columns,
     state: { sorting, pagination, globalFilter: search },

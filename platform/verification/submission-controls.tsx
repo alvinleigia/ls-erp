@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/erp/controls"
 import * as React from "react"
@@ -25,20 +26,18 @@ export function VerificationSubmissions({ kind, id, role, contextualRole, onRole
   const [view, setView] = React.useState<View>(), [error, setError] = React.useState(""), [busy, setBusy] = React.useState(false), [message, setMessage] = React.useState("")
   const [values, setValues] = React.useState<Record<string, string>>({}), [files, setFiles] = React.useState<string[]>([]), [reason, setReason] = React.useState("")
   const [reviewReason, setReviewReason] = React.useState(""), [reviewed, setReviewed] = React.useState(false), initialized = React.useRef("")
-  React.useEffect(() => {
-    const controller = new AbortController()
+  React.useEffect(() => startRequest(signal => {
     setView(undefined); setError("")
-    void fetch(`/api/verification/submissions?${new URLSearchParams({ kind, id, role })}`, { cache: "no-store", signal: controller.signal }).then(async r => {
+    void fetch(`/api/verification/submissions?${new URLSearchParams({ kind, id, role })}`, { cache: "no-store", signal }).then(async r => {
       const data: View & { error?: string } = await r.json(); if (!r.ok) throw Error(data.error || "Unable to load private submissions.")
-      if (controller.signal.aborted) return
+      if (signal.aborted) return
       setView(data); setError("")
       const key = `${kind}:${id}:${role}:${data.policy.version}:${data.caseVersion}:${data.submission?.number ?? 0}:${data.currentReview?.number ?? 0}`
       if (initialized.current !== key) {
         initialized.current = key; setValues(Object.fromEntries(data.submission?.facts.map(f => [f.code, f.value]) ?? [])); setFiles(data.submission?.evidenceIds ?? []); setReason(""); setReviewReason(""); setReviewed(false)
       }
-    }).catch(e => { if (!controller.signal.aborted) setError(e.message) })
-    return () => controller.abort()
-  }, [kind, id, role, changed])
+    }).catch(e => { if (!signal.aborted) setError(e.message) })
+  }), [kind, id, role, changed])
   async function act(work: () => Promise<unknown>, success: string) {
     if (busy) return
     setBusy(true); setError(""); setMessage("")

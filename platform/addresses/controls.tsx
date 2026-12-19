@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import * as React from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -25,18 +26,21 @@ async function api<T>(url: string, method = "GET", body?: unknown): Promise<T> {
 }
 
 export function PartyAddresses({ endpoint }: { endpoint: string }) {
+  return <PartyAddressesEditor key={endpoint} endpoint={endpoint} />
+}
+
+function PartyAddressesEditor({ endpoint }: { endpoint: string }) {
   const [data, setData] = React.useState<Page>(), [page, setPage] = React.useState(1), [status, setStatus] = React.useState("active"), [reload, setReload] = React.useState(0)
   const [error, setError] = React.useState(""), [detail, setDetail] = React.useState<Detail>(), [open, setOpen] = React.useState(false), [loading, setLoading] = React.useState(false)
   const [draft, setDraft] = React.useState(initial), [baseline, setBaseline] = React.useState(""), [saving, setSaving] = React.useState(false), [draftError, setDraftError] = React.useState("")
   const token = React.useRef(0)
-  React.useEffect(() => {
-    const controller = new AbortController(); setData(undefined); setError("")
-    fetch(`${endpoint}?page=${page}&status=${status}`, { signal: controller.signal, cache: "no-store" }).then(async response => {
-      const next = await response.json(); if (!response.ok) throw new Error(next.error || "Unable to load addresses."); if (!controller.signal.aborted) setData(next)
-    }).catch(e => { if (!controller.signal.aborted) setError(e.message) })
-    return () => controller.abort()
-  }, [endpoint, page, status, reload])
-  React.useEffect(() => { token.current++; setOpen(false); setLoading(false) }, [endpoint])
+  React.useEffect(() => startRequest(signal => {
+    setData(undefined); setError("")
+    fetch(`${endpoint}?page=${page}&status=${status}`, { signal, cache: "no-store" }).then(async response => {
+      const next = await response.json(); if (!response.ok) throw new Error(next.error || "Unable to load addresses."); if (!signal.aborted) setData(next)
+    }).catch(e => { if (!signal.aborted) setError(e.message) })
+  }), [endpoint, page, status, reload])
+  React.useEffect(() => () => { token.current++ }, [])
   async function inspect(id: string) {
     const current = ++token.current; setLoading(true); setError("")
     try { const next = await api<Detail>(`${endpoint}/${id}`); if (current !== token.current) return; setDetail(next); const value = fields(next); setDraft(value); setBaseline(JSON.stringify(value)); setDraftError(""); setOpen(true) }
@@ -73,12 +77,12 @@ export function SavedAddressPicker({ endpoint, purpose, onSelect }: { endpoint: 
   const selection = React.useRef(0)
   React.useEffect(() => () => { selection.current++ }, [endpoint, purpose])
   function close() { selection.current++; setOpen(false); setLoading(false) }
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(signal => {
     if (!open) return
-    const controller = new AbortController(); setData(undefined); setError("")
-    const timer = setTimeout(() => { void fetch(`${endpoint}?${new URLSearchParams({ purpose, page: String(page), q })}`, { cache: "no-store", signal: controller.signal }).then(async response => { const next = await response.json(); if (!response.ok) throw new Error(next.error || "Unable to load addresses."); if (!controller.signal.aborted) setData(next) }).catch(e => { if (!controller.signal.aborted) setError(e.message) }) }, 200)
-    return () => { clearTimeout(timer); controller.abort() }
-  }, [open, endpoint, purpose, page, q])
+    setData(undefined); setError("")
+    const timer = setTimeout(() => { void fetch(`${endpoint}?${new URLSearchParams({ purpose, page: String(page), q })}`, { cache: "no-store", signal }).then(async response => { const next = await response.json(); if (!response.ok) throw new Error(next.error || "Unable to load addresses."); if (!signal.aborted) setData(next) }).catch(e => { if (!signal.aborted) setError(e.message) }) }, 200)
+    return () => clearTimeout(timer)
+  }), [open, endpoint, purpose, page, q])
   return <><Button type="button" variant="outline" onClick={() => { setOpen(true); setQ(""); setPage(1) }}>Choose saved address</Button>{open && <RecordPanel title={`Choose ${addressPurposeLabels[purpose].toLowerCase()} address`} description="Copies the selected version into this transaction. Review the details before saving." onClose={close}>
     <Input aria-label="Find saved address" placeholder="Search address names..." maxLength={100} value={q} onChange={e => { setQ(e.target.value); setPage(1) }} />
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}{!data && !error && <p>Loading addresses...</p>}

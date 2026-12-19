@@ -2,7 +2,8 @@
 import { useListState } from "@/components/erp/list-navigation"
 import * as React from "react"
 import Link from "@/platform/access/link"
-import { getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table"
+import { getCoreRowModel, type ColumnDef } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
 import { DataTable } from "@/components/data-table"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -23,7 +24,7 @@ export function PropertyChoiceList({ kind }: { kind: ChoiceKind }) {
     { accessorKey: "isDefault", header: "Default", cell: ({ row }) => row.original.isDefault ? "Yes" : "—" },
     { accessorKey: "archived", header: "Status", cell: ({ row }) => row.original.archived ? "Archived" : "Active" },
   ], [href])
-  const table = useReactTable({ data: data.items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data.total,
+  const table = useDataTable({ data: data.items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data.total,
     state: { pagination: { pageIndex: query.page - 1, pageSize: query.pageSize } },
     onPaginationChange: updater => setQuery(previous => {
       const next = typeof updater === "function" ? updater({ pageIndex: previous.page - 1, pageSize: previous.pageSize }) : updater

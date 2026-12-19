@@ -20,7 +20,7 @@ async function salesData(context: BrowserContext, userId: string) {
 }
 async function select(page: Page, label: string, option: string) {
   await page.getByLabel(label, { exact: true }).click()
-  await page.getByRole("option", { name: option, exact: true }).click()
+  await page.getByRole("option", { name: option, exact: label !== "Subproject" }).click()
 }
 async function openFilters(page: Page) {
   const trigger = page.getByRole("button", { name: /^Filters/ })

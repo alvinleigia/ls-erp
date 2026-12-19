@@ -20,8 +20,9 @@ import {
   SortingState,
   VisibilityState,
   getCoreRowModel,
-  useReactTable,
 } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, MoreHorizontalIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -217,13 +218,13 @@ export default function ShiftSchedulesPage() {
     setTemplates(data.items ?? [])
   }, [])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadSchedules()
-  }, [loadSchedules])
+  }), [loadSchedules])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadTemplates()
-  }, [loadTemplates])
+  }), [loadTemplates])
 
 
 
@@ -614,7 +615,7 @@ export default function ShiftSchedulesPage() {
     [formatDate, requestDelete, requestUnassign, startEdit, canEdit, canArchive]
   )
 
-  const table = useReactTable({
+  const table = useDataTable({
     data: schedules,
     columns,
     state: {

@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { StatusBadge } from "@/components/erp/status-badge"
 import { SectionTabs } from "@/components/erp/section-tabs"
 
@@ -28,11 +29,10 @@ export function LeaveRequestDetailsDialog({
   const [loading, setLoading] = React.useState(false)
   const [detail, setDetail] = React.useState<LeaveRequestDetail | null>(null)
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(signal => {
     if (!open || !requestId) return
-    let active = true
     setLoading(true)
-    void fetch(`/api/leaves/requests/${requestId}?includeRuleChecks=true`, { cache: "no-store" })
+    void fetch(`/api/leaves/requests/${requestId}?includeRuleChecks=true`, { cache: "no-store", signal })
       .then(async (response) => {
         if (!response.ok) {
           const data = (await response.json().catch(() => ({}))) as { error?: string }
@@ -41,22 +41,19 @@ export function LeaveRequestDetailsDialog({
         return response.json() as Promise<LeaveRequestDetail>
       })
       .then((data) => {
-        if (!active) return
+        if (signal.aborted) return
         setDetail(data)
       })
       .catch((error: unknown) => {
-        if (!active) return
+        if (signal.aborted) return
         toast.error(error instanceof Error ? error.message : "Unable to load leave request details.")
         setDetail(null)
       })
       .finally(() => {
-        if (!active) return
+        if (signal.aborted) return
         setLoading(false)
       })
-    return () => {
-      active = false
-    }
-  }, [open, requestId])
+  }), [open, requestId])
 
   const item = detail?.item
 

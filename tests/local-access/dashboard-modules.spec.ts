@@ -29,11 +29,14 @@ test("dashboard widgets follow module activation, including changes on an open p
     const visit = await json(context, "/api/crm/work", 201, "POST", { title: "Visit Green Meadows", type: "MEETING", activityTypeId: activityType.id, contactId: contact.id, opportunityId: deal.id, assignedUserId: fixture.users.admin.id, dueOn: day })
     await json(context, `/api/crm/work/${visit.id}/complete`, 200, "POST", { version: visit.version, outcome: "HELD", summary: "Viewed apartment", occurredAt: new Date().toISOString() })
     await page.getByRole("button", { name: "Refresh", exact: true }).click()
+    await page.getByRole("tab", { name: "Sales documents", exact: true }).click()
     await expect(page.getByRole("heading", { name: "Payment Plans", exact: true })).toBeVisible()
+    await page.getByRole("tab", { name: "CRM and sales", exact: true }).click()
     await expect(page.getByRole("region", { name: "Completed activities by type", exact: true }).getByText("Site Visit", { exact: true })).toBeVisible()
     const summary = await json(context, "/api/dashboard/summary?range=week")
     expect(summary.sales.quotations.total).toBe(1)
     expect(summary.sales.paymentPlans.upcomingCount).toBe(1)
+    await page.getByRole("tab", { name: "Operations", exact: true }).click()
     await expect(page.getByText("Pending leaves", { exact: true })).toBeVisible()
     await expect(page.getByText("Active services", { exact: true })).toBeVisible()
     await expect(page.getByRole("heading", { name: "Revenue trend", exact: true })).toBeVisible()
@@ -43,6 +46,7 @@ test("dashboard widgets follow module activation, including changes on an open p
     for (const [key, label] of [["leaves", "Pending leaves"], ["inventory", "Low stock alerts"], ["services", "Active services"]]) {
       await json(context, "/api/modules", 200, "PATCH", { key, enabled: false })
       await refreshModules()
+      await page.getByRole("tab", { name: "Operations", exact: true }).click()
       await expect(page.getByText(label, { exact: true })).toHaveCount(0)
       await expect(page.getByRole("heading", { name: "Revenue trend", exact: true })).toBeVisible()
     }

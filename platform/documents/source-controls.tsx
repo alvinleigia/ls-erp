@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { useListState } from "@/components/erp/list-navigation"
 import { useCallback,useEffect,useState } from "react"
 import { Section } from "@/components/erp/section"
@@ -19,7 +20,9 @@ export function SourceDocuments({endpoint,permissionResource,title="Issued docum
   const [data,setData]=useState<Result>(),[page,setPage]=useListState("source-documents", "page", 1),[providerKey,setProviderKey]=useState(''),[reason,setReason]=useState(''),[prepared,setPrepared]=useState<Prepared>(),[requestKey,setRequestKey]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[confirm,setConfirm]=useState(false)
   const {formatDateTime}=useDateFormatter()
   const load=useCallback(async(signal?:AbortSignal)=>{const value=await sourceDocumentRequest<Result>(`${endpoint}?page=${page}`,{signal});if(signal?.aborted)return;setData(value);setProviderKey(current=>value.providers.some(row=>row.key===current)?current:value.providers[0]?.key??'')},[endpoint,page])
-  useEffect(()=>{const c=new AbortController();load(c.signal).catch(e=>{if(!c.signal.aborted){setData(undefined);setError(e.message)}});return()=>c.abort()},[load])
+  useEffect(()=>startRequest(signal => {
+    load(signal).catch(e=>{if(!signal.aborted){setData(undefined);setError(e.message)}});
+  }),[load])
   const latest=data?.latest.find(row=>row.providerKey===providerKey)
   const input=()=>({providerKey,supersedesId:prepared?prepared.supersedesId:latest?.id??null,reason})
   async function prepare(){setBusy(true);setError('');try{const value=await sourceDocumentRequest<Prepared>(`${endpoint}/prepare`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({providerKey,supersedesId:latest?.id??null,reason})});setPrepared(value);setRequestKey(crypto.randomUUID())}catch(e){setError((e as Error).message)}finally{setBusy(false)}}

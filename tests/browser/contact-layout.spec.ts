@@ -147,6 +147,7 @@ for (const theme of ["light", "dark"]) {
     await expect(page.getByText("No interactions logged yet", { exact: true })).toBeVisible()
     await page.getByRole("tab", { name: "Activities", exact: true }).click()
     await expect(page.getByRole("button", { name: "Filters", exact: true })).toBeVisible()
+    await expect(page.getByText("No activities match these filters", { exact: true })).toBeVisible()
     for (const previous of await page.getByRole("button", { name: "Previous page", exact: true }).all()) await expect(previous).toBeDisabled()
     await expect(page.locator("select:visible")).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

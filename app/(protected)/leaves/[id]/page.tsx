@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { useCurrentResourceAction } from "@/platform/access/view-guard"
 
 import { DraftPanel } from "@/components/erp/record-detail"
@@ -59,42 +60,44 @@ export default function LeaveDefinitionDetailPage() {
   const [leaveOptions, setLeaveOptions] = React.useState<Array<{ value: string; label: string }>>([])
   const { errors, setErrorsFromResponse, clearErrors } = useFormErrors()
 
-  const load = React.useCallback(async () => {
+  React.useEffect(() => startRequest(signal => {
     setLoading(true)
-    const [definitionResponse, optionsResponse] = await Promise.all([
-      fetch(`/api/leaves/definitions/${id}`, { cache: "no-store" }),
-      fetch("/api/leaves/definitions?page=1&pageSize=100", { cache: "no-store" }),
-    ])
+    async function load() {
+      const [definitionResponse, optionsResponse] = await Promise.all([
+        fetch(`/api/leaves/definitions/${id}`, { cache: "no-store", signal }),
+        fetch("/api/leaves/definitions?page=1&pageSize=100", { cache: "no-store", signal }),
+      ])
 
-    if (!definitionResponse.ok) {
-      const data = (await definitionResponse.json().catch(() => ({}))) as { error?: string }
-      toast.error(data.error ?? "Unable to load leave definition.")
-      setLoading(false)
-      return
+      if (!definitionResponse.ok) {
+        const data = (await definitionResponse.json().catch(() => ({}))) as { error?: string }
+        if (signal.aborted) return
+        toast.error(data.error ?? "Unable to load leave definition.")
+        return
+      }
+
+      const definitionData = (await definitionResponse.json()) as { item: LeaveDefinitionRow }
+      if (signal.aborted) return
+      setRow(definitionData.item)
+      setValues(mapToFormValues(definitionData.item))
+
+      if (optionsResponse.ok) {
+        const optionsData = (await optionsResponse.json()) as { items?: LeaveDefinitionRow[] }
+        if (signal.aborted) return
+        setLeaveOptions(
+          (optionsData.items ?? [])
+            .filter((item) => item.id !== id)
+            .map((item) => ({
+              value: item.id,
+              label: `${item.code} - ${item.name}`,
+            }))
+        )
+      }
+
     }
-
-    const definitionData = (await definitionResponse.json()) as { item: LeaveDefinitionRow }
-    setRow(definitionData.item)
-    setValues(mapToFormValues(definitionData.item))
-
-    if (optionsResponse.ok) {
-      const optionsData = (await optionsResponse.json()) as { items?: LeaveDefinitionRow[] }
-      setLeaveOptions(
-        (optionsData.items ?? [])
-          .filter((item) => item.id !== id)
-          .map((item) => ({
-            value: item.id,
-            label: `${item.code} - ${item.name}`,
-          }))
-      )
-    }
-
-    setLoading(false)
-  }, [id])
-
-  React.useEffect(() => {
-    void load()
-  }, [load])
+    void load().catch(() => {
+      if (!signal.aborted) toast.error("Unable to load leave definition.")
+    }).finally(() => { if (!signal.aborted) setLoading(false) })
+  }), [id])
 
   const save = async () => {
     if (!values) return

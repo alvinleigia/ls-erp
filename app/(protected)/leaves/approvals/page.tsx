@@ -21,8 +21,9 @@ import {
   SortingState,
   VisibilityState,
   getCoreRowModel,
-  useReactTable,
 } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, MoreHorizontalIcon } from "lucide-react"
 import Link from "next/link"
 import { useSession } from "next-auth/react"
@@ -246,11 +247,11 @@ export default function LeaveApprovalsPage() {
     setLoading(false)
   }, [pagination.pageIndex, pagination.pageSize, search, sorting, statusFilter])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     if (canManage) {
       void loadRows()
     }
-  }, [canManage, loadRows])
+  }), [canManage, loadRows])
 
 
 
@@ -622,8 +623,7 @@ export default function LeaveApprovalsPage() {
   )
 
   const totalPages = Math.max(1, Math.ceil(totalRows / pagination.pageSize))
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const table = useReactTable({
+  const table = useDataTable({
     data: rows,
     columns,
     state: { sorting, columnVisibility, globalFilter: search, pagination, rowSelection },

@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import * as React from "react"
 import { SearchableSelect } from "@/components/searchable-select"
 import { Button } from "@/components/ui/button"
@@ -18,25 +19,24 @@ function ChoicePicker({ kind, query, headers, id, value, onChange, fallback, val
   const [view, setView] = React.useState<View | null>(null), [error, setError] = React.useState("")
   const [denied, setDenied] = React.useState(false)
   const queryKey = JSON.stringify(query), key = JSON.stringify([kind, queryKey, value, q, page])
-  React.useEffect(() => {
-    const controller = new AbortController()
+  React.useEffect(() => startRequest(signal => {
     if (!valid) return
     setError("")
     const timer = setTimeout(() => void (async () => {
       try {
         const params = new URLSearchParams({ q, page: String(page), pageSize: "20", selected: value === "all" ? "" : value })
         for (const [name, value] of Object.entries(JSON.parse(queryKey))) if (value) params.set(name, String(value))
-        const response = await fetch(`/api/appointments/${kind}-choices?${params}`, { headers: headers ? await headers() : undefined, signal: controller.signal, cache: "no-store" })
+        const response = await fetch(`/api/appointments/${kind}-choices?${params}`, { headers: headers ? await headers() : undefined, signal, cache: "no-store" })
         const data = await response.json()
-        if (controller.signal.aborted) return
+        if (signal.aborted) return
         if (!response.ok) { setDenied(response.status === 403 || response.status === 404); throw new Error(data.error || "Unable to load choices.") }
         setDenied(false)
         if (page > data.totalPages) { setPage(data.totalPages); return }
         setView({ ...data, selected: kind === "office" ? data.selected ? [data.selected] : [] : data.selected, key })
-      } catch (error) { if (!controller.signal.aborted) { setView(null); setError(error instanceof Error ? error.message : "Unable to load choices.") } }
+      } catch (error) { if (!signal.aborted) { setView(null); setError(error instanceof Error ? error.message : "Unable to load choices.") } }
     })(), 200)
-    return () => { clearTimeout(timer); controller.abort() }
-  }, [kind, queryKey, value, q, page, key, valid, headers])
+    return () => clearTimeout(timer)
+  }), [kind, queryKey, value, q, page, key, valid, headers])
   const ready = valid && view?.key === key
   const label = (choice: Choice | AppointmentStaffOption) => "companyName" in choice ? `${choice.name} / ${choice.companyName}${choice.active ? "" : " (closed)"}` : choice.name?.trim() || ("email" in choice ? choice.email : "Staff")
   const selected = ready ? view.selected.find(choice => choice.id === value) : undefined

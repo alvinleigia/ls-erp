@@ -2,7 +2,8 @@
 import { useListState } from "@/components/erp/list-navigation"
 import * as React from "react"
 import Link from "@/platform/access/link"
-import { getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table"
+import { getCoreRowModel, type ColumnDef } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
 import { StatusBadge } from "@/components/erp/status-badge"
 import { DataTable } from "@/components/data-table"
 import { Button } from "@/components/ui/button"
@@ -40,7 +41,7 @@ export function CatalogList({ extensionKey, contextId, newHref = "/catalog/new",
       </div>
     } },
   ], [display])
-  const table = useReactTable({ getRowId: row => row.id, data: data.items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data.total,
+  const table = useDataTable({ getRowId: row => row.id, data: data.items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data.total,
     state: { pagination: { pageIndex: query.page - 1, pageSize: query.pageSize } },
     onPaginationChange: updater => setQuery(previous => { const next = typeof updater === "function" ? updater({ pageIndex: previous.page - 1, pageSize: previous.pageSize }) : updater; return { ...previous, page: next.pageSize !== previous.pageSize ? 1 : next.pageIndex + 1, pageSize: next.pageSize } }),
   })

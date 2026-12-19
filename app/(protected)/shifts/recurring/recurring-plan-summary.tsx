@@ -1,5 +1,6 @@
 "use client"
 
+import { startRequest } from "@/lib/start-request"
 import * as React from "react"
 import { Section } from "@/components/erp/section"
 import { ReadOnlyFields } from "@/components/erp/record-detail"
@@ -10,22 +11,20 @@ export function RecurringPlanSummary({ id }: { id: string }) {
   const [pattern, setPattern] = React.useState<StaffFlexiblePattern | null>(null)
   const [error, setError] = React.useState("")
 
-  React.useEffect(() => {
-    const controller = new AbortController()
+  React.useEffect(() => startRequest(signal => {
     setPattern(null)
     setError("")
     void (async () => {
       try {
-        const response = await fetch(`/api/shifts/flexible-patterns/${id}`, { cache: "no-store", signal: controller.signal })
+        const response = await fetch(`/api/shifts/flexible-patterns/${id}`, { cache: "no-store", signal })
         const data = await response.json() as { item?: StaffFlexiblePattern; error?: string }
         if (!response.ok || !data.item) throw new Error(data.error || "Unable to load weekly availability.")
-        if (!controller.signal.aborted) setPattern(data.item)
+        if (!signal.aborted) setPattern(data.item)
       } catch (error) {
-        if (!controller.signal.aborted) setError(error instanceof Error ? error.message : "Unable to load weekly availability.")
+        if (!signal.aborted) setError(error instanceof Error ? error.message : "Unable to load weekly availability.")
       }
     })()
-    return () => controller.abort()
-  }, [id])
+  }), [id])
 
   if (error) return <p role="alert" className="text-sm text-destructive">{error}</p>
   if (!pattern) return <p role="status" className="text-sm text-muted-foreground">Loading weekly availability...</p>

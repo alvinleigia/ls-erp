@@ -57,7 +57,7 @@ after(async()=>{
   await root.query('DELETE FROM "ServicePackageItem" WHERE "packageId" IN (SELECT id FROM "Service" WHERE "tenantId"=$1)',[tenant])
   for(const table of ['Service','ServiceCategory','RealEstateProjectStatus','RealEstatePropertyCategory','RealEstateBuyingTimeframe'])await root.query(`DELETE FROM "${table}" WHERE "tenantId"=$1`,[tenant])
  }
- await root.query('DELETE FROM "TenantRoleAssignment" WHERE "tenantId"=$1',[a]); await root.query('DELETE FROM "Tenant" WHERE id IN ($1,$2)',[a,b]);await root.end();await prisma.$disconnect();await global.prismaPool?.end()
+ await root.query('DELETE FROM "TenantRoleAssignment" WHERE "tenantId" IN ($1,$2)', [a,b]); await root.query('DELETE FROM "Tenant" WHERE id IN ($1,$2)',[a,b]);await root.end();await prisma.$disconnect();await global.prismaPool?.end()
 })
 test('all catalog endpoints fail closed when disabled, revoked or missing',async()=>{
  for(const state of ['disabled','revoked','missing']){

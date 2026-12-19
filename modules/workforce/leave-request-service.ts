@@ -1,4 +1,5 @@
 import { leaveApprovalScope } from "./leave-access"
+import { getOrCreateLeaveProfile } from "./leave-profile"
 import { authorizeBusinessOperation } from "@/platform/access/operation"
 import { permits, requirePermission } from "@/platform/access/policy"
 import { Prisma } from "@prisma/client"
@@ -94,16 +95,9 @@ export const leaveRequestListSchema = z.object({
 
 export async function listLeaveRequests(actor: BusinessActor, input: z.infer<typeof leaveRequestListSchema>): Promise<ListResponse<LeaveRequestRow>> {
   const { tenantId, sessionUserId } = leaveActor(actor)
-  let actorStaffProfile = await prisma.staffProfile.findFirst({
-    where: { userId: sessionUserId, user: { tenantId } },
-    select: { id: true },
-  })
-  if (actor.role !== "ADMIN" && !actorStaffProfile) {
-    actorStaffProfile = await prisma.staffProfile.create({
-      data: { userId: sessionUserId },
-      select: { id: true },
-    })
-  }
+  const actorStaffProfile = actor.role === "ADMIN"
+    ? await prisma.staffProfile.findFirst({ where: { userId: sessionUserId, user: { tenantId } }, select: { id: true } })
+    : await getOrCreateLeaveProfile(prisma, tenantId, sessionUserId)
 
   const { page, pageSize, q, status, leaveDefinitionId, mineOnly, staffUserId, sort, order } =
     input
@@ -176,8 +170,7 @@ export async function submitLeaveRequest(actor: BusinessActor, input: CreateLeav
   const item = await scheduleTransaction(tenantId, async (tx) => {
     const currentActor = await authorizeBusinessOperation(tx, actor, "leaveRequests.create", ["leaves"])
     if (!["STAFF", "MANAGER"].includes(currentActor.role)) throw new BusinessError(403, "Only staff or managers can request leave.")
-    const resolvedStaffProfile = await tx.staffProfile.findFirst({ where: { userId: sessionUserId, user: { tenantId } }, select: { id: true } })
-      ?? await tx.staffProfile.create({ data: { userId: sessionUserId }, select: { id: true } })
+    const resolvedStaffProfile = await getOrCreateLeaveProfile(tx, tenantId, sessionUserId)
     const validated = await validateCreateLeaveRequestRules({
       tx,
       tenantId,

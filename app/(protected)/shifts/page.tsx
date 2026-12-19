@@ -1,4 +1,4 @@
-﻿
+
 "use client"
 import { StatusBadge } from "@/components/erp/status-badge"
 import { useListState } from "@/components/erp/list-navigation"
@@ -21,8 +21,9 @@ import {
   SortingState,
   VisibilityState,
   getCoreRowModel,
-  useReactTable,
 } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, MoreHorizontalIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -174,13 +175,13 @@ export default function ShiftsPage() {
     setLoading(false)
   }, [pagination.pageIndex, pagination.pageSize, search, sorting, statusFilter])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadTemplates()
-  }, [loadTemplates])
+  }), [loadTemplates])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadSettings()
-  }, [loadSettings])
+  }), [loadSettings])
 
 
 
@@ -541,7 +542,7 @@ export default function ShiftsPage() {
     [formatDate, formatTemplateTime, requestDelete, startEdit, canEdit, canArchive]
   )
 
-  const table = useReactTable({
+  const table = useDataTable({
     data: templates,
     columns,
     state: {

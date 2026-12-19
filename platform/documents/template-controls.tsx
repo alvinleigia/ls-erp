@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { SectionTabs } from "@/components/erp/section-tabs"
 import { useCallback,useEffect,useId,useState } from "react"
 import { CheckCircle2 } from "lucide-react"
@@ -37,7 +38,9 @@ export function DocumentTemplateControls(){
     const saved={...parsed,layout:inlineDocumentWording(editableDocumentLayout(parsed.layout??starterDocumentLayout(data.templateCatalog),data.templateCatalog,parsed.appearance?.titleAlign,data.companyDetailsAvailable!==false),parsed)}
     setRow({...data,content:saved});setContent(saved);setReviewed(false);setError('');setSuccess('');clearErrors()
   },[companyId,providerKey,scopeKey,scopeId,clearErrors])
-  useEffect(()=>{const c=new AbortController();setRow(undefined);setContent(undefined);load(c.signal).catch(e=>{if(!c.signal.aborted)setError(e.message)});return()=>c.abort()},[load])
+  useEffect(()=>startRequest(signal => {
+    setRow(undefined);setContent(undefined);load(signal).catch(e=>{if(!signal.aborted)setError(e.message)});
+  }),[load])
   function change<K extends keyof DocumentContent>(key:K,value:DocumentContent[K]){if(!content||busy||readOnly)return;setContent({...content,[key]:value});setReviewed(false);setSuccess('');setErrors(previous=>({...previous,[key]:''}))}
   async function publish(){
     if(!row||!content||busy||readOnly||!hasDraft||!reviewed)return

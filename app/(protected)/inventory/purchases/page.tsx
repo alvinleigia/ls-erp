@@ -17,8 +17,9 @@ import {
   ColumnDef,
   SortingState,
   getCoreRowModel,
-  useReactTable,
 } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import {
   ArrowDownIcon,
   ArrowUpDownIcon,
@@ -158,10 +159,10 @@ export default function InventoryPurchasesPage() {
     } catch { if (!signal.aborted) {setItems([]);setTotalRows(0);toast.error("Unable to load records. Please refresh.")} } finally { if (!signal.aborted) setLoading(false) }
   }, [pagination.pageIndex, pagination.pageSize, search, sorting, statusFilter, officeId])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadItems()
     return () => listRequest.current?.abort()
-  }, [loadItems])
+  }), [loadItems])
 
   React.useEffect(() => {
     const loadDependencies = async () => {
@@ -295,7 +296,7 @@ export default function InventoryPurchasesPage() {
     [formatMoney, canReceive, formatDate]
   )
 
-  const table = useReactTable({
+  const table = useDataTable({
     getRowId: row => row.id,
     data: items,
     columns,

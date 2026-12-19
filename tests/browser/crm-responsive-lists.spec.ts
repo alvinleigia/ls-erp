@@ -104,6 +104,20 @@ for (const [kind, name] of [["enquiries", "Enquiries"], ["opportunities", "Oppor
     expect(writes).toEqual([])
   })
 
+  test(name + " remove old row links as soon as the page changes", async ({ page }) => {
+    await openList(page, kind, "pages")
+    // Inspect immediately after React commits the page change. A normal
+    // retrying locator could miss the stale links during the request debounce.
+    const previousLinkVisible = await page.getByRole("button", { name: "Next page" }).evaluate(async button => {
+      const next = button as HTMLButtonElement
+      next.click()
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      return Array.from(document.links).some(link => link.innerText.trim() === "Record 1")
+    })
+    expect(previousLinkVisible).toBe(false)
+    await expect(page.getByRole("link", { name: "Record 21", exact: true })).toHaveAttribute("href", "/crm/" + kind + "/21")
+  })
+
   test(name + " select only the current page on phones", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 780 })
     const { writes } = await openList(page, kind, "pages")

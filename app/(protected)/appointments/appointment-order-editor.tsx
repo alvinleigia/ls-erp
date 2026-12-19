@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { StatusBadge } from "@/components/erp/status-badge"
 import { useCreationOfficeSnapshot } from "@/platform/companies/creation-snapshot"
 import { useBusinessModules } from "@/platform/module-provider"
@@ -395,7 +396,7 @@ export function AppointmentOrderEditor({ mode, appointmentId }: AppointmentOrder
     }).finally(() => setSettingsReady(true))
   }, [servicesAllowed, productsAllowed, couponsAllowed, mode])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(signal => {
     if (mode !== "edit") { setLoading(false); return }
     if (!appointmentId) { setLoadError("Booking order not found."); setLoading(false); return }
 
@@ -405,10 +406,12 @@ export function AppointmentOrderEditor({ mode, appointmentId }: AppointmentOrder
       setEditingId(appointmentId)
 
       const orderResponse = await fetch(`/api/appointments/orders/${appointmentId}`, {
-        cache: "no-store",
+        cache: "no-store", signal,
       })
+      if (signal.aborted) return
       if (orderResponse.ok) {
         const data = (await orderResponse.json()) as { order?: AppointmentOrderRow }
+        if (signal.aborted) return
         const order = data.order
         if (order) {
           applyOrderToForm(order)
@@ -421,8 +424,8 @@ export function AppointmentOrderEditor({ mode, appointmentId }: AppointmentOrder
       toast.error("Booking order not found.")
       setLoading(false)
     }
-    void load().catch(() => { setLoadError("Unable to load booking. Please refresh."); setLoading(false) })
-  }, [appointmentId, applyOrderToForm, mode])
+    void load().catch(() => { if (signal.aborted) return; setLoadError("Unable to load booking. Please refresh."); setLoading(false) })
+  }), [appointmentId, applyOrderToForm, mode])
 
   const bookingStartAt = React.useMemo(() => bookingInstant ? new Date(bookingInstant) : null, [bookingInstant])
 
@@ -535,12 +538,10 @@ export function AppointmentOrderEditor({ mode, appointmentId }: AppointmentOrder
     } catch { toast.error("Unable to email invoice.") } finally { setEmailing(false) }
   }, [editingId, canEmail])
 
-  React.useEffect(() => {
-    if (savedLineScheduleKey && savedLineScheduleKey !== requestKey) {
-      setSavedLineSchedule({})
-      setSavedLineScheduleKey(null)
-    }
-  }, [requestKey, savedLineScheduleKey])
+  if (savedLineScheduleKey && savedLineScheduleKey !== requestKey) {
+    setSavedLineSchedule({})
+    setSavedLineScheduleKey(null)
+  }
 
   if (loading || !settingsReady) {
     return <div className="text-sm text-muted-foreground">Loading appointment...</div>

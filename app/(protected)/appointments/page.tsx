@@ -14,8 +14,9 @@ import {
   SortingState,
   VisibilityState,
   getCoreRowModel,
-  useReactTable,
 } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import type { ScheduleComponent } from "@syncfusion/ej2-react-schedule"
 import { Calendar, CalendarUnavailable } from "@/components/calendar"
 import { calendarViewsEnabled } from "@/lib/calendar-features"
@@ -422,19 +423,19 @@ export default function AppointmentsPage() {
     } catch (error) { if (!controller.signal.aborted) toast.error(error instanceof Error ? error.message : "Unable to load calendar appointments.") }
   }, [calendarStatusFilter, staffFilter, officeFilter, viewDates])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadLookups()
-  }, [loadLookups])
+  }), [loadLookups])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadAppointments()
     return () => listRequest.current?.abort()
-  }, [loadAppointments])
+  }), [loadAppointments])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadCalendarAppointments()
     return () => calendarRequest.current?.abort()
-  }, [loadCalendarAppointments])
+  }), [loadCalendarAppointments])
 
 
 
@@ -538,7 +539,7 @@ export default function AppointmentsPage() {
     setErrorsFromResponse,
   ])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(signal => {
     if (!formOpen) return
     if (!formValues.staffId || !formValues.serviceId || !formValues.date || !formValues.startTime) {
       setAvailability(null)
@@ -546,27 +547,26 @@ export default function AppointmentsPage() {
       return
     }
 
-    const controller = new AbortController()
     const timer = setTimeout(async () => {
       setAvailabilityChecking(true)
       try {
         const captured = !editingId ? await creationHeaders() : {}
-        if (controller.signal.aborted) return
+        if (signal.aborted) return
         const response = await fetch("/api/appointments/availability", {
-          method: "POST", signal: controller.signal,
+          method: "POST", signal,
           headers: { "Content-Type": "application/json", ...captured },
           body: JSON.stringify({ appointmentId: editingId ?? undefined,
             customerId: formValues.customerId || undefined, serviceId: formValues.serviceId,
             staffId: formValues.staffId, startAt: wallTimeToInstant(`${formValues.date}T${formValues.startTime}`, timeZone) }),
         })
         const data = await response.json()
-        if (!controller.signal.aborted) setAvailability(response.ok ? data as AppointmentAvailabilityResult : { available: false, reason: data.error || "Unable to verify slot availability." })
+        if (!signal.aborted) setAvailability(response.ok ? data as AppointmentAvailabilityResult : { available: false, reason: data.error || "Unable to verify slot availability." })
       } catch (error) {
-        if (!controller.signal.aborted) setAvailability({ available: false, reason: (error as Error).message || "Unable to verify slot availability." })
-      } finally { if (!controller.signal.aborted) setAvailabilityChecking(false) }
+        if (!signal.aborted) setAvailability({ available: false, reason: (error as Error).message || "Unable to verify slot availability." })
+      } finally { if (!signal.aborted) setAvailabilityChecking(false) }
     }, 250)
-    return () => { clearTimeout(timer); controller.abort() }
-  }, [editingId, formOpen, formValues, creationHeaders, timeZone])
+    return () => clearTimeout(timer)
+  }), [editingId, formOpen, formValues, creationHeaders, timeZone])
 
   const confirmCancelAppointment = React.useCallback(async (appointmentId: string) => {
     if (!canArchive) return
@@ -907,7 +907,7 @@ export default function AppointmentsPage() {
     [formatDate, openAppointmentEditor, openQuickInfoDialog, requestCancelAppointment, canUpdate, canArchive]
   )
 
-  const table = useReactTable({
+  const table = useDataTable({
     data: appointments,
     columns,
     state: { sorting, columnVisibility, pagination, globalFilter: search },

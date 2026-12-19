@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import * as React from "react"
 import Link from "next/link"
 import { useParams, useSearchParams } from "next/navigation"
@@ -50,8 +51,7 @@ export function VerificationQueuePage() {
     [error, setError] = React.useState(""),
     [loading, setLoading] = React.useState(true),
     [reload, setReload] = React.useState(0)
-  React.useEffect(() => {
-    const controller = new AbortController()
+  React.useEffect(() => startRequest(signal => {
     setLoading(true)
     const timer = setTimeout(() => {
       const params = new URLSearchParams({
@@ -63,31 +63,28 @@ export function VerificationQueuePage() {
       })
       void fetch(`/api/verification/queue?${params}`, {
         cache: "no-store",
-        signal: controller.signal
+        signal
       })
         .then(async (response) => {
           const body = await response.json()
           if (!response.ok) throw Error(body.error || "Unable to load the review queue.")
-          if (!controller.signal.aborted) {
+          if (!signal.aborted) {
             setData(body)
             setError("")
           }
         })
         .catch((e) => {
-          if (!controller.signal.aborted) {
+          if (!signal.aborted) {
             setData(undefined)
             setError(e.message)
           }
         })
         .finally(() => {
-          if (!controller.signal.aborted) setLoading(false)
+          if (!signal.aborted) setLoading(false)
         })
     }, 250)
-    return () => {
-      clearTimeout(timer)
-      controller.abort()
-    }
-  }, [page, pageSize, search, kind, role, reload])
+    return () => clearTimeout(timer)
+  }), [page, pageSize, search, kind, role, reload])
   return (
     <div className={pageClass}>
       <PageHeader

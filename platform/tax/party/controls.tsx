@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { enumLabel } from "@/lib/enum-label"
 import * as React from 'react'
 import { Button } from '@/components/ui/button'
@@ -14,16 +15,22 @@ type Detail=Row&{history:Revision[];pagination:{page:number;totalPages:number};c
 type Page={items:Row[];total:number;totalPages:number;assessment:string;canCreate:boolean;canEdit:boolean;canArchive:boolean}
 const initial:Fields&{status:string;registrationNumber:string}={legalName:'',addressLine1:'',addressLine2:'',city:'',postalCode:'',regionCode:'',category:'NOT_APPLICABLE',effectiveFrom:'',effectiveTo:null,archived:false,status:'',registrationNumber:''}
 function fields(row:Row):Fields{return {legalName:row.legalName,addressLine1:row.addressLine1,addressLine2:row.addressLine2,city:row.city,postalCode:row.postalCode,regionCode:row.regionCode,category:row.category,effectiveFrom:row.effectiveFrom.slice(0,10),effectiveTo:row.effectiveTo?.slice(0,10)||null,archived:row.archived}}
-async function api<T>(url:string,method='GET',body?:unknown):Promise<T>{const r=await fetch(url,{method,cache:'no-store',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw new Error(d.error||'Unable to save tax details.');return d}
+async function api<T>(url:string,method='GET',body?:unknown,signal?:AbortSignal):Promise<T>{const r=await fetch(url,{method,signal,cache:'no-store',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw new Error(d.error||'Unable to save tax details.');return d}
 
 // Reusable owner panel; its source module supplies the authorized endpoint.
-export function PartyTaxIdentities({endpoint}:{endpoint:string}){
+export function PartyTaxIdentities({ endpoint }: { endpoint: string }) {
+  return <PartyTaxIdentitiesEditor key={endpoint} endpoint={endpoint} />
+}
+
+function PartyTaxIdentitiesEditor({ endpoint }: { endpoint: string }) {
  const [data,setData]=React.useState<Page|null>(null),[page,setPage]=React.useState(1),[status,setStatus]=React.useState('active'),[error,setError]=React.useState(''),[reload,setReload]=React.useState(0)
  const [open,setOpen]=React.useState(false),[detail,setDetail]=React.useState<Detail|null>(null),[draft,setDraft]=React.useState(initial),[reviewed,setReviewed]=React.useState(false),[saving,setSaving]=React.useState(false),[draftError,setDraftError]=React.useState(''),[loadingDetail,setLoadingDetail]=React.useState(false)
  const [viewId,setViewId]=React.useState<string|null>(null)
  const request=React.useRef(0)
- React.useEffect(()=>{let live=true;setData(null);setError('');api<Page>(`${endpoint}?page=${page}&status=${status}`).then(d=>{if(live)setData(d)}).catch(e=>{if(live)setError(e.message)});return()=>{live=false}},[endpoint,page,status,reload])
- React.useEffect(()=>{request.current++;setOpen(false);setDetail(null);setViewId(null);setLoadingDetail(false)},[endpoint])
+ React.useEffect(() => startRequest(signal => {
+    setData(null);setError('');api<Page>(`${endpoint}?page=${page}&status=${status}`,"GET",undefined,signal).then(d=>{if(!signal.aborted)setData(d)}).catch(e=>{if(!signal.aborted)setError(e.message)})
+  }), [endpoint,page,status,reload])
+ React.useEffect(() => () => { request.current++ }, [])
  async function inspect(id:string,historyPage=1,resetDraft=true){const token=++request.current;setViewId(id);setOpen(true);setLoadingDetail(true);setDraftError('');try{const d=await api<Detail>(`${endpoint}/${id}?page=${historyPage}`);if(request.current!==token)return;setDetail(previous=>resetDraft||!previous?d:{...previous,history:d.history,pagination:d.pagination,canEdit:d.canEdit,canArchive:d.canArchive});if(resetDraft){setDraft({...fields(d),status:d.status,registrationNumber:d.registrationNumber});setReviewed(false)}}catch(e){if(request.current===token){setDetail(null);setDraftError((e as Error).message)}}finally{if(request.current===token)setLoadingDetail(false)}}
  function create(){request.current++;setViewId(null);setLoadingDetail(false);setDetail(null);setDraft(initial);setReviewed(false);setDraftError('');setOpen(true)}
  async function save(event:React.FormEvent){event.preventDefault();event.stopPropagation();setSaving(true);setDraftError('');try{const {status,registrationNumber,...editable}=draft;await api(endpoint+(detail?'/'+detail.id:''),detail?'PATCH':'POST',detail?{...editable,version:detail.version,reviewed}:{...draft,scheme:'IN_GST',reviewed});void status;void registrationNumber;setOpen(false);setReload(v=>v+1)}catch(e){setDraftError((e as Error).message)}finally{setSaving(false)}}

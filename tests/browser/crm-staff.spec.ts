@@ -20,15 +20,18 @@ test("staff can open assigned work with business formatting but cannot reassign 
   expect(displayResponse.status()).toBe(200)
   const { settings } = await displayResponse.json()
   await expect(page.getByRole("heading", { name: record.title, exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Edit activity details", exact: true }).click()
   await expect(page.locator("#work-title")).toHaveValue(record.title)
   await expect(page.locator("#work-title")).toBeEnabled()
   await expect(page.locator("#work-assignee")).toBeDisabled()
   await expect(page.getByText(`Schedule a specific time (${settings.timeZone})`, { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Cancel", exact: true }).click()
+  await page.getByRole("tab", { name: "History and notes", exact: true }).click()
   await expect(page.getByRole("heading", { name: "Activity history and internal notes", exact: true })).toBeVisible()
   expect(failures).toEqual([])
   await page.screenshot({ path: info.outputPath("staff-activity.png"), fullPage: true })
   // Staff may read display preferences, but administrative settings stay blocked.
-  expect((await request.get("/api/settings")).status()).toBe(401)
+  expect((await request.get("/api/settings")).status()).toBe(403)
 })
 
 for (const route of ["/crm/activities/new", "/crm/activity-plans/apply", "/crm/opportunities/new"]) {

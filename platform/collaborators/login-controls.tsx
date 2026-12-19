@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { useListState } from "@/components/erp/list-navigation"
 import * as React from "react"
 import Link from "next/link"
@@ -44,19 +45,19 @@ export function CollaboratorLogins({ id }: { id: string }) {
   const [form, setForm] = React.useState<"create" | "invite" | null>(null), [result, setResult] = React.useState<Result | null>(null)
   const [access, setAccess] = React.useState<Login | null>(null), [offices, setOffices] = React.useState<Login | null>(null)
   const [action, setAction] = React.useState<{ account: Login; status: UserStatus } | { invite: Invite } | null>(null)
-  React.useEffect(() => {
-    const controller = new AbortController();setLoading(true);setLoadError("")
+  React.useEffect(() => startRequest(signal => {
+    setLoading(true);setLoadError("")
     const timer = setTimeout(() => {
       Promise.all([
-        request<Collaborator>(`/api/collaborators/${id}`, { signal: controller.signal }),
-        request<ListResponse<Login>>(`/api/collaborators/${id}/logins?${encoded(query)}`, { signal: controller.signal }),
-        request<ListResponse<Invite>>(`/api/invites?${encoded({ ...inviteQuery, collaboratorId: id, status: "pending" })}`, { signal: controller.signal }),
-      ]).then(([parent, accounts, invites]) => { if (!controller.signal.aborted) { setParent(parent);setAccounts(accounts);setInvites(invites) } })
-        .catch(error => { if (!controller.signal.aborted) { setParent(null);setAccounts(empty());setInvites(empty());setLoadError(error.message) } })
-        .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+        request<Collaborator>(`/api/collaborators/${id}`, { signal }),
+        request<ListResponse<Login>>(`/api/collaborators/${id}/logins?${encoded(query)}`, { signal }),
+        request<ListResponse<Invite>>(`/api/invites?${encoded({ ...inviteQuery, collaboratorId: id, status: "pending" })}`, { signal }),
+      ]).then(([parent, accounts, invites]) => { if (!signal.aborted) { setParent(parent);setAccounts(accounts);setInvites(invites) } })
+        .catch(error => { if (!signal.aborted) { setParent(null);setAccounts(empty());setInvites(empty());setLoadError(error.message) } })
+        .finally(() => { if (!signal.aborted) setLoading(false) })
     }, 150)
-    return () => { clearTimeout(timer);controller.abort() }
-  }, [id, query, inviteQuery, revision])
+    return () => clearTimeout(timer)
+  }), [id, query, inviteQuery, revision])
   async function change() {
     if (!action || busy) return
     setBusy(true);setMessage("")

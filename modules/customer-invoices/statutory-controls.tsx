@@ -1,4 +1,5 @@
 'use client'
+import { startRequest } from "@/lib/start-request"
 import { SectionTabs } from "@/components/erp/section-tabs"
 import { useListState } from "@/components/erp/list-navigation"
 import { useCallback,useEffect,useState,type FormEvent } from 'react'
@@ -22,13 +23,22 @@ const post=(body:unknown):RequestInit=>({method:'POST',headers:{'Content-Type':'
 export function StatutoryInvoiceControls({id}:{id:string}){
  const {formatDateOnly}=useDateFormatter()
  const endpoint=`/api/customer-invoices/${id}/statutory`,[data,setData]=useState<Data>(),[page,setPage]=useListState("statutory-invoice-controls", "page", 1),[error,setError]=useState(''),[busy,setBusy]=useState(false),[facts,setFacts]=useState<StatutoryFacts>(),[reviewed,setReviewed]=useState(false),[reviewId,setReviewId]=useState(''),[fingerprint,setFingerprint]=useState(''),[requestKey,setRequestKey]=useState(()=>crypto.randomUUID()),[seriesCode,setSeriesCode]=useState(''),[seriesReviewed,setSeriesReviewed]=useState(false),[action,setAction]=useState<{kind:'void'|'complete';doc:Doc}>(),[basis,setBasis]=useState(''),[file,setFile]=useState<File>(),[confirmed,setConfirmed]=useState(false),[historical,setHistorical]=useState(false)
- const load=useCallback(async(signal?:AbortSignal)=>{const r=await request<Data>(endpoint+`?page=${page}`,{signal});if(!signal?.aborted){setData(r)}},[endpoint,page])
+ const load=useCallback(async(signal?:AbortSignal)=>{const r=await request<Data>(endpoint+`?page=${page}`,{signal});if(signal?.aborted)return
+    setData(r)
+    const kind=r.kind as StatutoryKind,review=r.reviews.find(r=>r.kind===kind&&r.sourceVersion===r.sourceVersion),saved=review?.body as unknown as StatutoryFacts|undefined
+    setFacts(saved??{kind,issueOn:r.today,taxPointOn:r.today,seriesId:'',seriesVersion:1,signatureMode:'MANUAL',signatory:'',domestic:true,reverseCharge:false,dynamicQrNotRequired:true,complianceBasis:'',timingBasis:'',deliveryAddress:'',deliveryState:'',lines:r.lines.map(l=>({lineIndex:l.lineIndex,quantity:null,unit:''}))})
+    setReviewId(review?.id||'')
+    setFingerprint('')
+    setReviewed(false)
+    setRequestKey(crypto.randomUUID())
+  },[endpoint,page])
  const selectedKind=facts?.kind,selectedSeriesId=facts?.seriesId
  const [seriesChoices,setSeriesChoices]=useState<SeriesChoices>(),[seriesSearch,setSeriesSearch]=useState(''),[seriesPage,setSeriesPage]=useState(1)
  useEffect(()=>{if(!data?.canWrite||!selectedKind)return;const c=new AbortController(),timer=setTimeout(()=>{const query=new URLSearchParams({page:String(seriesPage),q:seriesSearch,kind:selectedKind,...(selectedSeriesId?{selected:selectedSeriesId}:{})});request<SeriesChoices>(`${endpoint}/series?${query}`,{signal:c.signal}).then(r=>{if(!c.signal.aborted)setSeriesChoices(r)}).catch(e=>{if(!c.signal.aborted){setSeriesChoices(undefined);setError(e.message)}})},200);return()=>{clearTimeout(timer);c.abort()}},[endpoint,data,selectedKind,selectedSeriesId,seriesPage,seriesSearch])
- useEffect(()=>{const c=new AbortController();load(c.signal).catch(e=>{if(!c.signal.aborted){setData(undefined);setError(e.message)}});return()=>c.abort()},[load])
- useEffect(()=>{if(!data)return;const kind=data.kind as StatutoryKind,review=data.reviews.find(r=>r.kind===kind&&r.sourceVersion===data.sourceVersion),saved=review?.body as unknown as StatutoryFacts|undefined;setFacts(saved??{kind,issueOn:data.today,taxPointOn:data.today,seriesId:'',seriesVersion:1,signatureMode:'MANUAL',signatory:'',domestic:true,reverseCharge:false,dynamicQrNotRequired:true,complianceBasis:'',timingBasis:'',deliveryAddress:'',deliveryState:'',lines:data.lines.map(l=>({lineIndex:l.lineIndex,quantity:null,unit:''}))});setReviewId(review?.id||'');setFingerprint('');setReviewed(false);setRequestKey(crypto.randomUUID())},[data])
- async function perform(fn:()=>Promise<unknown>,reload=true){setBusy(true);setError('');try{await fn();if(reload)await load()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+ useEffect(()=>startRequest(signal => {
+    load(signal).catch(e=>{if(!signal.aborted){setData(undefined);setError(e.message)}});
+  }),[load])
+  async function perform(fn:()=>Promise<unknown>,reload=true){setBusy(true);setError('');try{await fn();if(reload)await load()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  function change(p:Partial<StatutoryFacts>){setFacts(v=>v?{...v,...p}:v);setReviewId('');setFingerprint('');setReviewed(false)}
  async function saveReview(e:FormEvent){e.preventDefault();if(!facts||!data)return;await perform(async()=>{await request(endpoint+'/review',post({sourceVersion:data.sourceVersion,version:data.reviews.find(r=>r.kind===facts.kind)?.version||0,body:facts,reviewed:true}))})}
  async function preview(){await perform(async()=>{const p=await request<{fingerprint:string}>(endpoint+'/prepare',post({reviewId})),response=await fetch(endpoint+'/preview',post({reviewId}));if(!response.ok){const v=await response.json();throw Error(v.error||'Unable to render preview.')}const url=URL.createObjectURL(await response.blob()),a=document.createElement('a');a.href=url;a.download='statutory-preview.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);setFingerprint(p.fingerprint)},false)}

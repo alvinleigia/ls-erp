@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import * as React from "react"
 import { Building2 } from "lucide-react"
 import { toast } from "sonner"
@@ -26,16 +27,14 @@ export function WorkspaceOfficeSelector({ tenantId, userId }: { tenantId: string
     window.addEventListener("focus", focus); window.addEventListener(changedEvent, focus); document.addEventListener("visibilitychange", visible)
     return () => { window.removeEventListener("focus", focus); window.removeEventListener(changedEvent, focus); document.removeEventListener("visibilitychange", visible) }
   }, [])
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(signal => {
     if (denied) { setSummary(null); setFailed(true); return }
-    const controller = new AbortController()
-    fetch("/api/workspace/office", { signal: controller.signal, cache: "no-store" }).then(async response => {
-      if (controller.signal.aborted) return
+    fetch("/api/workspace/office", { signal, cache: "no-store" }).then(async response => {
+      if (signal.aborted) return
       if (!response.ok) { if ([401,403,404].includes(response.status)) setDenied(true); throw Error("Unable to load the creation office.") }
-      const data = await response.json(); if (!controller.signal.aborted) { setSummary(data); setFailed(false) }
-    }).catch(() => { if (!controller.signal.aborted) { setSummary(null); setFailed(true) } })
-    return () => controller.abort()
-  }, [refresh, denied])
+      const data = await response.json(); if (!signal.aborted) { setSummary(data); setFailed(false) }
+    }).catch(() => { if (!signal.aborted) { setSummary(null); setFailed(true) } })
+  }), [refresh, denied])
   const forbidden = React.useCallback(() => { setDenied(true); setSummary(null); setFailed(true) }, [])
   return <>
     <Button type="button" variant="outline" className="min-w-0 max-w-[min(32rem,80%)]" aria-label="Change creation office" title={summary?.creationOffice ? label(summary.creationOffice) : "Choose the office for new records"} onClick={() => { setDenied(false); setOpen(true) }}><Building2 className="size-4 shrink-0" /><span className="truncate">{failed ? "Creation office unavailable" : summary ? summary.creationOffice ? `Creation: ${label(summary.creationOffice)}` : summary.creationOfficeId ? "No active creation office" : "No creation office" : "Loading creation office..."}</span></Button>
@@ -46,17 +45,16 @@ export function OfficePreferenceEditor({ onClose, onSaved, onForbidden, onRetry,
   const [officeId, setOfficeId] = React.useState<string | null>(null)
   const [revision, reloadContext] = React.useReducer(value => value+1, 0)
   const [loaded, setLoaded] = React.useState<{ revision: number; value: WorkspaceOfficeContext } | null>(null), [loadError, setLoadError] = React.useState("")
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(signal => {
     if (denied) return
-    const controller = new AbortController(); setLoadError("")
-    fetch("/api/workspace/office", { signal: controller.signal, cache: "no-store" }).then(async response => {
-      const data = await response.json(); if (controller.signal.aborted) return
+    setLoadError("")
+    fetch("/api/workspace/office", { signal, cache: "no-store" }).then(async response => {
+      const data = await response.json(); if (signal.aborted) return
       if (!response.ok) { if ([401,403,404].includes(response.status)) onForbidden(); throw Error(data.error || "Unable to load the creation office.") }
       setOfficeId(data.creationOfficeId)
       setLoaded({ revision, value: data })
-    }).catch(error => { if (!controller.signal.aborted) setLoadError(error.message) })
-    return () => controller.abort()
-  }, [revision, denied, onForbidden])
+    }).catch(error => { if (!signal.aborted) setLoadError(error.message) })
+  }), [revision, denied, onForbidden])
   const context = !denied && loaded?.revision === revision ? loaded.value : null
   const [q, setQ] = React.useState(""), [page, setPage] = React.useState(1), [refresh, reload] = React.useReducer(value => value+1, 0)
   const [saving, setSaving] = React.useState(false), [conflict, setConflict] = React.useState(false), [error, setError] = React.useState(""), [choiceError, setChoiceError] = React.useState("")
@@ -67,21 +65,21 @@ export function OfficePreferenceEditor({ onClose, onSaved, onForbidden, onRetry,
     setError(""); setChoiceError(""); setLoadError("")
     reloadContext(); onRetry()
   }
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(signal => {
     if (!context) return
-    const controller = new AbortController(); setChoiceError("")
+    setChoiceError("")
     const timer = setTimeout(() => void (async () => {
       try {
         const params = new URLSearchParams({ q, page: String(page), pageSize: "20", ...(officeId ? { selected: officeId } : {}) })
-        const response = await fetch(`/api/workspace/offices?${params}`, { signal: controller.signal, cache: "no-store" })
-        const data = await response.json(); if (controller.signal.aborted) return
+        const response = await fetch(`/api/workspace/offices?${params}`, { signal, cache: "no-store" })
+        const data = await response.json(); if (signal.aborted) return
         if (!response.ok) { if ([401,403,404].includes(response.status)) onForbidden(); throw Error(data.error || "Unable to load eligible offices.") }
         if (page > data.totalPages) { setPage(1); return }
         setView({ key, ...data })
-      } catch (error) { if (!controller.signal.aborted) { setView(null); setChoiceError(error instanceof Error ? error.message : "Unable to load eligible offices.") } }
+      } catch (error) { if (!signal.aborted) { setView(null); setChoiceError(error instanceof Error ? error.message : "Unable to load eligible offices.") } }
     })(),200)
-    return () => { clearTimeout(timer); controller.abort() }
-  }, [context, key, officeId, q, page, onForbidden])
+    return () => clearTimeout(timer)
+  }), [context, key, officeId, q, page, onForbidden])
   const ready = view?.key === key, valid = ready && (!officeId || !!view.selected)
   const selected = ready ? view.selected : context?.creationOffice?.id === officeId ? context.creationOffice : null
   const changed = !!context && officeId !== context.creationOfficeId

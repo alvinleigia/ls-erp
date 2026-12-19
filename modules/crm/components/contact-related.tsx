@@ -4,7 +4,9 @@ import { StatusBadge } from "@/components/erp/status-badge"
 import * as React from "react"
 import Link from "@/platform/access/link"
 import { ArrowLeft, ArrowUpRight, Files, RefreshCw } from "lucide-react"
-import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"
+import { type ColumnDef, getCoreRowModel } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import { Button } from "@/components/ui/button"
 import { DropdownSelect } from "@/components/ui/dropdown-select"
 import { DataTable } from "@/components/data-table"
@@ -31,26 +33,24 @@ export function ContactRelated({ contactId }: { contactId: string }) {
     quotations: term("salesDocuments.quotation.plural", "Quotations"), orders: term("salesOrders.order.plural", "Sales orders"),
     receivables: "Receivables", payments: "Payments", documents: "Issued documents", receipts: "Payment receipts",
   }
-  React.useEffect(() => {
-    const controller = new AbortController()
+  React.useEffect(() => startRequest(signal => {
     setLoading(true); setError(""); setData(null)
     const query = new URLSearchParams({ kind, page: String(pagination.pageIndex + 1), pageSize: String(pagination.pageSize), ...(sourceId ? { sourceId } : {}) })
-    void fetch(`/api/crm/contacts/${contactId}/related?${query}`, { signal: controller.signal, cache: "no-store" }).then(async response => {
+    void fetch(`/api/crm/contacts/${contactId}/related?${query}`, { signal, cache: "no-store" }).then(async response => {
       const result = await response.json()
       if (!response.ok) {
         // A revoked/disabled group must not leave stale records on screen. Read
         // only the manifest/default group after a section becomes unavailable.
         if (response.status === 403) {
-          const fallback = await fetch(`/api/crm/contacts/${contactId}/related`, { signal: controller.signal, cache: "no-store" })
+          const fallback = await fetch(`/api/crm/contacts/${contactId}/related`, { signal, cache: "no-store" })
           const current = await fallback.json()
-          if (fallback.ok && !controller.signal.aborted) { setData(current); if (current.kind && current.kind !== kind) { setKind(current.kind); setSourceId(""); setPagination({ pageIndex: 0, pageSize: 10 }) }; return }
+          if (fallback.ok && !signal.aborted) { setData(current); if (current.kind && current.kind !== kind) { setKind(current.kind); setSourceId(""); setPagination({ pageIndex: 0, pageSize: 10 }) }; return }
         }
         throw new Error(result.error || "Unable to load related records.")
       }
-      if (!controller.signal.aborted) setData(result)
-    }).catch(e => { if (!controller.signal.aborted) setError(e.message) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [contactId, kind, sourceId, pagination, revision, setKind, setSourceId, setPagination])
+      if (!signal.aborted) setData(result)
+    }).catch(e => { if (!signal.aborted) setError(e.message) }).finally(() => { if (!signal.aborted) setLoading(false) })
+  }), [contactId, kind, sourceId, pagination, revision, setKind, setSourceId, setPagination])
   function choose(next: ContactRelatedKind) { setKind(next); setSourceId(""); setPagination({ pageIndex: 0, pageSize: 10 }) }
   const columns: ColumnDef<ContactRelatedRow>[] = [
     { accessorKey: "title", header: "Record", cell: ({ row: { original: row } }) => <div><Link className="font-medium underline underline-offset-4" href={row.href}>{row.title}</Link>{row.reference && <p className="mt-1 text-sm text-muted-foreground">{row.reference}</p>}</div> },
@@ -61,8 +61,7 @@ export function ContactRelated({ contactId }: { contactId: string }) {
     { accessorKey: "createdAt", header: "Created", cell: ({ row }) => formatDateTime(row.original.createdAt) },
     ...(data?.mode === "sources" ? [{ id: "documents", header: "Documents", cell: ({ row }: { row: { original: ContactRelatedRow } }) => <Button type="button" variant="outline" size="sm" onClick={() => { setSourceId(row.original.id); setPagination({ pageIndex: 0, pageSize: 10 }) }}>View documents<ArrowUpRight className="size-4" aria-hidden="true" /></Button> }] : []),
   ]
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const table = useReactTable({ getRowId: row => row.id, data: data?.items ?? [], columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data?.total ?? 0,
+  const table = useDataTable({ getRowId: row => row.id, data: data?.items ?? [], columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data?.total ?? 0,
     state: { pagination }, onPaginationChange: updater => setPagination(previous => { const next = typeof updater === "function" ? updater(previous) : updater; return previous.pageSize !== next.pageSize ? { ...next, pageIndex: 0 } : next }),
   })
   return <Section title="Related records" icon={Files} description="Only records you can access are shown. Saved commercial documents use their saved customer identities. Viewing a contact does not grant access to its sales or financial records." actions={<Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => setRevision(value => value + 1)}><RefreshCw className="size-4" aria-hidden="true" />Refresh</Button>}>

@@ -15,9 +15,15 @@ test("onboarding, managed teams, office grants and employee workplace remain ind
     const profile=await json(admin.context,"/api/access/roles",201,"POST",{name:"Acceptance reader",permissions:["dashboard.read","users.read","enquiries.read","contacts.read","teams.read","teamMembers.read","shiftRoster.read"]})
     await page.goto("/users");await page.getByRole("button",{name:"New user",exact:true}).click()
     const dialog=page.getByRole("dialog",{name:"Create user",exact:true}),email=`acceptance-staff@${f.slug}.test`
+    await dialog.getByRole("tab", { name: "Account and access", exact: true }).click()
     await dialog.getByLabel("Role",{exact:true}).selectOption("STAFF");await pick(page,"Add access profile","Acceptance reader")
-    await dialog.getByLabel("Full name",{exact:true}).fill("Acceptance staff");await dialog.getByLabel("Email",{exact:true}).fill(email);await dialog.getByLabel("Temporary password",{exact:true}).fill(password)
-    await pick(page,"Add specific office","Head office");await pick(page,"Add specific office","Regional office");await pick(page,"Creation office","Head office")
+    await dialog.getByRole("tab", { name: "Personal details", exact: true }).click()
+    await dialog.getByLabel("Full name",{exact:true}).fill("Acceptance staff");await dialog.getByLabel("Email",{exact:true}).fill(email);
+    await dialog.getByRole("tab", { name: "Account and access", exact: true }).click()
+    await dialog.getByLabel("Temporary password",{exact:true}).fill(password)
+    await pick(page,"Add specific office","Head office");await pick(page,"Add specific office","Regional office");
+    await page.getByRole("tab", { name: "Creation office", exact: true }).click()
+    await pick(page,"Creation office","Head office")
     await expect(dialog.getByRole("button",{name:"Create user",exact:true})).toBeEnabled();await dialog.getByRole("button",{name:"Create user",exact:true}).click();await expect(dialog).toHaveCount(0)
     const staff=(await f.db.query('SELECT id FROM "User" WHERE "tenantId"=$1 AND email=$2',[f.slug,email])).rows[0]
     const rules=defaultRecordRules();for(const key of ["enquiries.read","contacts.read","teams.read","teamMembers.read"] as const)rules[key]="MANAGED_TEAMS"
@@ -30,12 +36,16 @@ test("onboarding, managed teams, office grants and employee workplace remain ind
     await office(page,"Regional office");const leadB=await json(admin.context,"/api/crm/enquiries",201,"POST",{title:"Acceptance regional lead",contactId:contact.id,assignedUserId:f.users.staff.id,salesTeamId:teamB.id})
     const workplacePath=`/api/shifts/workplaces?staffId=${staff.id}`
     await page.goto(`/users/${staff.id}/staff`)
+    await page.getByRole("tab", { name: "Workplaces", exact: true }).click()
     await expect(page.getByText("Save the staff profile above before assigning a workplace. Saving a profile does not assign an office or workplace.",{exact:true})).toBeVisible()
     await expect(page.getByRole("button",{name:"Assign workplace",exact:true})).toHaveCount(0)
+    await page.getByRole("tab", { name: "Staff profile", exact: true }).click()
     await page.getByRole("button",{name:"Save",exact:true}).click()
+    await page.getByRole("tab", { name: "Workplaces", exact: true }).click()
     await expect(page.getByRole("button",{name:"Assign workplace",exact:true})).toBeVisible()
     const before=await json(admin.context,workplacePath);expect(before.current).toBeNull()
     const panel=page.getByRole("region",{name:"Staff workplace"})
+
     await panel.getByLabel("Working office",{exact:true}).click();await page.getByRole("option",{name:"Acceptance company / Head office",exact:true}).click();await panel.getByLabel("Effective date",{exact:true}).fill(before.today)
     const assigned=page.waitForResponse(response=>response.url().includes("/api/shifts/workplaces")&&response.request().method()==="POST")
     await panel.getByRole("button",{name:"Assign workplace",exact:true}).click();expect((await assigned).status()).toBe(200)
@@ -48,6 +58,7 @@ test("onboarding, managed teams, office grants and employee workplace remain ind
     await expect(manager.page.getByRole("link",{name:"Acceptance head lead",exact:true})).toBeVisible();await expect(manager.page.getByRole("link",{name:"Acceptance regional lead",exact:true})).toHaveCount(0)
     await json(manager.context,`/api/crm/enquiries/${leadB.id}`,404)
     await page.goto(`/users/${leadManager.id}`);await page.getByRole("button",{name:"Office access",exact:true}).click()
+    await page.getByRole("tab", { name: "Company grants", exact: true }).click()
     await pick(page,"Add company","Acceptance company");await page.getByRole("checkbox",{name:"Include subsidiary companies for Acceptance company",exact:true}).check()
     await expect(page.getByRole("button",{name:"Save office access",exact:true})).toBeEnabled();await page.getByRole("button",{name:"Save office access",exact:true}).click();await expect(page.getByRole("dialog")).toHaveCount(0)
     await manager.page.reload();await expect(manager.page.getByRole("link",{name:"Acceptance regional lead",exact:true})).toBeVisible()
@@ -56,7 +67,9 @@ test("onboarding, managed teams, office grants and employee workplace remain ind
     expect((await json(admin.context,workplacePath)).current.id).toBe(placed.current.id)
     await json(manager.context,`/api/crm/enquiries/${leadB.id}`,403,"PATCH",{title:"Denied edit",assignedUserId:f.users.staff.id,status:"NEW",version:leadB.version})
     await manager.page.screenshot({path:"test-results/local-access/office-acceptance-manager.png",fullPage:true,animations:"disabled"})
-    await page.goto(`/users/${staff.id}/staff`);await page.setViewportSize({width:390,height:844});await page.getByRole("region",{name:"Staff workplace"}).scrollIntoViewIfNeeded()
+    await page.goto(`/users/${staff.id}/staff`);await page.setViewportSize({width:390,height:844})
+    await page.getByRole("tab", { name: "Workplaces", exact: true }).click()
+    await page.getByRole("region",{name:"Staff workplace"}).scrollIntoViewIfNeeded()
     await expect(page.getByText("Current workplace:",{exact:false})).toContainText("Acceptance company / Head office")
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
     await page.screenshot({path:"test-results/local-access/office-acceptance-workplace-mobile.png",fullPage:true,animations:"disabled"})
@@ -64,8 +77,12 @@ test("onboarding, managed teams, office grants and employee workplace remain ind
     await page.setViewportSize({width:1280,height:900});await page.goto(`/users/${leadManager.id}`)
     await page.getByRole("button",{name:"Staff profile",exact:true}).click()
     await expect(page.getByRole("heading",{name:"Staff eligibility",exact:true})).toBeVisible()
+    await page.getByRole("tab", { name: "Workplaces", exact: true }).click()
     await expect(page.getByText("Save the staff profile above before assigning a workplace. Saving a profile does not assign an office or workplace.",{exact:true})).toBeVisible()
-    await page.getByRole("button",{name:"Save",exact:true}).click();await expect(page.getByRole("button",{name:"Assign workplace",exact:true})).toBeVisible()
+    await page.getByRole("tab", { name: "Staff profile", exact: true }).click()
+    await page.getByRole("button",{name:"Save",exact:true}).click();
+    await page.getByRole("tab", { name: "Workplaces", exact: true }).click()
+    await expect(page.getByRole("button",{name:"Assign workplace",exact:true})).toBeVisible()
     expect((await json(admin.context,`/api/shifts/workplaces?staffId=${leadManager.id}`)).current).toBeNull()
     const grants=await json(admin.context,`/api/access/users/${leadManager.id}/offices`)
     await assignProfiles(admin.context,leadManager.id,[])

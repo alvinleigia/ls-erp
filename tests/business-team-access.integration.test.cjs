@@ -12,7 +12,7 @@ const url=new URL(process.env.CRM_TEST_DATABASE_URL||'http://invalid');if(!['loc
 const tenant=`shared_${randomUUID()}`,foreign=`shared_${randomUUID()}`,pools=[],clients=[]
 function client(tenantId,bypass=false){const u=new URL(url);if(!bypass){u.username='crm_test_runtime';u.password=''}const pool=new Pool({connectionString:u.toString(),max:3});pools.push(pool);const db=new PrismaClient({adapter:new TenantPgAdapter(pool,{tenantId,bypass})});clients.push(db);return db}
 const root=client(undefined,true),db=client(tenant),otherDb=client(foreign),unscoped=client(undefined),identity=u=>({tenantId:u.tenantId,userId:u.id,requestId:'business-team-test'}),denied=code=>e=>e.status===code
-let admin,manager,peer,a,b,c,foreignAdmin,teams,roles,role,teamA,teamB,foreignTeam,projects,scoped,staff,crm,limited,pA,pB,child,own,leadA,leadB,workA,workB
+let admin,manager,peer,a,b,c,foreignAdmin,teams,roles,role,teamA,teamB,foreignTeam,projects,scoped,staff,crm,limited,pA,pB,child,own,leadA,leadB,workA
 const edit=(p,patch={})=>({name:p.name,code:p.code,parentId:p.parentId||'',lifecycle:p.lifecycle,categories:p.categories,version:p.version,...patch})
 async function scopes(salesRecordScope='OWN',projectRecordScope='MANAGED_TEAMS',permissions=allPermissions){role=await roles.save({name:role.name,permissions,version:role.version},role.id);await assignProfiles(roles,manager.id,[role.id],{salesRecordScope,projectRecordScope})}
 async function member(team,user,patch={}){const row=await teams.getTeam(team.id);return teams.changeTeamMember(team.id,{userId:user.id,version:row.version,...patch})}
@@ -89,7 +89,7 @@ test('sales activity team filter attributes records correctly when an owner belo
  const contact=await crm.createContact({name:'Shared buyer'})
  leadA=await crm.createEnquiry({title:'Lead A',contactId:contact.id,assignedUserId:a.id,salesTeamId:teamA.id});leadB=await crm.createEnquiry({title:'Lead B',contactId:contact.id,assignedUserId:a.id,salesTeamId:teamB.id})
  const work=lead=>crm.createWork({title:'Call '+lead.title,contactId:contact.id,enquiryId:lead.id,assignedUserId:a.id,type:'CALL',callDirection:'OUTBOUND',dueOn:'2030-10-07'})
- workA=await work(leadA);workB=await work(leadB)
+ workA=await work(leadA);await work(leadB)
  const unlinked=await crm.createWork({title:'Unlinked call',contactId:contact.id,assignedUserId:a.id,type:'CALL',callDirection:'OUTBOUND',dueOn:'2030-10-07'})
  const q={scope:'team',salesTeamId:teamA.id}
  assert.equal((await crm.activityOverview(q)).totals.open,1)

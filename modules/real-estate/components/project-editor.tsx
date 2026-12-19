@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { useListState } from "@/components/erp/list-navigation"
 import { useCreationOfficeContext } from "@/platform/companies/creation-snapshot"
 import { CreationOfficeFields } from "@/platform/companies/creation-office-fields"
@@ -184,16 +185,15 @@ function ProjectMembers({ id, version, archived, onVersion }: { id: string; vers
   const [rows, setRows] = React.useState<{ id: string; name: string | null; status: string }[]>([]), [total, setTotal] = React.useState(0)
   const [selected, setSelected] = React.useState(""), [error, setError] = React.useState(""), [saving, setSaving] = React.useState(false), [loading, setLoading] = React.useState(true)
   const [remove, setRemove] = React.useState<{ id: string; name: string | null } | null>(null)
-  React.useEffect(() => {
-    const controller = new AbortController()
+  React.useEffect(() => startRequest(signal => {
     setLoading(true)
-    fetch(`/api/real-estate/projects/${id}/members?page=${page}&pageSize=${pageSize}`, { signal: controller.signal, cache: "no-store" }).then(async response => {
+    fetch(`/api/real-estate/projects/${id}/members?page=${page}&pageSize=${pageSize}`, { signal, cache: "no-store" }).then(async response => {
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || "Unable to load staff access.")
+      if (signal.aborted) return
       setRows(data.items); setTotal(data.total)
-    }).catch(error => { if (!controller.signal.aborted) setError(error.message) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [id, page, pageSize, version])
+    }).catch(error => { if (!signal.aborted) setError(error.message) }).finally(() => { if (!signal.aborted) setLoading(false) })
+  }), [id, page, pageSize, version])
   async function save(userId: string, removing: boolean) {
     setSaving(true); setError("")
     try {

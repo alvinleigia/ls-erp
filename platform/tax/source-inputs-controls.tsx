@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { InfoHelp } from "@/components/erp/info-help"
 import { useEffect,useRef,useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -13,12 +14,15 @@ type Choice={id:string;name:string;version:number;variants?:string[]}
 type Line={lineIndex:number;profileId:string;profileVersion:number;variant:string;placeRegionCode:string;placeBasis:string;name?:string;variants?:string[];pending?:boolean}
 type Review={id:string;proposedSupplyOn:string;issuerSnapshot:Record<string,string>;recipientSnapshot:Record<string,string>;lines:{lineIndex:number;profileSnapshot:{name:string};variant:string;placeRegionCode:string;placeBasis:string}[]}
 type Data={revision:number;canPrepare:boolean;reason:string;source:{title:string;currency:string;consideration:string;lines:{index:number;description:string;amount:string}[]};issuer?:{id:string;version:number;label:string;legalName:string;registrationNumber:string;category:string;mappingVersion:number}|null;review:Review|null;illustration?:{calculation:TaxAgreement|null;difference:string|null;reason:string}}
-async function api<T>(url:string,body?:unknown):Promise<T>{const r=await fetch(url,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});const d=await r.json();if(!r.ok)throw Error(d.error||'Unable to load or save tax preparation.');return d}
+async function api<T>(url:string,body?:unknown,signal?:AbortSignal):Promise<T>{const r=await fetch(url,{signal,cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});const d=await r.json();if(!r.ok)throw Error(d.error||'Unable to load or save tax preparation.');return d}
 
 export function SourceTaxInputs({endpoint,revision}:{endpoint:string;revision:number}){
  const [data,setData]=useState<Data>(),[refresh,setRefresh]=useState(0),[error,setError]=useState(''),[busy,setBusy]=useState(false),[date,setDate]=useState(''),[recipient,setRecipient]=useState<Choice>(),[recipientId,setRecipientId]=useState(''),[lines,setLines]=useState<Line[]>([]),[reviewed,setReviewed]=useState(false)
  const tokens=useRef<Record<string,number>>({}),alive=useRef(true)
- useEffect(()=>{alive.current=true;let live=true;setData(undefined);setError('');setReviewed(false);setDate('');setRecipient(undefined);setRecipientId('');for(const key of Object.keys(tokens.current))tokens.current[key]++;api<Data>(`${endpoint}?revision=${revision}`).then(d=>{if(live){setData(d);setLines(d.source.lines.map(l=>({lineIndex:l.index,profileId:'',profileVersion:0,variant:'NONE',placeRegionCode:'',placeBasis:''})))}}).catch(e=>{if(live)setError(e.message)});return()=>{live=false;alive.current=false}},[endpoint,revision,refresh])
+ useEffect(() => startRequest(signal => {
+    alive.current=true;setData(undefined);setError('');setReviewed(false);setDate('');setRecipient(undefined);setRecipientId('');for(const key of Object.keys(tokens.current))tokens.current[key]++;api<Data>(`${endpoint}?revision=${revision}`,undefined,signal).then(d=>{if(!signal.aborted){setData(d);setLines(d.source.lines.map(l=>({lineIndex:l.index,profileId:'',profileVersion:0,variant:'NONE',placeRegionCode:'',placeBasis:''})))}}).catch(e=>{if(!signal.aborted)setError(e.message)})
+    return () => { alive.current=false }
+  }), [endpoint,revision,refresh])
  const choices=`${endpoint}/choices?revision=${revision}`
  async function select(kind:'profiles'|'recipients',id:string,index=-1){const key=kind+index,token=(tokens.current[key]||0)+1;tokens.current[key]=token
   if(kind==='recipients'){setRecipientId(id);setRecipient(undefined)}else setLines(rows=>rows.map(l=>l.lineIndex===index?{...l,profileId:id,profileVersion:0,pending:!!id}:l));if(!id)return

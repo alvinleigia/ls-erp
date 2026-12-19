@@ -39,7 +39,7 @@ test("daily override drafts capture offices while saved dates retain their sourc
       await captured
       const draft = admin.page.getByRole("dialog", { name: "Edit flexible availability", exact: true })
       await draft.getByLabel("Mode", { exact: true }).click()
-      await admin.page.getByRole("menuitemradio", { name: "Template/Unavailable override", exact: true }).click()
+      await admin.page.getByRole("menuitemradio", { name: "Template/unavailable override", exact: true }).click()
       return admin.page.getByRole("dialog", { name: "Change shift", exact: true })
     }
     async function save(status: number) {
@@ -48,14 +48,19 @@ test("daily override drafts capture offices while saved dates retain their sourc
       const result = await response; expect(result.status()).toBe(status); return result
     }
     let draft = await open()
-    const date = await draft.getByLabel("Start date", { exact: true }).inputValue()
+    // The field uses ISO until the tenant display settings arrive.
+    const start = draft.getByLabel("Start date", { exact: true })
+    await expect(start).toHaveValue(/^\d{2}\/\d{2}\/\d{4}$/)
+    const date = await start.inputValue()
     await draft.getByLabel("End date", { exact: true }).fill(date)
     await draft.getByRole("checkbox", { name: "Mark as unavailable", exact: true }).check()
     await select(west.id)
     const stale = await save(409); expect(stale.request().headers()["x-office-id"]).toBe(east.id)
     await expect(admin.page.getByText("Office context changed; reload the creation form.", { exact: true })).toBeVisible()
     await expect(draft.getByLabel("End date", { exact: true })).toHaveValue(date)
-    const range = `?staffIds=${fixture.users.staff.id}&startDate=${date}&endDate=${date}`
+
+    const isoDate = date.split("/").reverse().join("-")
+    const range = `?staffIds=${fixture.users.staff.id}&startDate=${isoDate}&endDate=${isoDate}`
     expect((await json(admin.context, "/api/shifts/overrides" + range)).items).toEqual([])
     await draft.getByRole("button", { name: "Cancel", exact: true }).click()
     await select(east.id)

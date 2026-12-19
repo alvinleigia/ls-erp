@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { useTerminology } from "@/platform/terminology/provider"
 import * as React from "react"
 import { useBusinessModules } from "@/platform/module-provider"
@@ -25,19 +26,17 @@ export function PropertyFields({ value, onChange, selected, disabled, readOnly, 
   const [defaultsError, setDefaultsError] = React.useState("")
   const latest = React.useRef({ value, onChange })
   React.useEffect(() => { latest.current = { value, onChange } }, [value, onChange])
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(signal => {
     if (!isNew || readOnly) { setDefaultsLoading(false); return }
-    const controller = new AbortController()
-    fetch("/api/real-estate/choices/defaults", { signal: controller.signal, cache: "no-store" }).then(async response => {
+    fetch("/api/real-estate/choices/defaults", { signal, cache: "no-store" }).then(async response => {
       if (!response.ok) throw new Error("Unable to load defaults. Select the property choices manually.")
       const defaults: PropertyDefaults = await response.json()
-      if (!controller.signal.aborted) {
+      if (!signal.aborted) {
         const current = latest.current
         current.onChange({ ...current.value, propertyCategory: current.value.propertyCategory || defaults["property-categories"]?.id || "", buyingTimeframe: current.value.buyingTimeframe || defaults["buying-timeframes"]?.id || "" })
       }
-    }).catch(error => { if (!controller.signal.aborted) setDefaultsError(error.message) }).finally(() => { if (!controller.signal.aborted) setDefaultsLoading(false) })
-    return () => controller.abort()
-  }, [isNew, readOnly])
+    }).catch(error => { if (!signal.aborted) setDefaultsError(error.message) }).finally(() => { if (!signal.aborted) setDefaultsLoading(false) })
+  }), [isNew, readOnly])
   const locked = disabled || readOnly || defaultsLoading
   const [choices, setChoices] = React.useState<Record<string, { id: string; name: string; archived: boolean }>>({})
   React.useEffect(() => {

@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { useTerminology } from "@/platform/terminology/provider"
 import * as React from "react"
 import { Button } from "@/components/ui/button"
@@ -80,13 +81,11 @@ export type CustomFilter = { customFieldId: string; customFieldValue: string; cu
 export const emptyCustomFilter: CustomFilter = { customFieldId: "", customFieldValue: "", customFieldOperator: "eq" }
 export function CustomFieldFilter({ resource, value, onChange }: { resource: string; value: CustomFilter; onChange: (filter: CustomFilter) => void }) {
   const [field, setField] = React.useState<FieldView | null>(null), [error, setError] = React.useState("")
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(signal => {
     setField(null); setError("")
     if (!value.customFieldId) return
-    const controller = new AbortController()
-    fetch(`/api/crm/custom-fields/${value.customFieldId}`, { signal: controller.signal, cache: "no-store" }).then(async response => { if (!response.ok) throw new Error("Unable to load this filter."); setField(await response.json()) }).catch(error => { if (!controller.signal.aborted) setError(error.message) })
-    return () => controller.abort()
-  }, [value.customFieldId])
+    fetch(`/api/crm/custom-fields/${value.customFieldId}`, { signal, cache: "no-store" }).then(async response => { if (!response.ok) throw new Error("Unable to load this filter."); const data = await response.json(); if (!signal.aborted) setField(data) }).catch(error => { if (!signal.aborted) setError(error.message) })
+  }), [value.customFieldId])
   return <div className="space-y-3 sm:col-span-2"><FormField id={`custom-filter-${resource}`} label="Custom field"><RecordSelect id={`custom-filter-${resource}`} endpoint={`/api/crm/custom-fields?resource=${resource}&filterable=true`} value={value.customFieldId} selected={field ? { value: field.id, label: field.name } : undefined} onChange={customFieldId => onChange({ ...emptyCustomFilter, customFieldId })} placeholder="Choose a field" /></FormField>
     {error && <p role="alert" className="text-destructive">{error}</p>}{field && <>
       {["NUMBER", "DATE"].includes(field.type) && <Select aria-label="Custom field comparison" value={value.customFieldOperator} onValueChange={customFieldOperator => onChange({ ...value, customFieldOperator: customFieldOperator as CustomFilter["customFieldOperator"] })}><option value="eq">Equals</option><option value="gte">At least</option><option value="lte">At most</option></Select>}

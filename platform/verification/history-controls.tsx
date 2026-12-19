@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import * as React from "react"
 import { Button } from "@/components/ui/button"
 import { Pagination } from "@/components/erp/pagination"
@@ -38,33 +39,31 @@ function HistoryPages({ kind, id, changed }: VerificationSubject & { changed: nu
     [error, setError] = React.useState("")
   const [selected, setSelected] = React.useState(""),
     [loading, setLoading] = React.useState(true)
-  React.useEffect(() => {
-    const controller = new AbortController()
+  React.useEffect(() => startRequest(signal => {
     setLoading(true)
     void fetch(
       `/api/verification/history?${new URLSearchParams({ kind, id, page: String(page), pageSize: String(pageSize) })}`,
-      { cache: "no-store", signal: controller.signal }
+      { cache: "no-store", signal }
     )
       .then(async (response) => {
         const body = await response.json()
         if (!response.ok) throw Error(body.error || "Unable to load revision history.")
-        if (!controller.signal.aborted) {
+        if (!signal.aborted) {
           setData(body)
           setError("")
           setPage(body.page)
         }
       })
       .catch((e) => {
-        if (!controller.signal.aborted) {
+        if (!signal.aborted) {
           setData(undefined)
           setError(e.message)
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
+        if (!signal.aborted) setLoading(false)
       })
-    return () => controller.abort()
-  }, [kind, id, page, pageSize, changed])
+  }), [kind, id, page, pageSize, changed])
   return (
     <div className="mt-4 space-y-4">
       {error && (

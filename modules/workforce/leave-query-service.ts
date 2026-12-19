@@ -1,4 +1,5 @@
 import { leaveApprovalScope } from "./leave-access"
+import { getOrCreateLeaveProfile } from "./leave-profile"
 import { prisma } from "@/lib/prisma"
 import { BusinessError, type BusinessActor } from "@/platform/policy"
 import type { LeaveRosterItem } from "@/types/leaves"
@@ -67,9 +68,7 @@ export async function listApprovedLeaves(actor: BusinessActor, query: WorkforceD
 export async function getLeaveRequestOptions(actor: BusinessActor) {
   const { tenantId, userId: sessionUserId } = actor
   if (!tenantId || !sessionUserId || !["MANAGER", "STAFF"].includes(actor.role)) throw new BusinessError(401, "Unauthorized")
-  const staffProfile = await prisma.staffProfile.findFirst({
-    where: { userId: sessionUserId, user: { tenantId } }, select: { id: true },
-  }) ?? await prisma.staffProfile.create({ data: { userId: sessionUserId }, select: { id: true } })
+  const staffProfile = await getOrCreateLeaveProfile(prisma, tenantId, sessionUserId)
   const items = await prisma.leaveDefinition.findMany({
     where: {
       tenantId, status: "ACTIVE",

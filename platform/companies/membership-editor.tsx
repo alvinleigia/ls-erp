@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import * as React from "react"
 import { toast } from "sonner"
 import { DraftPanel, RecordPanel } from "@/components/erp/record-detail"
@@ -13,15 +14,14 @@ export function OfficeMembershipEditor({ user, onClose, onSaved }: { user: Subje
   const [record, setRecord] = React.useState<OfficeMemberships | null>(null), [error, setError] = React.useState("")
   const [revision, reload] = React.useReducer(value => value+1, 0)
   const denied = React.useCallback(() => { setRecord(null); setError("Office membership access is not permitted. Reload to check your current access.") }, [])
-  React.useEffect(() => {
-    const controller = new AbortController(); setRecord(null); setError("")
-    fetch(`/api/access/users/${encodeURIComponent(user.id)}/offices`, { signal: controller.signal, cache: "no-store" }).then(async response => {
-      const data = await response.json(); if (controller.signal.aborted) return
+  React.useEffect(() => startRequest(signal => {
+    setRecord(null); setError("")
+    fetch(`/api/access/users/${encodeURIComponent(user.id)}/offices`, { signal, cache: "no-store" }).then(async response => {
+      const data = await response.json(); if (signal.aborted) return
       if (!response.ok) throw new Error(data.error || "Unable to load office memberships.")
       setRecord(data)
-    }).catch(error => { if (!controller.signal.aborted) setError(error.message) })
-    return () => controller.abort()
-  }, [user.id, revision])
+    }).catch(error => { if (!signal.aborted) setError(error.message) })
+  }), [user.id, revision])
   if (!record) return <RecordPanel title="Office access" description={user.name || user.email} onClose={onClose} actions={<Button variant="outline" onClick={reload}>Reload</Button>}>
     {error ? <p role="alert" className="text-destructive">{error}</p> : <p>Loading office memberships...</p>}
   </RecordPanel>

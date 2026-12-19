@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import * as React from "react"
 import { useSession } from "next-auth/react"
 import { toast } from "sonner"
@@ -22,13 +23,16 @@ function SharingDialog({ resource, id, onClose }: { resource: string; id: string
   const [settings, setSettings] = React.useState<Settings>(), [error, setError] = React.useState(""), [saving, setSaving] = React.useState(false)
   const [kind, setKind] = React.useState<Grant["kind"]>("USER"), [target, setTarget] = React.useState(""), [name, setName] = React.useState(""), [level, setLevel] = React.useState<Grant["level"]>("READ")
   const endpoint = `/api/access/records/${resource}/${id}`
-  const baseline = React.useRef("")
+  const [baseline, setBaseline] = React.useState("")
   const load = React.useCallback(async (signal?: AbortSignal) => {
     const response = await fetch(endpoint, { signal, cache: "no-store" }), data = await response.json()
     if (!response.ok) throw new Error(data.error || "Unable to load sharing.")
-    baseline.current = JSON.stringify(data); setSettings(data); setError("")
+    if (signal?.aborted) return
+    setBaseline(JSON.stringify(data)); setSettings(data); setError("")
   }, [endpoint])
-  React.useEffect(() => { const controller = new AbortController(); void load(controller.signal).catch(error => { if (!controller.signal.aborted) setError(error.message) }); return () => controller.abort() }, [load])
+  React.useEffect(() => startRequest(signal => {
+    void load(signal).catch(error => { if (!signal.aborted) setError(error.message) });
+  }), [load])
   async function save() {
     if (!settings) return
     setSaving(true); setError("")
@@ -38,7 +42,7 @@ function SharingDialog({ resource, id, onClose }: { resource: string; id: string
       toast.success("Record sharing saved."); onClose()
     } catch (error) { setError((error as Error).message) } finally { setSaving(false) }
   }
-  return <EditPanel open title="Record sharing" description={settings?.title || "Manage visibility and shared access."} onClose={onClose} onSubmit={() => void save()} saving={saving} disabled={!settings} error={error} saveLabel="Save sharing" dirty={!!settings && JSON.stringify(settings) !== baseline.current} help={(settings) && <div><p className="font-medium">Sharing and linked records</p>Profiles still control which actions are permitted. Access from user and team shares is combined. Restrictions on linked source records still apply. Sales order sharing also governs its receivables, payments and reservations.</div>}>
+  return <EditPanel open title="Record sharing" description={settings?.title || "Manage visibility and shared access."} onClose={onClose} onSubmit={() => void save()} saving={saving} disabled={!settings} error={error} saveLabel="Save sharing" dirty={!!settings && JSON.stringify(settings) !== baseline} help={(settings) && <div><p className="font-medium">Sharing and linked records</p>Profiles still control which actions are permitted. Access from user and team shares is combined. Restrictions on linked source records still apply. Sales order sharing also governs its receivables, payments and reservations.</div>}>
     {error && <Button type="button" variant="link" size="sm" onClick={() => void load().catch(error => setError(error.message))}>Reload sharing settings</Button>}
     {!settings && !error && <p>Loading sharing...</p>}
     {settings && <fieldset disabled={saving} className="min-w-0 space-y-5">

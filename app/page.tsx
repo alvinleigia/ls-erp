@@ -5,7 +5,6 @@ import { resolveTenantFromServerHeaders } from "@/lib/tenancy";
 export default async function Home() {
   const session = await auth();
   if (session?.user) {
-    const role = (session.user as { role?: string | null }).role ?? null
     const platformAccessMode =
       (session.user as {
         platformAccessMode?: "SUPER_ADMIN" | "ORG_MEMBER" | null

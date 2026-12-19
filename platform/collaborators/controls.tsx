@@ -1,9 +1,11 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { useListState } from "@/components/erp/list-navigation"
 import * as React from "react"
 import Link from "next/link"
 import { useListRouter as useRouter } from "@/components/erp/list-navigation"
-import { getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table"
+import { getCoreRowModel, type ColumnDef } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
 import { DataTable } from "@/components/data-table"
 import { FormField } from "@/components/form-field"
 import { Button } from "@/components/ui/button"
@@ -44,8 +46,7 @@ export function CollaboratorList() {
     { id: "supervisor", header: "Supervisor", cell: ({ row }) => <span>{row.original.supervisor.name || row.original.supervisor.email}{row.original.supervisor.status !== "ACTIVE" || !["ADMIN", "MANAGER"].includes(row.original.supervisor.role) ? " (unavailable)" : ""}</span> },
     { id: "status", header: "Status", cell: ({ row }) => row.original.archived ? "Archived" : "Active" },
   ], [])
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const table = useReactTable({ data: data.items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data.total, state: { pagination: { pageIndex: query.page - 1, pageSize: query.pageSize } }, onPaginationChange: updater => setQuery(previous => { const next = typeof updater === "function" ? updater({ pageIndex: previous.page - 1, pageSize: previous.pageSize }) : updater; return { ...previous, page: next.pageSize !== previous.pageSize ? 1 : next.pageIndex + 1, pageSize: next.pageSize } }) })
+  const table = useDataTable({ data: data.items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data.total, state: { pagination: { pageIndex: query.page - 1, pageSize: query.pageSize } }, onPaginationChange: updater => setQuery(previous => { const next = typeof updater === "function" ? updater({ pageIndex: previous.page - 1, pageSize: previous.pageSize }) : updater; return { ...previous, page: next.pageSize !== previous.pageSize ? 1 : next.pageIndex + 1, pageSize: next.pageSize } }) })
   return <div className={pageClass}>
     <PageHeader title="External collaborators" description="Keep partners and their internal supervisors separate from employee profiles." actions={<Button asChild><Link href={`${base}/new`}>New collaborator</Link></Button>}  help={<div><p className="font-medium">External collaborator directory</p>Directory entries do not create a login or grant record access. Supervisor assignment does not share the supervisor&apos;s permissions.</div>}/>
 
@@ -59,14 +60,13 @@ export function CollaboratorEditor({ id }: { id: string }) {
   const router = useRouter(), creating = id === "new"
   const [record, setRecord] = React.useState<Collaborator | null>(null), [form, setForm] = React.useState(blank)
   const [loading, setLoading] = React.useState(!creating), [saving, setSaving] = React.useState(false), [error, setError] = React.useState(""), [reload, setReload] = React.useState(0)
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(signal => {
     if (creating) return
-    const controller = new AbortController(); setLoading(true); setError("")
-    request<Collaborator>(`${api}/${id}`, { signal: controller.signal }).then(row => {
-      if (!controller.signal.aborted) { setRecord(row); setForm({ ...row, organizationName: row.organizationName || "", email: row.email || "", phone: row.phone || "" }) }
-    }).catch(error => { if (!controller.signal.aborted) setError(error.message) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [creating, id, reload])
+    setLoading(true); setError("")
+    request<Collaborator>(`${api}/${id}`, { signal }).then(row => {
+      if (!signal.aborted) { setRecord(row); setForm({ ...row, organizationName: row.organizationName || "", email: row.email || "", phone: row.phone || "" }) }
+    }).catch(error => { if (!signal.aborted) setError(error.message) }).finally(() => { if (!signal.aborted) setLoading(false) })
+  }), [creating, id, reload])
   async function save(event: React.FormEvent) {
     event.preventDefault(); setSaving(true); setError("")
     try {

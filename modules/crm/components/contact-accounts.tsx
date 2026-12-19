@@ -5,7 +5,8 @@ import { useTerminology, useTerminologyReader } from "@/platform/terminology/pro
 import { TablePagination } from "@/components/erp/pagination"
 import * as React from "react"
 import Link from "@/platform/access/link"
-import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"
+import { type ColumnDef, getCoreRowModel } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
 import { toast } from "sonner"
 import { Building2, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -61,7 +62,7 @@ export function ContactAccounts({ contactId, canEdit, archived }: { contactId: s
     { accessorKey: "archived", header: "Status", cell: ({ row }) => <ArchiveBadge archived={row.original.archived} /> },
     ...(canEdit ? [{ id: "actions", header: "Action", cell: ({ row }: { row: { original: CrmAccountRow } }) => <Button variant="outline" size="sm" disabled={saving} onClick={() => setRemoving(row.original)}>Unlink</Button> }] : []),
   ], [canEdit, saving, term])
-  const table = useReactTable({ getRowId: row => row.id, data: data?.items ?? [], columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data?.total ?? 0,
+  const table = useDataTable({ getRowId: row => row.id, data: data?.items ?? [], columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data?.total ?? 0,
     state: { pagination }, onPaginationChange: updater => setPagination(previous => {
       const next = typeof updater === "function" ? updater(previous) : updater
       return previous.pageSize !== next.pageSize ? { ...next, pageIndex: 0 } : next

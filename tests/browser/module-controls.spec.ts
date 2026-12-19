@@ -94,8 +94,9 @@ test("platform module cards stay aligned inside the mobile dialog across every g
   const dialog = page.getByRole("dialog")
   for (const name of ["CRM and sales", "Billing", "Operations", "Workforce"]) {
     await dialog.getByRole("tab", { name, exact: true }).click()
-    await expect(dialog.getByRole("tabpanel").locator("section[aria-label]").first()).toBeVisible()
-    for (const name of await dialog.getByRole("tabpanel").locator("section[aria-label]").evaluateAll(cards => cards.map(card => card.getAttribute("aria-label")!))) displayed.add(name)
+    const cards = dialog.getByRole("tabpanel", { name, exact: true }).locator("section[aria-label]")
+    await expect(cards.first()).toBeVisible()
+    for (const label of await cards.evaluateAll(items => items.map(card => card.getAttribute("aria-label")!))) displayed.add(label)
     const layout = await dialog.evaluate(element => {
       const dialog = element.getBoundingClientRect()
       const cards = Array.from(element.querySelectorAll('[role="tabpanel"]:not([hidden]) section[aria-label]')).map(card => card.getBoundingClientRect())

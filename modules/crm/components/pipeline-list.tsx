@@ -8,7 +8,8 @@ import { TablePagination } from "@/components/erp/pagination"
 import { Select } from "@/components/erp/controls"
 import * as React from "react"
 import Link from "@/platform/access/link"
-import { getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table"
+import { getCoreRowModel, type ColumnDef } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
 import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/data-table"
 import type { CrmPipelineRow } from "@/types/crm"
@@ -42,7 +43,7 @@ export function PipelineList() {
     { accessorKey: "name", header: "Pipeline", cell: ({ row }) => <Link className="underline" href={`/crm/pipelines/${row.original.id}`}>{row.original.name}</Link> },
     { accessorKey: "archived", header: "Status", cell: ({ row }) => row.original.archived ? "Archived" : "Active" },
   ], [])
-  const table = useReactTable({ data: items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, manualFiltering: true, rowCount: total, state: { pagination, globalFilter: q },
+  const table = useDataTable({ data: items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, manualFiltering: true, rowCount: total, state: { pagination, globalFilter: q },
     onPaginationChange: updater => setPagination(previous => { const next = typeof updater === "function" ? updater(previous) : updater; return next.pageSize !== previous.pageSize ? { ...next, pageIndex: 0 } : next }),
     onGlobalFilterChange: value => { setQ(String(value)); setPagination(previous => ({ ...previous, pageIndex: 0 })) },
   })

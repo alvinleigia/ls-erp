@@ -1,3 +1,61 @@
+## Dependency and table compatibility (2026-12-19)
+
+Use the lockfile for reproducible installs. The authentication packages
+declare older optional Nodemailer peers. Both resolve to the application's
+Nodemailer version through npm overrides. Nodemailer provides its own types.
+The Prisma 6 configuration overrides are limited to deepmerge-ts and Effect.
+ExcelJS uses the patched ZIP reader and its archiver utilities use the
+patched glob package. The ZIP reader loads in Node so that bundling does
+not pull in an optional S3 client for local workbook processing.
+
+Review these overrides when upgrading each parent package. Check a clean
+install, Prisma generation, production build, authentication, offline mail
+rendering and workbook round trips. Validate SMTP delivery in a controlled
+mailbox before release. The local regression suite sends no real email.
+
+TanStack v8 uses the shared `useDataTable` hook described in the conventions.
+Reads deferred by `startRequest` are cancelled before they start if their
+effect is immediately cleaned up. Forward its signal for cancellable reads.
+
+## Concurrent CRM writes and office access plans (2026-12-19)
+
+After verifying the recovery backup and applying the receivable checks,
+apply `20261218000300_reuse_office_access_plans` through the controlled
+migration workflow. It replaces the SQL wrappers for
+`app.office_membership_exists` and `app.business_office_access` with stable
+PL/pgSQL functions. PostgreSQL can reuse the query plans on each connection.
+Each call still checks the current tenant, user and grants. The predicates,
+owners, grants and security settings are preserved. No business rows change.
+Unexpected function definitions or a lock wait over five seconds abort the
+migration. Investigate the difference before retrying.
+
+Single enquiry creation keeps serializable isolation. After a confirmed
+transaction conflict, it waits outside the transaction with randomised
+backoff and schedules up to 12 retries within 12 seconds. This is a retry
+budget, not an end-to-end request timeout. Each attempt checks access again.
+Exhaustion returns HTTP 409. Validation failures, stale versions and uncertain
+commit results do not trigger this retry. Other CRM operations retain their
+existing retry policies.
+
+Verify with the office access integration tests (including identity changes
+and revoked grants on one connection), the CRM retry unit tests and the
+isolated concurrent enquiries browser test. The latter writes synthetic
+records and must only run on a disposable local test database.
+
+## Receivable validation and first staff leave visit (2026-12-18)
+
+Apply `20261218000200_validate_receivable_checks` through the controlled
+migration workflow before releasing this build. It validates the two category
+checks and the schedule position check added to existing tables in December.
+PostgreSQL scans existing rows. A failed check or a lock wait over five seconds
+rolls back the transaction. Investigate the affected constraint before retrying.
+Leave the recovery gate enabled. The migration does not edit business rows.
+
+The leave list, options and request creation share a tenant-scoped profile
+lookup. Concurrent first visits use a conflict-safe insert and read the saved
+profile without updating its settings. The local leave-office browser suite
+checks both initial requests and a reload.
+
 ## Confirmed order amendments (2026-12-18)
 
 Use **Sales Orders → Actions → Amend applicants and charges** before opening

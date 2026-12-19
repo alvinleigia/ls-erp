@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { Textarea } from "@/components/erp/controls"
 import * as React from "react"
 import { Button } from "@/components/ui/button"
@@ -9,13 +10,15 @@ import type { VerificationSubject } from "./contracts"
 import { retentionDecisionLabels, type RetentionDecision } from "./retention-contracts"
 type View = { canDispose: boolean; disposals: DisposalRow[]; case: { id: string } | null; version: number; active: boolean; canPlace: boolean; canRelease: boolean; canReview: boolean; history: { id: string; number: number; action: string; reason: string; createdAt: string }[]; decisions: (RetentionDecision & { id: string; filename: string; duplicateOfId: string | null; canRemoveUnused: boolean })[] }
 export function VerificationRetentionControls({ kind, id, changed = 0 }: VerificationSubject & { changed?: number }) {
+  return <RetentionControls key={JSON.stringify([kind, id])} kind={kind} id={id} changed={changed} />
+}
+
+function RetentionControls({ kind, id, changed }: VerificationSubject & { changed: number }) {
   const [view, setView] = React.useState<View>(), [reason, setReason] = React.useState(""), [reload, setReload] = React.useState(0), [busy, setBusy] = React.useState(false), [error, setError] = React.useState(""), [message, setMessage] = React.useState(""), [confirmRelease, setConfirmRelease] = React.useState(false), { formatDateTime } = useDateFormatter()
-  React.useEffect(() => { setView(undefined); setReason(""); setMessage(""); setConfirmRelease(false) }, [kind, id])
-  React.useEffect(() => {
-    const c = new AbortController(); setError("")
-    void fetch(`/api/verification/holds?${new URLSearchParams({ kind, id })}`, { cache: "no-store", signal: c.signal }).then(async r => { const d = await r.json(); if (!r.ok) throw Error(d.error || "Unable to load retention review."); if (!c.signal.aborted) setView(d) }).catch(e => { if (!c.signal.aborted) setError(e.message) })
-    return () => c.abort()
-  }, [kind, id, reload, changed])
+  React.useEffect(() => startRequest(signal => {
+    setError("")
+    void fetch(`/api/verification/holds?${new URLSearchParams({ kind, id })}`, { cache: "no-store", signal }).then(async r => { const d = await r.json(); if (!r.ok) throw Error(d.error || "Unable to load retention review."); if (!signal.aborted) setView(d) }).catch(e => { if (!signal.aborted) setError(e.message) })
+  }), [kind, id, reload, changed])
   async function hold(action: "PLACE" | "RELEASE") {
     if (!view?.case || busy) return
     setBusy(true); setError(""); setMessage("")

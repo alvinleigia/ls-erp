@@ -23,8 +23,9 @@ import {
   SortingState,
   VisibilityState,
   getCoreRowModel,
-  useReactTable,
 } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, MoreHorizontalIcon } from "lucide-react"
 import { useListRouter as useRouter } from "@/components/erp/list-navigation"
 import { useSession } from "next-auth/react"
@@ -177,13 +178,13 @@ export default function LeaveRequestsPage() {
     setLoading(false)
   }, [pagination.pageIndex, pagination.pageSize, search, sorting, statusFilter])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     if (personalLeaveEligible) void loadRows()
-  }, [loadRows, personalLeaveEligible])
+  }), [loadRows, personalLeaveEligible])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     if (personalLeaveEligible) void loadLeaveOptions()
-  }, [loadLeaveOptions, personalLeaveEligible])
+  }), [loadLeaveOptions, personalLeaveEligible])
 
 
 
@@ -358,7 +359,7 @@ export default function LeaveRequestsPage() {
   )
 
   const totalPages = Math.max(1, Math.ceil(totalRows / pagination.pageSize))
-  const table = useReactTable({
+  const table = useDataTable({
     data: rows,
     columns,
     state: { sorting, columnVisibility, globalFilter: search, pagination },

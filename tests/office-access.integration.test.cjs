@@ -40,6 +40,40 @@ before(async () => {
 })
 after(async () => { await Promise.all(clients.map(c => c.$disconnect())); await Promise.all(pools.map(p => p.end())) })
 
+test('reused office plans check current grants, actor and tenant on the same runtime connection', async () => {
+  const person = await root.user.create({ data: { tenantId: tenant, role: 'STAFF', name: 'Plan test', email: randomUUID() + '@example.test' } })
+  const runtime = new URL(url)
+  runtime.username = 'crm_test_runtime'
+  runtime.password = ''
+  const pool = new Pool({ connectionString: runtime.href, max: 1 })
+  const connection = await pool.connect()
+  async function canRead(actor, office, target = person, scope = tenant) {
+    await connection.query('BEGIN')
+    try {
+      await connection.query("SELECT set_config('app.tenant_id',$1,true),set_config('app.actor_id',$2,true)", [scope, actor.id])
+      const { rows } = await connection.query('SELECT app.business_office_access($1,$2,$3) AS allowed', [office.tenantId ?? tenant, office.id, target.id])
+      return rows[0].allowed
+    } finally { await connection.query('ROLLBACK') }
+  }
+  try {
+    assert.equal(await canRead(person, a), false)
+    await save(person, [a.id], [], a.id)
+    for (let i = 0; i < 7; i++) assert.equal(await canRead(person, a), true)
+    assert.equal(await canRead(admin, a), true)
+    assert.equal(await canRead(peer, a), false)
+    assert.equal(await canRead(foreignAdmin, a, person, foreign), false)
+    assert.equal(await canRead(foreignAdmin, { ...foreignOffice, tenantId: foreign }, foreignAdmin, foreign), true)
+    await save(person, [], [{ companyId: parent.id, includeSubsidiaries: true }], a.id)
+    assert.equal(await canRead(person, b), true)
+    await save(person)
+    assert.equal(await canRead(person, a), false)
+    assert.equal(await canRead(person, b), false)
+  } finally {
+    connection.release()
+    await pool.end()
+  }
+})
+
 test('new unassigned business users have no implicit office or creation context', async () => {
   assert.equal((await service.getMemberships(staff.id)).version, 0)
   assert.deepEqual(await list(staff), [])

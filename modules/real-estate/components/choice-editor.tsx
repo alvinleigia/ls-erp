@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { ArchiveBadge } from "@/components/erp/status-badge"
 import { InfoHelp } from "@/components/erp/info-help"
 import { withRecordView, useRecordView, AccessRecordForm, AccessSummarySection } from "@/platform/access/record-view"
@@ -22,17 +23,16 @@ function PropertyChoiceEditorBody({ kind, id }: { kind: ChoiceKind; id?: string 
   const [value, setValue] = React.useState<PropertyChoice>({ id: "", name: "", position: 0, isDefault: false, archived: false, version: 1 })
   const [canManage, setCanManage] = React.useState(false), [loading, setLoading] = React.useState(true), [saving, setSaving] = React.useState(false)
   const [error, setError] = React.useState(""), [revision, setRevision] = React.useState(0), [originalArchived, setOriginalArchived] = React.useState(false), [confirm, setConfirm] = React.useState(false)
-  React.useEffect(() => {
-    const controller = new AbortController()
+  React.useEffect(() => startRequest(signal => {
     setLoading(true); setError("")
-    fetch(`/api/real-estate/choices/${kind}${id ? `/${encodeURIComponent(id)}` : "?pageSize=1"}`, { signal: controller.signal, cache: "no-store" }).then(async response => {
+    fetch(`/api/real-estate/choices/${kind}${id ? `/${encodeURIComponent(id)}` : "?pageSize=1"}`, { signal, cache: "no-store" }).then(async response => {
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || "Unable to load choice.")
+      if (signal.aborted) return
       setCanManage(data.canManage)
       if (id) { setValue(data); setOriginalArchived(data.archived) }
-    }).catch(error => { if (!controller.signal.aborted) setError(error.message) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [kind, id, revision])
+    }).catch(error => { if (!signal.aborted) setError(error.message) }).finally(() => { if (!signal.aborted) setLoading(false) })
+  }), [kind, id, revision])
   async function save() {
     setSaving(true); setError("")
     try {

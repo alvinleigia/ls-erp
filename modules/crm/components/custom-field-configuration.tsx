@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { ArchiveBadge } from "@/components/erp/status-badge"
 import { useListState } from "@/components/erp/list-navigation"
 import { useTerminology } from "@/platform/terminology/provider"
@@ -10,7 +11,8 @@ import * as React from "react"
 import Link from "@/platform/access/link"
 import { useListRouter as useRouter } from "@/components/erp/list-navigation"
 import { toast } from "sonner"
-import { getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table"
+import { getCoreRowModel, type ColumnDef } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
 import { DataTable } from "@/components/data-table"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
@@ -55,7 +57,7 @@ export function CustomFieldList() {
     { accessorKey: "required", header: "Required", cell: ({ row }) => row.original.required ? "New records" : "Optional" },
     { accessorKey: "visibility", header: "Visible to", cell: ({ row }) => row.original.visibility === "ALL" ? "All staff" : "Managers" },
   ], [scopeNames])
-  const table = useReactTable({ data: data.items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data.total,
+  const table = useDataTable({ data: data.items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data.total,
     state: { pagination: { pageIndex: query.page - 1, pageSize: query.pageSize } }, onPaginationChange: updater => setQuery(previous => { const next = typeof updater === "function" ? updater({ pageIndex: previous.page - 1, pageSize: previous.pageSize }) : updater; return { ...previous, page: next.pageSize !== previous.pageSize ? 1 : next.pageIndex + 1, pageSize: next.pageSize } }),
   })
   return <div className={pageClass}><AccessPageHeader title="Custom fields" description="Collect additional information using the same fields across your sales workflow." backHref="/crm/configuration" actions={data.canManage && <Button asChild><Link href={`${base}/new`}>New field</Link></Button>} />
@@ -77,16 +79,15 @@ function CustomFieldEditorBody({ id }: { id?: string }) {
   const [canManage, setCanManage] = React.useState(false), [loading, setLoading] = React.useState(true), [saving, setSaving] = React.useState(false), [failed, setFailed] = React.useState(false)
   const [error, setError] = React.useState(""), [confirm, setConfirm] = React.useState(false), [original, setOriginal] = React.useState<Config | null>(null), [optionPage, setOptionPage] = React.useState(1)
   const [revision, setRevision] = React.useState(0)
-  React.useEffect(() => {
-    const controller = new AbortController()
+  React.useEffect(() => startRequest(signal => {
     setLoading(true); setError(""); setFailed(false)
-    async function get(url: string) { const response = await fetch(url, { signal: controller.signal, cache: "no-store" }); const data = await response.json(); if (!response.ok) throw new Error(data.error || "Unable to load custom field."); return data }
+    async function get(url: string) { const response = await fetch(url, { signal, cache: "no-store" }); const data = await response.json(); if (!response.ok) throw new Error(data.error || "Unable to load custom field."); return data }
     Promise.all([get("/api/crm/custom-fields?pageSize=1"), id ? get(`/api/crm/custom-fields/${id}`) : null]).then(([config, record]) => {
+      if (signal.aborted) return
       setScopeOptions(config.scopeOptions); setCanManage(config.canManage)
       if (record) { setValue(record); setOriginal(record) }
-    }).catch(error => { if (!controller.signal.aborted) { setError(error.message); setFailed(true) } }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [id, revision])
+    }).catch(error => { if (!signal.aborted) { setError(error.message); setFailed(true) } }).finally(() => { if (!signal.aborted) setLoading(false) })
+  }), [id, revision])
   const change = <K extends keyof Config>(key: K, next: Config[K]) => setValue(previous => ({ ...previous, [key]: next }))
   async function save() {
     setSaving(true); setError("")

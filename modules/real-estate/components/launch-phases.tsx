@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { useCallback, useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -28,8 +29,10 @@ export function LaunchPhases({ projectId }: { projectId: string }) {
   const [draft, setDraft] = useState<Phase | null>(null), [saved, setSaved] = useState<Phase | null>(null), [opensAt, setOpensAt] = useState("")
   const { formatDateTime } = useDateFormatter()
   const endpoint = `/api/real-estate/projects/${projectId}/launch-phases`
-  const load = useCallback(async (signal?: AbortSignal) => { setData(await request<Result>(`${endpoint}?page=${page}`, { signal })) }, [endpoint, page])
-  useEffect(() => { const controller = new AbortController(); setError(""); void load(controller.signal).catch(e => { if (!controller.signal.aborted) { setData(undefined); setError(e.message) } }); return () => controller.abort() }, [load])
+  const load = useCallback(async (signal?: AbortSignal) => { const result = await request<Result>(`${endpoint}?page=${page}`, { signal }); if (!signal?.aborted) setData(result) }, [endpoint, page])
+  useEffect(() => startRequest(signal => {
+    setError(""); void load(signal).catch(e => { if (!signal.aborted) { setData(undefined); setError(e.message) } });
+  }), [load])
   function edit(row: Phase) { setError(""); setSaved(row); setDraft({ ...row }); setOpensAt(localTime(row.opensAt)) }
   async function save() {
     if (!draft) return

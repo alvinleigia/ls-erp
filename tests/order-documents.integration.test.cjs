@@ -184,7 +184,11 @@ test('Create and Export bounds intersect, and property reservations retain their
 test('property and financial changes during rendering invalidate review; expired holds do not authorize a booking letter',async()=>{
  const f=await propertyFixture(1),held=await holdAll(f),p=await docs().prepare(f.order.id,{providerKey:BI}),before=objects.size
  await assert.rejects(docs(admin,{render:async()=>{await reservations.transition(f.order.id,held[0].id,{action:'release',version:1,reason:'QA source changed'});return fakeRender()}}).issue(f.order.id,input(p)),status(409));assert.equal(objects.size,before)
- await reservations.create(f.order.id,{itemId:f.items[0].id,expiresAt:new Date(Date.now()+1100).toISOString()});await new Promise(r=>setTimeout(r,1200));await assert.rejects(docs().prepare(f.order.id,{providerKey:BI}),status(409))
+ // Allow time to acquire the hold under load, then wait only until its actual deadline.
+ const expiry = Date.now() + 10_000
+ await reservations.create(f.order.id,{itemId:f.items[0].id,expiresAt:new Date(expiry).toISOString()})
+ await new Promise(resolve => setTimeout(resolve, Math.max(0, expiry - Date.now() + 100)))
+ await assert.rejects(docs().prepare(f.order.id,{providerKey:BI}),status(409))
  await allocateAll(f);await finance.open(f.order.id,{dueDates:[null,null]});const q=await docs().prepare(f.order.id,{providerKey:UA})
  await assert.rejects(docs(admin,{render:async()=>{await finance.record(f.order.id,{requestKey:randomUUID(),version:1,amount:'1',receivedOn:'2026-01-01',method:'CASH',reference:'',note:''});return fakeRender()}}).issue(f.order.id,input(q)),status(409));assert.equal(objects.size,before)
  await root.realEstateUnit.update({where:{tenantId_itemId:{tenantId:tenant,itemId:f.items[0].id}},data:{area:'999'}});await assert.rejects(docs().prepare(f.order.id,{providerKey:UA}),status(409))

@@ -4,6 +4,7 @@ import { enumLabel } from "@/lib/enum-label"
 import { useListState } from "@/components/erp/list-navigation"
 
 import * as React from "react"
+import { useRouter } from "next/navigation"
 import { useSession } from "next-auth/react"
 import {
   ColumnDef,
@@ -11,8 +12,9 @@ import {
   SortingState,
   VisibilityState,
   getCoreRowModel,
-  useReactTable,
 } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import {
   ArrowDownIcon,
   ArrowUpDownIcon,
@@ -63,6 +65,7 @@ const SortIndicator = ({ value }: { value: false | "asc" | "desc" }) => {
 }
 
 export default function UsersPage() {
+  const router = useRouter()
   type PaginationState = { pageIndex: number; pageSize: number }
 
   const { data: session } = useSession()
@@ -153,9 +156,9 @@ export default function UsersPage() {
     statusFilter,
   ])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadUsers()
-  }, [loadUsers])
+  }), [loadUsers])
 
 
 
@@ -287,7 +290,7 @@ export default function UsersPage() {
           <button
             type="button"
             className="text-left text-sm font-medium text-primary underline-offset-4 hover:underline"
-            onClick={() => window.location.assign(`/users/${row.original.id}`)}
+            onClick={() => router.push(`/users/${row.original.id}`)}
           >
             {row.original.name ?? "-"}
           </button>
@@ -373,14 +376,14 @@ export default function UsersPage() {
                 Edit
               </DropdownMenuItem>
               <DropdownMenuItem
-                onSelect={() => window.location.assign(`/users/${row.original.id}`)}
+                onSelect={() => router.push(`/users/${row.original.id}`)}
               >
                 View details
               </DropdownMenuItem>
               {canManage && ["ADMIN", "MANAGER", "STAFF"].includes(row.original.role) && <DropdownMenuItem onSelect={() => setOfficeUser(row.original)}>Office access</DropdownMenuItem>}
               {!row.original.collaboratorId && ["STAFF", "MANAGER"].includes(row.original.role) ? (
                 <DropdownMenuItem
-                  onSelect={() => window.location.assign(`/users/${row.original.id}/staff`)}
+                  onSelect={() => router.push(`/users/${row.original.id}/staff`)}
                 >
                   Staff profile
                 </DropdownMenuItem>
@@ -390,10 +393,10 @@ export default function UsersPage() {
         ),
       },
     ],
-    [canEditUser, canManage, startEdit]
+    [canEditUser, canManage, router, startEdit]
   )
 
-  const table = useReactTable({
+  const table = useDataTable({
     data: users,
     columns,
     state: {

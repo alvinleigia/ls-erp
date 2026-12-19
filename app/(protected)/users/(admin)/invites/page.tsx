@@ -7,8 +7,9 @@ import {
   SortingState,
   VisibilityState,
   getCoreRowModel,
-  useReactTable,
 } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, MoreHorizontalIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -111,9 +112,9 @@ export default function InvitesPage() {
     setLoading(false)
   }, [pagination.pageIndex, pagination.pageSize, search, sorting, statusFilter])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadInvites()
-  }, [loadInvites])
+  }), [loadInvites])
 
 
 
@@ -287,7 +288,7 @@ export default function InvitesPage() {
     [copyInviteLink, formatDate]
   )
 
-  const table = useReactTable({
+  const table = useDataTable({
     data: invites,
     columns,
     state: { sorting, columnVisibility, pagination, globalFilter: search },

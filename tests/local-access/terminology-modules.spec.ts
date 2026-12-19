@@ -36,6 +36,7 @@ test("project details, child creation and property selectors share labels while 
   await editor.getByLabel("Development name", { exact: true }).fill("Unsaved project draft")
   await rename({ "realEstate.project.singular": "Estate" })
   await expect(editor.getByLabel("Estate name", { exact: true })).toHaveValue("Unsaved project draft")
+  await editor.getByRole("button", { name: "About Estate details", exact: true }).click()
   await expect(editor.getByText("Codes are unique across Developments and Phases in this business.", { exact: true })).toBeVisible()
   await admin.page.goto(`/crm/projects/${project.id}`)
   await admin.page.getByRole("tab", { name: "Team", exact: true }).click()

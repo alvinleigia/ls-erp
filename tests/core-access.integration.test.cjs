@@ -34,7 +34,7 @@ before(async()=>{
 })
 after(async()=>{
  for(const tenant of [a,b])for(const table of ['RealEstateProjectStatus','RealEstatePropertyCategory','RealEstateBuyingTimeframe'])await root.query(`DELETE FROM "${table}" WHERE "tenantId"=$1`,[tenant])
- await root.query('DELETE FROM "TenantRoleAssignment" WHERE "tenantId"=$1',[a]);await root.query('DELETE FROM "Tenant" WHERE id IN ($1,$2)',[a,b]);await root.end();await prisma.$disconnect();await global.prismaPool?.end()
+ await root.query('DELETE FROM "TenantRoleAssignment" WHERE "tenantId" IN ($1,$2)', [a,b]);await root.query('DELETE FROM "Tenant" WHERE id IN ($1,$2)',[a,b]);await root.end();await prisma.$disconnect();await global.prismaPool?.end()
 })
 test('core screens and mutations deny ungranted roles, including invitation administration',async()=>{
  for(const key of ['dashboard/summary','reports/audit-logs','users','settings','settings/taxes','invites'])assert.equal((await call(key,'GET',undefined,undefined,'MANAGER',a,key==='directory'?'?role=STAFF':'')).status,403,key)

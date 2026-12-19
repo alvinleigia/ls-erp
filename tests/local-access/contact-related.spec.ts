@@ -40,7 +40,8 @@ test("contact related records load on demand, preserve navigation, and fit deskt
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(page.getByRole("button", { name: "Related record type", exact: true })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
-    expect((await page.getByRole("row").nth(1).boundingBox())!.height).toBeLessThan(70)
+    await expect(page.getByRole("list", {name:"Enquiries"})).toBeVisible()
+    await expect(page.getByRole("link", {name:"Related enquiry 13", exact:true})).toBeVisible()
     await page.screenshot({ path: test.info().outputPath("contact-related-mobile.png"), fullPage: true })
     // The API never trusts a foreign contact/source ID, even for an administrator.
     const other = await login(browser, `http://${f.otherSlug}.localhost:3108`, f.users.other.email)

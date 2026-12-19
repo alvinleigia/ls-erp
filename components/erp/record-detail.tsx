@@ -10,7 +10,7 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuIte
 
 // Record-local navigation. Inactive panels are not mounted, so embedded lists
 // fetch only when opened. Business components retain their own permissions.
-export function RecordTabs({ tabs, value, onChange, keepMounted = false, validationErrors }: {
+export function RecordTabs({ tabs, value: requestedValue, onChange, keepMounted = false, validationErrors }: {
   tabs: { value: string; label: string; content: React.ReactNode }[];
   value: string; onChange: (value: string) => void;
   keepMounted?: boolean;
@@ -32,7 +32,7 @@ export function RecordTabs({ tabs, value, onChange, keepMounted = false, validat
     onChange(panel.dataset.recordPanel!)
     requestAnimationFrame(() => document.getElementById(error!.dataset.fieldError!)?.focus())
   }, [validationErrors, onChange])
-  if (!tabs.some(tab => tab.value === value)) value = tabs[0]?.value || ""
+  const value = tabs.some(tab => tab.value === requestedValue) ? requestedValue : tabs[0]?.value || ""
   return <div ref={root} data-record-tabs className="min-w-0 space-y-5" onInvalidCapture={event => {
     const input = event.target as HTMLInputElement
     const panel = ownedPanel(input)

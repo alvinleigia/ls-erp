@@ -14,7 +14,9 @@ import { TablePagination } from "@/components/erp/pagination"
 import * as React from "react"
 import Link from "@/platform/access/link"
 import { CalendarClock, ChevronDown, Plus, RefreshCw, Search } from "lucide-react"
-import { getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table"
+import { getCoreRowModel, type ColumnDef } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/data-table"
 import { RecordSelect } from "@/components/erp/record-select"
@@ -58,15 +60,15 @@ export function WorkList({ outcome: initialOutcome, callDirection: initialDirect
   for (const [key, value] of Object.entries({ due, outcome, callDirection: direction, ...activityTypeFilter(type), assignedUserId: owner, salesTeamId, contactId, enquiryId, opportunityId, planLaunchId })) if (value) params.set(key, value)
   for (const [key, value] of Object.entries(attributionQuery(attribution))) params.set(key, value)
   const queryString = params.toString()
-  React.useEffect(() => {
-    const controller = new AbortController(); setLoading(true); setError(""); setData(null)
+  React.useEffect(() => startRequest(signal => {
+    setLoading(true); setError(""); setData(null)
     const timer = setTimeout(async () => {
-      try { const response = await fetch(`/api/crm/work?${queryString}`, { signal: controller.signal, cache: "no-store" }); const result = await response.json(); if (!response.ok) throw new Error(result.error || readTerm("crm.activity.plural", "Unable to load activities.", "Unable to load {label}.")); if (!controller.signal.aborted) setData(result) }
-      catch (error) { if (!controller.signal.aborted) { setError((error as Error).message); setData(null) } }
-      finally { if (!controller.signal.aborted) setLoading(false) }
+      try { const response = await fetch(`/api/crm/work?${queryString}`, { signal, cache: "no-store" }); const result = await response.json(); if (!response.ok) throw new Error(result.error || readTerm("crm.activity.plural", "Unable to load activities.", "Unable to load {label}.")); if (!signal.aborted) setData(result) }
+      catch (error) { if (!signal.aborted) { setError((error as Error).message); setData(null) } }
+      finally { if (!signal.aborted) setLoading(false) }
     }, 150)
-    return () => { clearTimeout(timer); controller.abort() }
-  }, [readTerm, queryString, revision])
+    return () => clearTimeout(timer)
+  }), [readTerm, queryString, revision])
   const showCompleted = state === "completed"
   const showOutcome = showCompleted && type === "CALL"
   const columns = React.useMemo<ColumnDef<CrmWorkRow>[]>(() => [
@@ -87,7 +89,7 @@ export function WorkList({ outcome: initialOutcome, callDirection: initialDirect
     ...(showCompleted ? [{ accessorKey: "completedAt", header: "Completed", cell: ({ row }: { row: { original: CrmWorkRow } }) => row.original.completedAt ? formatDate(row.original.completedAt) : "—" }] : []),
     ...(showOutcome ? [{ accessorKey: "outcome", header: "Outcome", cell: ({ row }: { row: { original: CrmWorkRow } }) => callOutcomeLabels[row.original.outcome as keyof typeof callOutcomeLabels] || "Unclassified" }] : []),
   ], [formatDate, data?.timeZone, term, showCompleted, showOutcome])
-  const table = useReactTable({ getRowId: row => row.id, data: data?.items ?? [], columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, manualFiltering: true, rowCount: data?.total ?? 0, state: { pagination, globalFilter: q, columnVisibility: { contact: !contactId } },
+  const table = useDataTable({ getRowId: row => row.id, data: data?.items ?? [], columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, manualFiltering: true, rowCount: data?.total ?? 0, state: { pagination, globalFilter: q, columnVisibility: { contact: !contactId } },
     onPaginationChange: updater => setPagination(previous => { const next = typeof updater === "function" ? updater(previous) : updater; return previous.pageSize !== next.pageSize ? { ...next, pageIndex: 0 } : next }),
     onGlobalFilterChange: value => { setQ(String(value)); setPagination(previous => ({ ...previous, pageIndex: 0 })) },
   })

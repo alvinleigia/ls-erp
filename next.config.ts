@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   ...(process.env.ERP_LOCAL_DEMO === "1" && process.env.VERCEL !== "1" ? { distDir: "tmp/local-demo/next", allowedDevOrigins: ["*.localhost", "localhost", "127.0.0.1"], typescript: { tsconfigPath: "tmp/local-demo/tsconfig.json" } } : {}),
+  // Resolve the ZIP reader in Node so its optional S3 adapter stays lazy.
+  serverExternalPackages: ["unzipper"],
   outputFileTracingExcludes: {
     // This application uses Prisma's JS client and PostgreSQL compiler. Keep
     // their generated runtime; omit engines for databases we do not support.

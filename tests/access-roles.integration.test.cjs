@@ -1,5 +1,5 @@
-const {defaultRecordRules}=require('../platform/access/rules.ts')
 /* eslint-disable @typescript-eslint/no-require-imports */
+const {defaultRecordRules}=require('../platform/access/rules.ts')
 const {fixtureUser,fixtureRole,assignProfiles}=require("./helpers/access-fixtures.cjs")
 const { test, before, after } = require('node:test')
 const assert = require('node:assert/strict')

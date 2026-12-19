@@ -7,7 +7,9 @@ import * as React from "react"
 import Link from "@/platform/access/link"
 import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/data-table"
-import { getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table"
+import { getCoreRowModel, type ColumnDef } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import { Section } from "@/components/erp/section"
 import { Select } from "@/components/erp/controls"
 import { TablePagination } from "@/components/erp/pagination"
@@ -45,22 +47,20 @@ function RelatedOpportunities({ query }: { query: string }) {
   const [items, setItems] = React.useState<CrmOpportunityRow[]>([]), [total, setTotal] = React.useState(0)
   const [pagination, setPagination] = useListState("related-opportunities", "pagination", { pageIndex: 0, pageSize: 20 }), [kind, setKind] = useListState("related-opportunities", "kind", "", { resetPages: true })
   const [loading, setLoading] = React.useState(true), [error, setError] = React.useState(""), [revision, setRevision] = React.useState(0)
-  React.useEffect(() => {
-    const controller = new AbortController(); setLoading(true); setError("")
-    fetch(`/api/crm/opportunities?${query}&page=${pagination.pageIndex + 1}&pageSize=${pagination.pageSize}${kind ? `&kind=${kind}` : ""}`, { signal: controller.signal, cache: "no-store" }).then(async response => {
+  React.useEffect(() => startRequest(signal => {
+    setLoading(true); setError("")
+    fetch(`/api/crm/opportunities?${query}&page=${pagination.pageIndex + 1}&pageSize=${pagination.pageSize}${kind ? `&kind=${kind}` : ""}`, { signal, cache: "no-store" }).then(async response => {
       const data = await response.json(); if (!response.ok) throw new Error(data.error || readTerm("crm.opportunity.plural", "Unable to load opportunities.", "Unable to load {label}."))
       setItems(data.items); setTotal(data.total)
-    }).catch(error => { if (!controller.signal.aborted) { setError(error.message); setItems([]); setTotal(0) } }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [readTerm, query, pagination, kind, revision])
+    }).catch(error => { if (!signal.aborted) { setError(error.message); setItems([]); setTotal(0) } }).finally(() => { if (!signal.aborted) setLoading(false) })
+  }), [readTerm, query, pagination, kind, revision])
   const columns = React.useMemo<ColumnDef<CrmOpportunityRow>[]>(() => [
     { accessorKey: "title", header: term("crm.opportunity.singular", "Opportunity"), cell: ({ row }) => <Link className="underline" href={`/crm/opportunities/${row.original.id}`}>{row.original.title}</Link> },
     { id: "contact", header: term("crm.contact.singular", "Customer"), cell: ({ row }) => row.original.contact.name },
     { id: "pipeline", header: "Pipeline / stage", cell: ({ row }) => `${row.original.pipeline.name} / ${row.original.stage.name}` },
     { id: "owner", header: "Salesperson", cell: ({ row }) => row.original.assignee.name },
   ], [term])
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const table = useReactTable({ getRowId: row => row.id, data: items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: total, state: { pagination }, onPaginationChange: updater => setPagination(previous => { const next = typeof updater === "function" ? updater(previous) : updater; return next.pageSize !== previous.pageSize ? { ...next, pageIndex: 0 } : next }) })
+  const table = useDataTable({ getRowId: row => row.id, data: items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: total, state: { pagination }, onPaginationChange: updater => setPagination(previous => { const next = typeof updater === "function" ? updater(previous) : updater; return next.pageSize !== previous.pageSize ? { ...next, pageIndex: 0 } : next }) })
   return <Section title={term("crm.opportunity.plural", "Opportunities")} description={term("crm.opportunity.plural", "Linked opportunities across all pipelines.", "Linked {label} across all pipelines.")}><div className="flex flex-wrap gap-2"><Select aria-label={term("crm.opportunity.singular", "Related opportunity outcome", "Related {label} outcome")} value={kind} onValueChange={value => { setKind(value); setPagination(previous => ({ ...previous, pageIndex: 0 })) }}><option value="">All outcomes</option><option value={"OPEN"}>{enumLabel("OPEN")}</option><option value={"WON"}>{enumLabel("WON")}</option><option value={"LOST"}>{enumLabel("LOST")}</option></Select><Button variant="outline" onClick={() => setRevision(value => value + 1)}>Refresh</Button></div>{error && <p role="alert" className="text-destructive">{error}</p>}
     <DataTable table={table} loading={loading} emptyMessage={term("crm.opportunity.plural", "No accessible opportunities in this selection.", "No accessible {label} in this selection.")}
       responsive={{

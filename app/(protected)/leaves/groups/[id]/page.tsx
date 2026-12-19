@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { useCurrentResourceAction } from "@/platform/access/view-guard"
 
 import { DraftPanel } from "@/components/erp/record-detail"
@@ -50,49 +51,52 @@ export default function LeaveGroupDetailPage() {
   const [staffOptions, setStaffOptions] = React.useState<Array<{ value: string; label: string }>>([])
   const { errors, setErrorsFromResponse, clearErrors } = useFormErrors()
 
-  const load = React.useCallback(async () => {
+  React.useEffect(() => startRequest(signal => {
     setLoading(true)
-    const [groupResponse, leaveResponse, staffResponse] = await Promise.all([
-      fetch(`/api/leaves/groups/${id}`, { cache: "no-store" }),
-      fetch("/api/leaves/definitions?page=1&pageSize=100&status=ACTIVE", { cache: "no-store" }),
-      fetch("/api/directory?role=STAFF&status=ACTIVE&page=1&pageSize=100", { cache: "no-store" }),
-    ])
-    if (!groupResponse.ok) {
-      const data = (await groupResponse.json().catch(() => ({}))) as { error?: string }
-      toast.error(data.error ?? "Unable to load leave group.")
-      setLoading(false)
-      return
-    }
-    const groupData = (await groupResponse.json()) as { item: LeaveGroupRow }
-    setRow(groupData.item)
-    setValues(toFormValues(groupData.item))
-
-    if (leaveResponse.ok) {
-      const leaveData = (await leaveResponse.json()) as { items?: LeaveDefinitionRow[] }
-      setLeaveOptions(
-        (leaveData.items ?? []).map((item) => ({
-          value: item.id,
-          label: `${item.code} - ${item.name}`,
-        }))
-      )
-    }
-    if (staffResponse.ok) {
-      const staffData = (await staffResponse.json()) as {
-        items?: Array<{ id: string; name: string | null; email: string }>
+    async function load() {
+      const [groupResponse, leaveResponse, staffResponse] = await Promise.all([
+        fetch(`/api/leaves/groups/${id}`, { cache: "no-store", signal }),
+        fetch("/api/leaves/definitions?page=1&pageSize=100&status=ACTIVE", { cache: "no-store", signal }),
+        fetch("/api/directory?role=STAFF&status=ACTIVE&page=1&pageSize=100", { cache: "no-store", signal }),
+      ])
+      if (!groupResponse.ok) {
+        const data = (await groupResponse.json().catch(() => ({}))) as { error?: string }
+        if (signal.aborted) return
+        toast.error(data.error ?? "Unable to load leave group.")
+        return
       }
-      setStaffOptions(
-        (staffData.items ?? []).map((item) => ({
-          value: item.id,
-          label: item.name?.trim() || item.email,
-        }))
-      )
-    }
-    setLoading(false)
-  }, [id])
+      const groupData = (await groupResponse.json()) as { item: LeaveGroupRow }
+      if (signal.aborted) return
+      setRow(groupData.item)
+      setValues(toFormValues(groupData.item))
 
-  React.useEffect(() => {
-    void load()
-  }, [load])
+      if (leaveResponse.ok) {
+        const leaveData = (await leaveResponse.json()) as { items?: LeaveDefinitionRow[] }
+        if (signal.aborted) return
+        setLeaveOptions(
+          (leaveData.items ?? []).map((item) => ({
+            value: item.id,
+            label: `${item.code} - ${item.name}`,
+          }))
+        )
+      }
+      if (staffResponse.ok) {
+        const staffData = (await staffResponse.json()) as {
+          items?: Array<{ id: string; name: string | null; email: string }>
+        }
+        if (signal.aborted) return
+        setStaffOptions(
+          (staffData.items ?? []).map((item) => ({
+            value: item.id,
+            label: item.name?.trim() || item.email,
+          }))
+        )
+      }
+    }
+    void load().catch(() => {
+      if (!signal.aborted) toast.error("Unable to load leave group.")
+    }).finally(() => { if (!signal.aborted) setLoading(false) })
+  }), [id])
 
   const save = async () => {
     if (!values) return

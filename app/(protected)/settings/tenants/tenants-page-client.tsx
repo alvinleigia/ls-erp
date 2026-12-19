@@ -6,8 +6,9 @@ import * as React from "react"
 import {
   ColumnDef,
   getCoreRowModel,
-  useReactTable,
 } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -201,9 +202,9 @@ export default function TenantsPageClient({
     setLoading(false)
   }, [pagination.pageIndex, pagination.pageSize, search, statusFilter])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadTenants()
-  }, [loadTenants])
+  }), [loadTenants])
 
   React.useEffect(() => {
     const loadOrganizations = async () => {
@@ -297,7 +298,7 @@ export default function TenantsPageClient({
     setAdminResettingId(null)
   }
 
-  const openEditAdmin = async (tenant: TenantRow) => {
+  const openEditAdmin = React.useCallback(async (tenant: TenantRow) => {
     setAdminLoadingTenantId(tenant.id)
     clearAdminErrors()
     const response = await fetch(`/api/tenants/${tenant.id}/admin`, { cache: "no-store" })
@@ -328,7 +329,7 @@ export default function TenantsPageClient({
     })
     setAdminLoadingTenantId(null)
     setEditAdminOpen(true)
-  }
+  }, [clearAdminErrors])
 
   const saveAdminDetails = async () => {
     if (!editingTenantId) return
@@ -364,19 +365,19 @@ export default function TenantsPageClient({
     await loadTenants()
   }
 
-  const openDomainEditor = (tenant: TenantRow) => {
+  const openDomainEditor = React.useCallback((tenant: TenantRow) => {
     clearDomainErrors()
     setDomainTenant(tenant)
     setDomainValue(tenant.customDomain ?? "")
     setEditDomainOpen(true)
-  }
+  }, [clearDomainErrors])
 
-  const openOrganizationEditor = (tenant: TenantRow) => {
+  const openOrganizationEditor = React.useCallback((tenant: TenantRow) => {
     clearOrganizationErrors()
     setOrganizationTenant(tenant)
     setOrganizationValue(tenant.organizationId ?? "")
     setEditOrganizationOpen(true)
-  }
+  }, [clearOrganizationErrors])
 
   const saveTenantDomain = async () => {
     if (!domainTenant) return
@@ -596,6 +597,10 @@ export default function TenantsPageClient({
     ],
     [
       adminLoadingTenantId,
+      canReassignTenantOrganization,
+      openEditAdmin,
+      openDomainEditor,
+      openOrganizationEditor,
       adminResettingId,
       domainSavingTenantId,
       lifecycleUpdatingId,
@@ -605,8 +610,7 @@ export default function TenantsPageClient({
     ]
   )
 
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const table = useReactTable({
+  const table = useDataTable({
     data: items,
     columns,
     state: { pagination, globalFilter: search },

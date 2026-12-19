@@ -19,8 +19,9 @@ import {
   SortingState,
   VisibilityState,
   getCoreRowModel,
-  useReactTable,
 } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, MoreHorizontalIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -142,9 +143,9 @@ export default function LeavesPage() {
     statusFilter,
   ])
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(() => {
     void loadRows()
-  }, [loadRows])
+  }), [loadRows])
 
 
 
@@ -279,7 +280,7 @@ export default function LeavesPage() {
   )
 
   const totalPages = Math.max(1, Math.ceil(totalRows / pagination.pageSize))
-  const table = useReactTable({
+  const table = useDataTable({
     data: rows,
     columns,
     state: { sorting, columnVisibility, globalFilter: search, pagination },

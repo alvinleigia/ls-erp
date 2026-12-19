@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { useCallback, useEffect, useState } from "react"
 import { useSession } from "next-auth/react"
 import Link from "@/platform/access/link"
@@ -28,9 +29,12 @@ export function CollectionFollowUps({ orderId, expectedOn }: { orderId: string; 
       read<Context>(`/api/sales-orders/${orderId}/receivables/follow-ups`, signal),
       read<WorkListResponse>(`/api/crm/work?collectionOrderId=${encodeURIComponent(orderId)}&scope=visible&state=${all ? "all" : "open"}&page=${page}&pageSize=5`, signal),
     ])
+    if (signal?.aborted) return
     setContext(ctx); setList(rows); setError("")
   }, [orderId, all, page])
-  useEffect(() => { const c = new AbortController(); load(c.signal).catch(e => { if (!c.signal.aborted) { setContext(undefined); setList(undefined); setError(e.message) } }); return () => c.abort() }, [load])
+  useEffect(() => startRequest(signal => {
+    load(signal).catch(e => { if (!signal.aborted) { setContext(undefined); setList(undefined); setError(e.message) } });
+  }), [load])
   function begin() {
     if (!context) return
     const today = wallTime(new Date(), context.timeZone).slice(0, 10)

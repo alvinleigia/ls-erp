@@ -20,7 +20,8 @@ import { Section } from "@/components/erp/section"
 import { Select } from "@/components/erp/controls"
 import * as React from "react"
 import Link from "@/platform/access/link"
-import { type ColumnDef, type PaginationState, getCoreRowModel, useReactTable } from "@tanstack/react-table"
+import { type ColumnDef, type PaginationState, getCoreRowModel } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
 import { toast } from "sonner"
 import { DataTable } from "@/components/data-table"
 import { Button } from "@/components/ui/button"
@@ -43,8 +44,7 @@ export function RecordList({ kind, enquiryId, accountId, extensionReferences, he
   const { formatDate } = useDateFormatter()
   const [items, setItems] = React.useState<Row[]>([])
   const [total, setTotal] = React.useState(0)
-  const [loading, setLoading] = React.useState(true)
-  const [loadedQuery, setLoadedQuery] = React.useState("")
+  const [settledRequest, setSettledRequest] = React.useState("")
   const [error, setError] = React.useState("")
   const [customFilter, setCustomFilter] = useListState(`crm-${kind}-${accountId || enquiryId || extensionReferences?.primaryId || "all"}`, "customFilter", emptyCustomFilter, { resetPages: true })
   const [search, setSearch] = useListState(`crm-${kind}-${accountId || enquiryId || extensionReferences?.primaryId || "all"}`, "search", "", { resetPages: true })
@@ -72,6 +72,10 @@ export function RecordList({ kind, enquiryId, accountId, extensionReferences, he
   if (kind === "enquiries" && customFilter.customFieldId && customFilter.customFieldValue !== "") Object.entries(customFilter).forEach(([key, value]) => params.set(key, value))
   if (kind === "enquiries" && dataset.raw) params.set("dataset", dataset.raw)
   const queryString = params.toString()
+  // Hide the previous page immediately, including the debounce interval.
+  // A row under a new page number must belong to that exact request.
+  const requestKey = JSON.stringify([endpoint, queryString, revision, refresh])
+  const loading = settledRequest !== requestKey
   const { can } = useBusinessModules()
   const mayAssign = kind === "enquiries" && can(["enquiries.edit", "enquiries.assign", "assignmentTargets.read"])
   const selectionParams = new URLSearchParams(params); selectionParams.delete("page"); selectionParams.delete("pageSize")
@@ -79,19 +83,19 @@ export function RecordList({ kind, enquiryId, accountId, extensionReferences, he
   React.useEffect(() => {
     const controller = new AbortController()
     const timer = setTimeout(async () => {
-      setLoading(true); setError("")
       try {
         const response = await fetch(`${endpoint}?${queryString}`, { signal: controller.signal, cache: "no-store" })
         const data = await response.json()
+        if (controller.signal.aborted) return
         if (!response.ok) throw new Error(data.error || "Unable to load records.")
         const result = data as ListResponse<Row>
-        setItems(result.items); setTotal(result.total); setLoadedQuery(queryString)
+        setItems(result.items); setTotal(result.total); setError("")
       } catch (error) {
         if (!controller.signal.aborted) { setError((error as Error).message); setItems([]); setTotal(0) }
-      } finally { if (!controller.signal.aborted) setLoading(false) }
+      } finally { if (!controller.signal.aborted) setSettledRequest(requestKey) }
     }, 150)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [endpoint, queryString, revision, refresh])
+  }, [endpoint, queryString, requestKey])
   const complete = React.useCallback(async (id: string) => {
     setCompleting(id)
     try {
@@ -125,9 +129,9 @@ export function RecordList({ kind, enquiryId, accountId, extensionReferences, he
       { id: "actions", header: "Action", cell: ({ row }) => row.original.completedAt ? "Completed" : <Button size="sm" variant="outline" disabled={!!completing} loading={completing === row.original.id} onClick={() => void complete(row.original.id)}>Complete</Button> },
     ]
   }, [kind, formatDate, completing, complete, term])
-  const table = useReactTable({
+  const table = useDataTable({
     getRowId: row => row.id,
-    data: items, columns: mayAssign && selection.enabled ? [assignmentSelectionColumn<Row>(selection, row => row.version ? { id: row.id, version: row.version, label: row.title || "Enquiry" } : null, loading || loadedQuery !== queryString), ...columns] : columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, manualFiltering: true,
+    data: items, columns: mayAssign && selection.enabled ? [assignmentSelectionColumn<Row>(selection, row => row.version ? { id: row.id, version: row.version, label: row.title || "Enquiry" } : null, loading), ...columns] : columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, manualFiltering: true,
     rowCount: total, state: { pagination, globalFilter: search },
     onPaginationChange: updater => setPagination(previous => {
       const next = typeof updater === "function" ? updater(previous) : updater
@@ -148,12 +152,12 @@ export function RecordList({ kind, enquiryId, accountId, extensionReferences, he
         <FormField id="salesperson-filter" label="Salesperson"><RecordSelect id="salesperson-filter" endpoint="/api/crm/assignees" value={assignedUserId} onChange={value => { setAssignedUserId(value); setPagination(previous => ({ ...previous, pageIndex: 0 })) }} placeholder="All accessible salespeople" /></FormField>
         <CustomFieldFilter resource="enquiry" value={customFilter} onChange={next => { setCustomFilter(next); setPagination(previous => ({ ...previous, pageIndex: 0 })) }} />
       </Filters>}
-      {mayAssign && <AssignmentActions selection={selection} disabled={loading || loadedQuery !== queryString || !!error} />}
+      {mayAssign && <AssignmentActions selection={selection} disabled={loading || !!error} />}
       {kind === "enquiries" && <ExportButton requirement="enquiries.export" href={`/api/crm/enquiries/export?${queryString}`} filename="enquiries.csv" disabled={loading || !!error || !total} />}
     </TableToolbar>
   const content = <>
     {kind === "enquiries" && <RecordDatasetFilter resource="enquiries" />}
-    {error && <p className="text-destructive" role="alert">{error} <Button variant="link" onClick={() => setRevision(value => value + 1)}>Retry</Button></p>}
+    {!loading && error && <p className="text-destructive" role="alert">{error} <Button variant="link" onClick={() => setRevision(value => value + 1)}>Retry</Button></p>}
     {mayAssign ? <BulkAssignment toolbar={toolbar} selection={selection} endpoint="/api/crm/enquiries/assign" assigneeEndpoint="/api/crm/assignees" label={title} onChanged={() => { setRevision(value => value + 1); onChanged?.() }} help="Inherited open follow-ups move with their enquiry. Independently assigned activities, completed calls and linked opportunities keep their existing staff. Customer, project and commercial details are unchanged." /> : toolbar}
     <DataTable table={table} loading={loading} emptyMessage={`No ${title.toLowerCase()} found.`} responsive={kind === "enquiries" ? {
       label: title, rowLabel: row => row.title || row.id,

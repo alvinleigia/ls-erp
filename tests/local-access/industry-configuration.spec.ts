@@ -83,6 +83,7 @@ test("shared exports enforce record and report permissions across module screens
     }
     await permissions(["reports.export"])
     await page.goto("/crm/sales")
+    await page.getByRole("tab", { name: "Records", exact: true }).click()
     await expect(page.getByLabel("Report records", { exact: true })).toBeVisible()
     await expect(button).toHaveCount(0)
     await permissions(["enquiries.export"])

@@ -1,5 +1,6 @@
 "use client"
 
+import { startRequest } from "@/lib/start-request"
 import * as React from "react"
 import { useListRouter as useRouter } from "@/components/erp/list-navigation"
 import { useSession } from "next-auth/react"
@@ -21,7 +22,7 @@ export default function MyProfilePage() {
   const { errors, setErrorsFromResponse, clearErrors } = useFormErrors()
   const [form, setForm] = React.useState<ProfileFormValues>(defaultProfileFormValues)
 
-  React.useEffect(() => {
+  React.useEffect(() => startRequest(signal => {
     if (status === "loading") return
     if (!userId) {
       setLoading(false)
@@ -29,13 +30,15 @@ export default function MyProfilePage() {
     }
     const load = async () => {
       setLoading(true)
-      const response = await fetch(`/api/users/${userId}`)
+      const response = await fetch(`/api/users/${userId}`, { signal })
+      if (signal.aborted) return
       if (!response.ok) {
         toast.error("Unable to load your profile.")
         setLoading(false)
         return
       }
       const data = (await response.json()) as { user: UserProfile }
+      if (signal.aborted) return
       const profile = data.user
       setForm({
         name: profile.name ?? "",
@@ -54,8 +57,12 @@ export default function MyProfilePage() {
       })
       setLoading(false)
     }
-    void load()
-  }, [status, userId])
+    void load().catch(() => {
+      if (signal.aborted) return
+      setLoading(false)
+      toast.error("Unable to load your profile.")
+    })
+  }), [status, userId])
 
   const saveProfile = async () => {
     if (!userId) return

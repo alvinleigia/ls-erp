@@ -7,7 +7,9 @@ import { withRecordView, useRecordView, AccessRecordForm, AccessSummarySection }
 import * as React from "react"
 import Link from "@/platform/access/link"
 import { useListRouter as useRouter } from "@/components/erp/list-navigation"
-import { getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table"
+import { getCoreRowModel, type ColumnDef } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
+import { startRequest } from "@/lib/start-request"
 import { DataTable } from "@/components/data-table"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
@@ -61,8 +63,7 @@ export function TeamList({ sales = true }: { sales?: boolean }) {
     ...(sales ? [{ accessorKey: "workflow", header: "Sales workflow", cell: ({ row }: { row: { original: Team } }) => workflowName(row.original.workflow, term) }] : []),
     { id: "members", header: "Members", cell: ({ row }) => row.original._count?.members ?? 0 },
   ], [term, sales, base])
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const table = useReactTable({ data: data.items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data.total, state: { pagination: { pageIndex: q.page - 1, pageSize: q.pageSize } }, onPaginationChange: updater => setQ(previous => { const next = typeof updater === "function" ? updater({ pageIndex: previous.page - 1, pageSize: previous.pageSize }) : updater; return { ...previous, page: next.pageSize !== previous.pageSize ? 1 : next.pageIndex + 1, pageSize: next.pageSize } }) })
+  const table = useDataTable({ data: data.items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data.total, state: { pagination: { pageIndex: q.page - 1, pageSize: q.pageSize } }, onPaginationChange: updater => setQ(previous => { const next = typeof updater === "function" ? updater({ pageIndex: previous.page - 1, pageSize: previous.pageSize }) : updater; return { ...previous, page: next.pageSize !== previous.pageSize ? 1 : next.pageIndex + 1, pageSize: next.pageSize } }) })
   return <div className={pageClass}><AccessPageHeader title={sales ? "Sales teams" : "Business teams"} backHref={sales ? "/crm/configuration" : "/users"} description={sales ? "Organize salespeople and choose how each team starts its sales process." : "Manage shared teams, members and team managers across your business."} actions={data.canManage && <Button asChild><Link href={`${base}/new`}>{sales ? "New sales team" : "New team"}</Link></Button>} /><Surface>
     <div className="flex flex-wrap gap-3"><Input aria-label="Search sales teams" placeholder="Search teams..." value={q.q} onChange={event => setQ({ ...q, q: event.target.value, page: 1 })} className="min-w-0 flex-1 basis-48" /><Select aria-label="Team status" value={q.archived} onValueChange={archived => setQ({ ...q, archived, page: 1 })}><option value="false">Active</option><option value="true">Archived</option></Select></div>
     {error && <p role="alert" className="text-destructive">{error}</p>}<DataTable table={table} loading={loading} emptyMessage="No sales teams in this selection." /><TablePagination table={table} totalRows={data.total} loading={loading} />
@@ -112,11 +113,10 @@ type Member = { isManager?: boolean; id: string; name: string | null; role: stri
 function TeamMembers({ endpoint, id, team, disabled, onChange }: { endpoint: string; id: string; team: Team; disabled: boolean; onChange: (row: Team) => void }) {
   const [data, setData] = React.useState<{ items: Member[]; total: number }>({ items: [], total: 0 }), [q, setQ] = useListState("team-members", "q", { page: 1, pageSize: 10 })
   const [userId, setUserId] = React.useState(""), [remove, setRemove] = React.useState<Member | null>(null), [error, setError] = React.useState(""), [saving, setSaving] = React.useState(false), [loading, setLoading] = React.useState(true)
-  React.useEffect(() => {
-    const controller = new AbortController(); setLoading(true)
-    request<typeof data>(`${endpoint}/${id}/members?page=${q.page}&pageSize=${q.pageSize}`, { signal: controller.signal }).then(setData).catch(error => { if (!controller.signal.aborted) setError(error.message) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [id, q, team.version, endpoint])
+  React.useEffect(() => startRequest(signal => {
+    setLoading(true)
+    request<typeof data>(`${endpoint}/${id}/members?page=${q.page}&pageSize=${q.pageSize}`, { signal }).then(data => { if (!signal.aborted) setData(data) }).catch(error => { if (!signal.aborted) setError(error.message) }).finally(() => { if (!signal.aborted) setLoading(false) })
+  }), [id, q, team.version, endpoint])
   const change = React.useCallback(async (memberId: string, removing: boolean, isManager?: boolean) => {
     setSaving(true); setError("")
     try {
@@ -128,7 +128,7 @@ function TeamMembers({ endpoint, id, team, disabled, onChange }: { endpoint: str
     { id: "teamAccess", header: "Team access", cell: ({ row }) => team.canManageTeamAccess ? <Select aria-label={`${row.original.name || "Member"} team access`} value={row.original.isManager ? "manager" : "member"} disabled={disabled || saving} onValueChange={value => void change(row.original.id, false, value === "manager")}><option value="member">Member</option><option value="manager">Team manager</option></Select> : row.original.isManager ? "Team manager" : "Member" },
     { id: "action", header: "Action", cell: ({ row }) => <Button variant="outline" disabled={disabled || saving || (!!row.original.isManager && !team.canManageTeamAccess)} onClick={() => setRemove(row.original)}>Remove</Button> },
   ], [disabled, saving, team.canManageTeamAccess, change])
-  const table = useReactTable({ data: data.items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data.total, state: { pagination: { pageIndex: q.page - 1, pageSize: q.pageSize } }, onPaginationChange: updater => setQ(previous => { const next = typeof updater === "function" ? updater({ pageIndex: previous.page - 1, pageSize: previous.pageSize }) : updater; return { page: next.pageSize !== previous.pageSize ? 1 : next.pageIndex + 1, pageSize: next.pageSize } }) })
+  const table = useDataTable({ data: data.items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data.total, state: { pagination: { pageIndex: q.page - 1, pageSize: q.pageSize } }, onPaginationChange: updater => setQ(previous => { const next = typeof updater === "function" ? updater({ pageIndex: previous.page - 1, pageSize: previous.pageSize }) : updater; return { page: next.pageSize !== previous.pageSize ? 1 : next.pageIndex + 1, pageSize: next.pageSize } }) })
   return <Section title="Team members" description="Save team changes before editing members. Reassign open sales records before removing a member." descriptionDisplay="inline">
     {error && <p role="alert" className="text-destructive">{error}</p>}<div className="grid items-end gap-3 sm:grid-cols-[1fr_auto]"><FormField id="team-member" label="Add staff member"><RecordSelect id="team-member" endpoint="/api/teams/assignees" value={userId} onChange={setUserId} disabled={disabled || saving} /></FormField><ActionBar><Button disabled={!userId || disabled} loading={saving} onClick={() => void change(userId, false)}>Add member</Button></ActionBar></div>
     <DataTable table={table} loading={loading} emptyMessage="Add members before assigning sales records to this team." /><TablePagination table={table} totalRows={data.total} loading={loading} />

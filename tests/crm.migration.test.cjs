@@ -9,7 +9,7 @@ if (process.env.CRM_VERIFY_CONFIGURED_DATABASE !== "1" || !process.env.DATABASE_
   throw new Error("Set CRM_VERIFY_CONFIGURED_DATABASE=1 and load DATABASE_URL to run read-only deployment checks.")
 }
 const db = new Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 15000 })
-const { manifest, historyProblems } = require("../scripts/p13-release-readiness.cjs")
+const { migrations, checkHistory } = require("../scripts/database-workflow.cjs")
 const tables = ["TenantModule", "CrmContact", "CrmEnquiry", "CrmTask", "CrmActivity", "CrmAccount", "CrmAccountContact", "CrmPipeline", "CrmStage", "CrmOpportunity", "CrmOpportunityActivity", "CrmTaskEvent", "CrmActivityPlan", "CrmPlanLaunch", "CrmFollowUpRule", "CrmLeadSource", "CrmLostReason", "CrmActivityType", "RealEstateProject", "RealEstateProjectMember", "RealEstateEnquiryContext", "RealEstateOpportunityContext", "TenantAccessRole", "TenantRoleAssignment"]
 
 before(async () => {
@@ -22,9 +22,8 @@ after(async () => {
 })
 
 test("the checked-in CRM, ERP access and audit migrations are applied successfully without failed migrations", async () => {
-  const applied = await db.query('SELECT migration_name name, checksum, finished_at IS NOT NULL finished, rolled_back_at IS NOT NULL "rolledBack" FROM "_prisma_migrations" ORDER BY migration_name,id')
-  assert.deepEqual(historyProblems(applied.rows), [])
-  assert.equal(new Set(applied.rows.filter(r => r.finished && !r.rolledBack).map(r => r.name)).size, manifest.migrations.length)
+  const applied = await db.query('SELECT migration_name, checksum, finished_at, rolled_back_at FROM "_prisma_migrations" ORDER BY migration_name,id')
+  assert.deepEqual(checkHistory(migrations(), applied.rows), [])
 })
 
 test("all CRM tables force RLS and use tenant checks on reads and writes", async () => {

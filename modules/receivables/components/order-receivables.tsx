@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { blankPlan, PlanFields, Revisions, validPlan, type RevisionContext, type Plan } from "./revisions"
 import { PendingCharges, type ChargeConfirmation, type Estimate } from "./pending-charges"
 import type { ReceivablePlan } from "../contracts"
@@ -48,8 +49,10 @@ export function OrderReceivables({ orderId, renderFollowUps }: { orderId: string
   const [notice, setNotice] = useState("")
   const sale = data?.plan.lines.filter(l=>l.category==="CONSIDERATION") ?? []
   const availableCategories = (data?.categoryBalances ?? []).filter(row => row.category !== "UNCLASSIFIED" && row.outstanding !== "0")
-  const load = useCallback(async (signal?: AbortSignal) => { setData(await request<Result>(`${endpoint}?page=${page}`, { signal })) }, [endpoint, page])
-  useEffect(() => { const c = new AbortController(); load(c.signal).catch(e => { if (!c.signal.aborted) { setData(undefined); setError(e.message) } }); return () => c.abort() }, [load])
+  const load = useCallback(async (signal?: AbortSignal) => { const result = await request<Result>(`${endpoint}?page=${page}`, { signal }); if (!signal?.aborted) setData(result) }, [endpoint, page])
+  useEffect(() => startRequest(signal => {
+    load(signal).catch(e => { if (!signal.aborted) { setData(undefined); setError(e.message) } });
+  }), [load])
   const money = (value: string) => formatDecimalCurrency(value, data?.currency || "INR")
   function open(kind: "open" | "record" | "reverse", payment?: Payment) {
     if (!data) return

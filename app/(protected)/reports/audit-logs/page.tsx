@@ -1,4 +1,5 @@
 "use client"
+import { startRequest } from "@/lib/start-request"
 import { SectionTabs } from "@/components/erp/section-tabs"
 import { useListState } from "@/components/erp/list-navigation"
 
@@ -7,8 +8,8 @@ import {
   ColumnDef,
   PaginationState,
   getCoreRowModel,
-  useReactTable,
 } from "@tanstack/react-table"
+import { useDataTable } from "@/hooks/use-data-table"
 import { RecordPanel, ReadOnlyFields } from "@/components/erp/record-detail"
 import { Section } from "@/components/erp/section"
 
@@ -101,11 +102,9 @@ export default function AuditLogsReportPage() {
     }
   }, [category, actorUserId, entityId, dateFrom, dateTo, entityType, event, pagination.pageIndex, pagination.pageSize, requestId, search])
 
-  React.useEffect(() => {
-    const controller = new AbortController()
-    void loadReport(controller.signal)
-    return () => controller.abort()
-  }, [loadReport, refresh])
+  React.useEffect(() => startRequest(signal => {
+    void loadReport(signal)
+  }), [loadReport, refresh])
 
   React.useEffect(() => {
     const refreshOnFocus = () => setRefresh(value => value + 1)
@@ -164,7 +163,7 @@ export default function AuditLogsReportPage() {
     [context]
   )
 
-  const table = useReactTable({
+  const table = useDataTable({
     data: items,
     columns,
     state: { pagination, globalFilter: search },
@@ -274,16 +273,14 @@ function AuditEntry({ id, onClose }: { id: string; onClose: () => void }) {
  const [row, setRow] = React.useState<AuditLogDetail | null>(null)
  const [error, setError] = React.useState("")
  const [revision, refresh] = React.useReducer(value => value + 1, 0)
- React.useEffect(() => {
-  const controller = new AbortController()
+ React.useEffect(() => startRequest(signal => {
   setRow(null); setError("")
-  fetch(`/api/reports/audit-logs/${encodeURIComponent(id)}`, { cache: "no-store", signal: controller.signal }).then(async response => {
+  fetch(`/api/reports/audit-logs/${encodeURIComponent(id)}`, { cache: "no-store", signal }).then(async response => {
    const body = await response.json()
    if (!response.ok) throw new Error(body.error || "Unable to load audit entry.")
-   if (!controller.signal.aborted) setRow(body)
-  }).catch(error => { if (!controller.signal.aborted) setError(error.message) })
-  return () => controller.abort()
- }, [id, revision])
+   if (!signal.aborted) setRow(body)
+  }).catch(error => { if (!signal.aborted) setError(error.message) })
+  }), [id, revision])
  React.useEffect(() => {
   const onFocus = () => { setRow(null); refresh() }
   window.addEventListener("focus", onFocus)
