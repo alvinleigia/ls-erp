@@ -68,7 +68,7 @@ test('hosted receivables: schedule, payments, reversals, isolation and mobile UI
     await section.screenshot({ path: test.info().outputPath('receivables-mobile.png'), animations: 'disabled' })
     await section.getByRole('tab', { name: 'Payment history' }).click()
     await section.getByRole('button', { name: /^Actions for Payment QA-/ }).click()
-    await page.getByRole('menuitem', { name: 'Correct or refund', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Reverse payment', exact: true }).click()
     await page.getByLabel('Reason', { exact: true }).fill('QA duplicate entry correction')
     await page.getByRole('dialog').screenshot({ path: test.info().outputPath('reversal-mobile.png'), animations: 'disabled' })
     await page.getByRole('button', { name: 'Confirm reversal', exact: true }).click()

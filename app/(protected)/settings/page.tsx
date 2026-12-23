@@ -1,4 +1,5 @@
 "use client"
+import { PeriodLock } from "@/modules/receivables/components/period-lock"
 import { SectionTabs } from "@/components/erp/section-tabs"
 import { InfoHelp } from "@/components/erp/info-help"
 import { useCurrentResourceAction } from "@/platform/access/view-guard"
@@ -754,6 +755,7 @@ export default function SettingsPage() {
           Save settings
         </Button>
       </div></>
+      {canEdit && <PeriodLock />}
     </div>
   )
 }

@@ -33,7 +33,7 @@ async function fixture(page: Page, options: { limited?: boolean; draft?: boolean
   return { reads, writes, unexpected, record }
 }
 
-async function paymentsView(page: Page, mode: "manager" | "read-only" | "cancelled" = "manager") {
+async function paymentsView(page: Page, mode: "manager" | "read-only" | "cancelled" = "manager", review = false) {
   const state = await fixture(page)
   const endpoint = "/api/sales-orders/test/receivables"
   const manager = mode === "manager", cancelled = mode === "cancelled"
@@ -50,13 +50,15 @@ async function paymentsView(page: Page, mode: "manager" | "read-only" | "cancell
     bankName: "Sample Bank", note: "Partial payment against allotment" }
   const refund = { ...payment, id: "refunded", reference: "DEMO-000", status: "REVERSED", note: "",
     reversal: { kind: "REFUND", reason: "Returned to payer", reference: "REF-001", actorName: "Sample admin", effectiveOn: "2026-11-05" } }
-  const items = manager ? [payment, { ...payment, id: "deposit", reference: "DEMO-001", amount: "100000", note: "" }, refund] : []
+  const correctionRequest = review ? { id: "proposal", actorName: "Sample requester", reason: "Verified statement", own: false, canReview: true,
+    details: { receivedOn: "2026-02-10", bankName: "Sample Bank", reference: payment.reference, method: payment.method, transferType: "NEFT", closedPeriod: true } } : null
+  const items = manager ? [{ ...payment, pending: correctionRequest }, { ...payment, id: "deposit", reference: "DEMO-001", amount: "100000", note: "" }, refund] : []
   await page.route("**" + endpoint + "/follow-ups", route => route.fulfill({ json: { canCreate: false } }))
   await page.route("**/api/crm/work?collectionOrderId=test&*", route => route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 5, totalPages: 1 } }))
   await page.route("**" + endpoint + "?*", route => route.fulfill({ json: {
     account: { total: "2250000", version: 3 }, currency: "INR", today: "2026-11-05", status: cancelled ? "CANCELLED" : "CONFIRMED",
     plan: { lines, pending }, lines, items, canReadPayments: manager, canRecord: manager, canChangeDates: manager,
-    canConfirmCharge: manager, canManageEstimates: manager, canReverse: manager, total: items.length, page: 1, pageSize: 10,
+    canConfirmCharge: manager, canManageEstimates: manager, canCorrect: manager, canReverse: manager, canAnnotate: manager, canReconcile: manager, total: items.length, page: 1, pageSize: 10,
     paid: cancelled ? "0" : "250000", outstanding: cancelled ? "0" : "2000000", overdue: cancelled ? "0" : "250000",
     categoryBalances: cancelled ? [] : [
       { category: "CONSIDERATION", amount: "2000000", paid: "250000", outstanding: "1750000" },
@@ -131,11 +133,11 @@ test("responsive payment schedule, charge review and history retain permitted ac
   await section.screenshot({ path: test.info().outputPath("history-mobile.png"), animations: "disabled" })
   await section.getByRole("button", { name: /Actions for Payment DEMO-000/ }).click()
   await expect(page.getByRole("menuitem", { name: "Receipt documents" })).toBeVisible()
-  await expect(page.getByRole("menuitem", { name: "Correct or refund" })).toHaveCount(0)
+  await expect(page.getByRole("menuitem", { name: "Reverse payment" })).toHaveCount(0)
   await page.keyboard.press("Escape")
   const actions = section.getByRole("button", { name: /Actions for Payment DEMO-002/ })
   await actions.click()
-  await page.getByRole("menuitem", { name: "Correct or refund" }).click()
+  await page.getByRole("menuitem", { name: "Reverse payment" }).click()
   await expect(page.getByRole("dialog")).toContainText("DEMO-002")
   await page.getByRole("button", { name: "Go back" }).click()
   await actions.click()
@@ -318,4 +320,107 @@ test("incomplete confirmation requirements remain visible when switching section
   await expect(page.getByRole("button", { name: "Confirm sales order", exact: true })).toHaveCount(0)
   await page.getByRole("tab", { name: "History", exact: true }).press("Home")
   await expect(page.getByRole("tab", { name: "Overview", exact: true })).toBeFocused()
+})
+
+test("a mobile payment correction can predate the original without reversing the payment manually", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { section, writes } = await paymentsView(page)
+  const submitted: unknown[] = []
+  await page.route("**/receivables/payments/posted/corrections", route => {
+    submitted.push(route.request().postDataJSON())
+    return route.fulfill({ json: { kind: "REQUEST" } })
+  })
+  await section.getByRole("tab", { name: "Payment history" }).click()
+  await section.getByRole("button", { name: /Actions for Payment DEMO-002/ }).click()
+  await expect(page.getByRole("menuitem", { name: "Record refund" })).toBeVisible()
+  await page.getByRole("menuitem", { name: "Correct payment details" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.locator("#payment-date")).toHaveValue("04/11/2026")
+  await expect(dialog.locator("#payment-amount, #payment-allocation")).toHaveCount(0)
+  await dialog.getByLabel("Reason", { exact: true }).fill("Verified bank statement")
+  await expect(dialog.getByRole("button", { name: "Save correction" })).toBeDisabled()
+  await dialog.locator("#payment-date").fill("10/02/2026")
+  await expect(dialog).toContainText("approval from a different manager")
+  await expect(dialog.getByRole("table", { name: "Payment changes" })).toContainText("10/02/2026")
+  await dialog.screenshot({ path: test.info().outputPath("correct-mobile.png"), animations: "disabled" })
+  await dialog.getByRole("button", { name: "Request correction" }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(section).toContainText("Correction requested")
+  expect(submitted).toEqual([{ action: "SUBMIT", version: 3, requestKey: expect.any(String), reason: "Verified bank statement",
+    details: { receivedOn: "2026-02-10", bankName: "Sample Bank", reference: "DEMO-002", method: "BANK_TRANSFER", transferType: "NEFT", closedPeriod: false } }])
+  expect(writes).toEqual([])
+})
+
+test("a manager reviews the proposed date and can approve only the saved request", async ({ page }) => {
+  const { section, writes } = await paymentsView(page, "manager", true)
+  const submitted: unknown[] = []
+  await page.route("**/receivables/payments/posted/corrections", route => {
+    submitted.push(route.request().postDataJSON())
+    return route.fulfill({ json: { kind: "APPROVE" } })
+  })
+  await section.getByRole("tab", { name: "Payment history" }).click()
+  await expect(section.getByText("Correction pending")).toBeVisible()
+  await section.getByRole("button", { name: /Actions for Payment DEMO-002/ }).click()
+  await expect(page.getByRole("menuitem", { name: /Reverse payment|Record refund/ })).toHaveCount(0)
+  await page.getByRole("menuitem", { name: "Review correction" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("Sample requester")
+  await expect(dialog.locator("#payment-date")).toHaveValue("10/02/2026")
+  await expect(dialog.locator("#payment-date")).toBeDisabled()
+  await expect(dialog.locator("#payment-method")).toBeDisabled()
+  await expect(dialog.getByRole("button", { name: "Reject" })).toBeDisabled()
+  await dialog.getByRole("button", { name: "Approve correction" }).click()
+  await expect(section).toContainText("Payment details corrected")
+  expect(submitted).toEqual([{ action: "APPROVE", version: 3, requestKey: expect.any(String), proposalId: "proposal" }])
+  expect(writes).toEqual([])
+})
+
+test("internal note and bank matching use dedicated actions without reporting a new payment",async ({page})=>{
+  await page.setViewportSize({width:390,height:844})
+  const {section,writes}=await paymentsView(page)
+  const submitted:unknown[]=[]
+  await page.route("**/receivables/payments/posted/controls",route=>{
+    submitted.push(route.request().postDataJSON())
+    return route.fulfill({json:{}})
+  })
+  await section.getByRole("tab",{name:"Payment history"}).click()
+  for (const [action,label,value,submit] of [
+    ["Edit internal note","Internal note","Migrated receipt verified","Save note"],
+    ["Match bank statement","Bank statement reference","Bank row 07","Match bank statement"],
+  ]) {
+    await section.getByRole("button",{name:/Actions for Payment DEMO-002/}).click()
+    await page.getByRole("menuitem",{name:action}).click()
+    const dialog=page.getByRole("dialog")
+    await dialog.getByRole("textbox",{name:label,exact:true}).fill(value)
+    await expect(dialog.getByRole("button",{name:submit})).toBeDisabled()
+    await dialog.getByLabel("Reason").fill("Checked evidence")
+    await dialog.getByRole("button",{name:submit}).click()
+    await expect(dialog).toHaveCount(0)
+  }
+  expect(submitted).toEqual([expect.objectContaining({kind:"NOTE",value:"Migrated receipt verified"}),expect.objectContaining({kind:"RECONCILE",value:"Bank row 07"})])
+  expect(writes).toEqual([])
+})
+
+test("financial period lock requires administrator confirmation in the settings dialog",async ({page})=>{
+  const {writes}=await fixture(page)
+  const submitted:unknown[]=[]
+  await page.route("**/api/modules",route=>route.fulfill({json:{canManage:true,permissions:null,modules:moduleSettings(moduleKeys.map(key=>({key,allowed:true,enabled:true})))}}))
+  await page.route("**/api/settings",route=>route.fulfill({json:{settings:{locale:"en-IN",currency:"INR",timeZone:"Asia/Kolkata",dateFormat:"dd/MM/yyyy",timeFormat:"H24",firstDayOfWeek:"MONDAY",emailNotificationsEnabled:false,currencySymbolPlacement:"BEFORE",numberFormat:"US_UK",workingHours:[],overrides:[]}}}))
+  await page.route("**/api/financial-periods",route=>{
+    if(route.request().method()==="POST") submitted.push(route.request().postDataJSON())
+    return route.fulfill({json:{version:submitted.length,history:[],today:"2026-12-01"}})
+  })
+  await page.goto("/settings")
+  await page.getByRole("button",{name:"Review period lock"}).click()
+  const dialog=page.getByRole("dialog")
+  await dialog.getByPlaceholder("DD/MM/YYYY").fill("31/03/2026")
+  await dialog.getByLabel("Closing reference and reason").fill("Reviewed by accounts")
+  const lock=dialog.getByRole("button",{name:"Lock period permanently"})
+  await expect(lock).toBeDisabled()
+  await dialog.getByRole("checkbox").check()
+  await dialog.screenshot({path:test.info().outputPath("lock.png")})
+  await lock.click()
+  await expect(dialog.getByRole("status")).toContainText("Accounts locked through")
+  expect(submitted).toEqual([expect.objectContaining({version:0,confirmed:true,through:"2026-03-31"})])
+  expect(writes).toEqual([])
 })

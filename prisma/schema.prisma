@@ -3002,7 +3002,66 @@ model OrderReceivableCharge {
   @@unique([tenantId, requestKey])
 }
 
+model FinancialPeriodLock {
+  tenantId String
+  version Int
+  through DateTime @db.Date
+  requestKey String
+  actorId String
+  actorName String
+  reason String
+  createdAt DateTime @default(now())
+  @@id([tenantId,version])
+  @@unique([tenantId,requestKey])
+}
+
+model PaymentControlEvent {
+  tenantId String
+  orderId String
+  paymentId String
+  requestKey String
+  accountVersion Int
+  kind String
+  value String
+  reason String
+  actorId String
+  actorName String
+  createdAt DateTime @default(now())
+  payment OrderReceipt @relation(fields:[tenantId,orderId,paymentId], references:[tenantId,orderId,id], onDelete: Restrict, onUpdate: Restrict)
+  @@id([tenantId,requestKey])
+  @@unique([tenantId,orderId,accountVersion])
+  @@index([tenantId,paymentId,accountVersion])
+}
+
+model OrderPaymentCorrection {
+  tenantId String
+  id String @default(uuid())
+  orderId String
+  paymentId String
+  requestKey String
+  kind String
+  proposalId String?
+  replacementId String?
+  details Json
+  reason String
+  documentCount Int
+  accountVersion Int
+  actorId String
+  actorName String
+  createdAt DateTime @default(now())
+  original OrderReceipt @relation("OriginalPayment", fields:[tenantId, orderId, paymentId], references:[tenantId, orderId, id], onDelete: Restrict, onUpdate: Restrict)
+  replacement OrderReceipt? @relation("ReplacementPayment", fields:[tenantId, orderId, replacementId], references:[tenantId, orderId, id], onDelete: Restrict, onUpdate: Restrict)
+  @@id([tenantId,id])
+  @@unique([tenantId,requestKey])
+  @@unique([tenantId,proposalId])
+  @@unique([tenantId,replacementId])
+  @@index([tenantId,orderId,paymentId,accountVersion], map: "OrderPaymentCorrection_payment_version_idx")
+}
+
 model OrderReceipt {
+  controls PaymentControlEvent[]
+  corrections OrderPaymentCorrection[] @relation("OriginalPayment")
+  replaces OrderPaymentCorrection[] @relation("ReplacementPayment")
   allocationCategory String? // Optional restriction on automatic allocation.
   invoiceApplications InvoicePaymentApplication[]
   tenantId String

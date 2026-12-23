@@ -6,6 +6,7 @@ export type PendingReceivableCharge = { sourceKey: string; label: string; condit
 }
 export type ReceivablePlan = { total: string; blocked: string | null; lines: { category: "CONSIDERATION" | "ADDITIONAL"; sourceKey?: string; conditions?: string; label: string; amount: string; dueOn: string | null }[]; pending?: PendingReceivableCharge[] }
 export type ReceivableSource = {
+  isProperty: (snapshot: Prisma.JsonValue) => boolean
   scope: (actor: BusinessActor) => Prisma.SalesOrderWhereInput
   visibleOrderIds: (actor: BusinessActor, filters?: AttributionFilter) => Prisma.Sql
   attributionSources: (actor: BusinessActor, orderIds: Prisma.Sql) => Prisma.Sql

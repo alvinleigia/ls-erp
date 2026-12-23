@@ -1,5 +1,8 @@
+import { closePeriod, closeSchema, lockedThrough, periodHistory, requireOpenDates } from "@/platform/finance/periods"
+import { checkCash, currentControls, paymentControlSchema, requireUnmatched } from "@/platform/finance/payment-controls"
 import { writeRevision, revisionContext, openingRevision, matchOpening } from "./revisions"
 import { categoryBalances } from "./categories"
+import { correctPayment, correctionSchema, correctionSummary, pendingCorrection } from "./payment-correction"
 import { attributionChoiceSchema } from "@/platform/collaborators/report-validation"
 import { readReceivableBalances } from "./document-evidence"
 import { readAttributionChoices } from "@/platform/collaborators/report-choices"
@@ -46,7 +49,7 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
     if (lock) await tx.$queryRaw`SELECT id FROM "SalesOrder" WHERE "tenantId"=${actor.tenantId} AND id=${id} FOR UPDATE`
     return tx.salesOrder.findFirstOrThrow({ where })
   }
-  async function requireScheduleApproval(tx: Tx, actor: BusinessActor, id: string) {
+  async function requireReceivablesApproval(tx: Tx, actor: BusinessActor, id: string) {
     requirePermission(actor, "receivables.approve")
     await find(tx, {...actor,operation:{resource:"receivables",action:"approve"}}, id)
   }
@@ -77,6 +80,55 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
     await tx.orderReceivable.update({ where: { tenantId_orderId: { tenantId, orderId } }, data: { version: { increment: 1 } } })
   }
   return {
+    periods() {
+      return run("businessSettings.read", false, async (tx, actor) =>
+        periodHistory(tx, actor, await today(tx, actor.tenantId)))
+    },
+    closePeriod(input: unknown) {
+      const data = closeSchema.parse(input)
+      return run("businessSettings.edit", true, async (tx, actor) =>
+        closePeriod(tx, actor, await today(tx, actor.tenantId), data))
+    },
+    paymentControl(id: string, paymentId: string, input: unknown) {
+      const data = paymentControlSchema.parse(input)
+      return run(["orderPayments.read","orderPayments.create"], true, async (tx, actor) => {
+        const {tenantId, userId} = actor
+        const order = await find(tx, actor, id, true)
+        for (const action of ["read","create"] as const)
+          await find(tx, {...actor, operation:{resource:"orderPayments",action}}, id)
+        if (data.kind !== "NOTE") {
+          if (!financialManager(actor)) throw new BusinessError(403, "Only a manager or administrator can reconcile payments.")
+          await requireReceivablesApproval(tx, actor, id)
+        }
+        const where = {tenantId, orderId:id, paymentId}
+        const existing = await tx.paymentControlEvent.findUnique({where:{tenantId_requestKey:{tenantId,requestKey:data.requestKey}}})
+        if (existing) {
+          if (existing.orderId !== id || existing.paymentId !== paymentId || existing.actorId !== userId ||
+              existing.accountVersion !== data.version+1 || existing.value !== data.value || existing.reason !== data.reason || existing.kind !== data.kind)
+            throw new BusinessError(409,"This request was already used for another change.")
+          return existing
+        }
+        await accountForWrite(tx, tenantId, id, order.status, data.version)
+        const payment = await tx.orderReceipt.findFirst({where:{tenantId,orderId:id,id:paymentId},
+          include:{controls:{orderBy:{accountVersion:"desc"}}, corrections:true}})
+        if (!payment || payment.status !== "POSTED") throw new BusinessError(409,"Select an active payment.")
+        const current = currentControls(payment.controls,payment.note)
+        if (data.kind === "NOTE") {
+          if (data.value === current.note) throw new BusinessError(400,"Change the note before saving.")
+        } else {
+          await requireOpenDates(tx,tenantId,payment.receivedOn)
+          if (payment.method === "CASH") throw new BusinessError(400,"A cash payment has no bank match.")
+          if (pendingCorrection(payment.corrections)) throw new BusinessError(409,"Resolve the pending correction first.")
+          if ((data.kind === "RECONCILE") === !!current.reconciled) throw new BusinessError(409,"The bank match has changed. Refresh the payment.")
+        }
+        const event = await tx.paymentControlEvent.create({data:{...where,
+          actorId:userId,actorName:await actorName(tx,actor),kind:data.kind,value:data.value,reason:data.reason,
+          requestKey:data.requestKey,accountVersion:data.version+1}})
+        await bump(tx,tenantId,id)
+        await audit(tx,actor,id,"payment."+data.kind.toLowerCase(),{paymentId,requestKey:data.requestKey,accountVersion:event.accountVersion,reason:data.reason})
+        return event
+      })
+    },
     list(input: unknown) {
       const query = receivableListSchema.parse(input)
       return run("receivables.read", false, async (tx, actor) => ({ ...await readReceivableOverview(tx, actor.tenantId, source.visibleOrderIds(actor, query), await today(tx, actor.tenantId), query, source.pendingOrderIds?.(actor)), canFilterOrigin: permits(actor,"opportunities.read") }))
@@ -101,7 +153,19 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
         const canReadPayments = !!paymentAccess.permissions["orderPayments.read"], active = order.status === "CONFIRMED"
         const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, 1000000) : 1, pageSize = 10
         const where = { tenantId, orderId: id }
-        const items = account && canReadPayments ? await tx.orderReceipt.findMany({ where, include: { reversal: true }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], skip: (page - 1) * pageSize, take: pageSize }) : []
+        const canCorrect = active && !!account && canReadPayments && !!paymentAccess.permissions["orderPayments.create"] && !!paymentAccess.permissions["orderPayments.cancel"]
+        const payments = account && canReadPayments ? await tx.orderReceipt.findMany({ where, include: {
+          reversal: true, _count: { select: { documents: true } },
+          controls: { orderBy: { accountVersion: "desc" } },
+          corrections: { orderBy: { accountVersion: "desc" } },
+          replaces: { select: { paymentId: true, reason: true, original: { select: { receivedOn: true, method: true, bankName: true, transferType: true, reference: true } } } },
+        }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], skip: (page - 1) * pageSize, take: pageSize }) : []
+        const items = payments.map(({ controls, corrections, replaces, _count, ...payment }) => ({
+          ...payment, ...currentControls(controls,payment.note), originalNote:payment.note,
+          controls:controls.map(({kind,value,reason,actorName,createdAt,accountVersion})=>({kind,value,reason,actorName,createdAt,accountVersion})),
+          documentCount: _count.documents, replaces: replaces[0] ?? null,
+          ...correctionSummary(corrections, actor.userId, canCorrect && financialManager(actor) && !!receivableAccess.permissions["receivables.approve"]),
+        }))
         const total = account && canReadPayments ? await tx.orderReceipt.count({ where }) : 0
         const paid = lines.reduce((n, l) => n.plus(l.paid), new D(0)), outstanding = active && account ? account.total.minus(paid) : new D(0)
         const overdue = active ? lines.filter(l => l.dueOn && iso(l.dueOn)! < currentDay).reduce((n, l) => n.plus(l.outstanding), new D(0)) : new D(0)
@@ -121,7 +185,10 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
           canConfirmCharge: active && !!account && !!receivableAccess.permissions["receivables.create"],
           canOpen: active && !account && !plan.blocked && !!receivableAccess.permissions["receivables.create"],
           canRecord: active && !!account && outstanding.gt(0) && canReadPayments && !!paymentAccess.permissions["orderPayments.create"],
-          canReverse: active && !!account && canReadPayments && !!paymentAccess.permissions["orderPayments.cancel"] }
+          lockedThrough: await lockedThrough(tx,tenantId), property:source.isProperty(order.snapshot),
+          canAnnotate: active && !!account && canReadPayments && !!paymentAccess.permissions["orderPayments.create"],
+          canReconcile: active && !!account && canReadPayments && financialManager(actor) && !!paymentAccess.permissions["orderPayments.create"] && !!receivableAccess.permissions["receivables.approve"],
+          canCorrect, canReverse: active && !!account && canReadPayments && !!paymentAccess.permissions["orderPayments.cancel"] }
       })
     },
     open(id: string, input: unknown) {
@@ -159,7 +226,7 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
         await audit(tx, actor, id, "opened", { total: total.toString(), ...(data.provisional ? { provisional: held, quotedTotal: plan.total } : {}), currency: order.currency, dueDates: data.dueDates, categories })
         if (data.historical) {
           if (!financialManager(actor)) throw new BusinessError(403, "Only managers or administrators may verify historical schedules.")
-          await requireScheduleApproval(tx, actor, id)
+          await requireReceivablesApproval(tx, actor, id)
           await openingRevision(tx, actor, id, data.historical, order.currency, await today(tx, tenantId), await actorName(tx,actor), plan)
           await bump(tx,tenantId,id)
           await audit(tx,actor,id,"schedule.historical",{requestKey:data.historical.requestKey,reason:data.historical.reason})
@@ -174,7 +241,7 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
         const order = await find(tx, actor, id, true)
         if (order.status !== "CONFIRMED") throw new BusinessError(409,"Only confirmed orders can be revised.")
         const action = (input as {action?:string} | null)?.action
-        if (action==="APPROVE" || action==="REJECT") await requireScheduleApproval(tx,actor,id)
+        if (action==="APPROVE" || action==="REJECT") await requireReceivablesApproval(tx,actor,id)
         const result = await writeRevision(tx,actor,id,input,order.currency,await today(tx,actor.tenantId),await actorName(tx,actor),source.plan(order.snapshot))
         if (!result.replay) {
           if (result.row.kind === "APPROVE") await bump(tx, actor.tenantId, id)
@@ -298,6 +365,8 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
         const digits = new Intl.NumberFormat("en", { style: "currency", currency: account.currency }).resolvedOptions().maximumFractionDigits ?? 2
         if (!amount.gt(0) || amount.decimalPlaces() > digits) throw new BusinessError(400, `Enter a positive amount with at most ${digits} decimal places.`)
         if (data.receivedOn > await today(tx, tenantId)) throw new BusinessError(400, "Payment date cannot be in the future.")
+        await requireOpenDates(tx,tenantId,data.receivedOn)
+        await checkCash(tx,order,source.isProperty(order.snapshot),data.method,amount)
         const referenceKey = data.reference.toLowerCase()
         if (referenceKey && await tx.orderReceipt.count({ where: { tenantId, method: data.method, referenceKey, status: "POSTED" } })) throw new BusinessError(409, "This payment reference has already been recorded.")
         const lines = (await balances(tx, tenantId, id))
@@ -322,6 +391,29 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
         return row
       })
     },
+    correct(id: string, paymentId: string, input: unknown) {
+      const data = correctionSchema.parse(input)
+      return run(["orderPayments.read", "orderPayments.create", "orderPayments.cancel"], true, async (tx, actor) => {
+        const tenantId = actor.tenantId
+        const order = await find(tx, actor, id, true)
+        for (const action of ["read", "create", "cancel"] as const)
+          await find(tx, { ...actor, operation: { resource: "orderPayments", action } }, id)
+        if (data.action === "APPROVE" || data.action === "REJECT") await requireReceivablesApproval(tx, actor, id)
+        const { event, replay } = await correctPayment(tx, { tenantId, orderId: id, paymentId }, {
+          actorId: actor.userId, actorName: await actorName(tx, actor), reviewer: financialManager(actor),
+        }, await today(tx, tenantId), data, order.currency, source.isProperty(order.snapshot), async () => {
+          await accountForWrite(tx, tenantId, id, order.status, data.version)
+        })
+        if (!replay) {
+          await bump(tx, tenantId, id)
+          await audit(tx, actor, id, "payment.details." + event.kind.toLowerCase(), {
+            paymentId, correctionId: event.id, proposalId: event.proposalId, replacementId: event.replacementId,
+            reason: event.reason, accountVersion: event.accountVersion,
+          })
+        }
+        return { id: event.id, kind: event.kind, replacementId: event.replacementId }
+      })
+    },
     reverse(id: string, paymentId: string, input: unknown) {
       const data = orderPaymentReversalSchema.parse(input)
       return run(["orderPayments.read", "orderPayments.cancel"], true, async (tx, actor) => {
@@ -335,6 +427,13 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
         const receipt = await tx.orderReceipt.findFirst({ where: { tenantId, orderId: id, id: paymentId } })
         if (!receipt) throw new BusinessError(404, "Payment not found.")
         if (receipt.status !== "POSTED") throw new BusinessError(409, "This payment has already been reversed.")
+        if (pendingCorrection(await tx.orderPaymentCorrection.findMany({ where: { tenantId, orderId: id, paymentId } })))
+          throw new BusinessError(409, "Resolve the pending payment correction first.")
+        if (await tx.invoicePaymentApplication.findFirst({where:{tenantId,orderId:id,paymentId,release:null},select:{id:true}}))
+          throw new BusinessError(409,"Ask accounts to release active invoice applications before reversing this payment.")
+        await requireOpenDates(tx,tenantId,receipt.receivedOn,data.effectiveOn)
+        const controls = await tx.paymentControlEvent.findMany({where:{tenantId,orderId:id,paymentId},orderBy:{accountVersion:"desc"}})
+        requireUnmatched(currentControls(controls,receipt.note).reconciled)
         if (data.effectiveOn < iso(receipt.receivedOn)! || data.effectiveOn > await today(tx, tenantId)) throw new BusinessError(400, "Reversal date must be between the payment date and today.")
         const row = await tx.orderReceiptReversal.create({ data: { tenantId, orderId: id, paymentId, requestKey: data.requestKey, kind: data.kind, reason: data.reason, effectiveOn: date(data.effectiveOn), reference: data.reference, createdBy: actor.userId, actorName: await actorName(tx, actor) } })
         await tx.orderReceipt.update({ where: { tenantId_id: { tenantId, id: paymentId } }, data: { status: "REVERSED" } })

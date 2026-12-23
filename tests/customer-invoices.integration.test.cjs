@@ -79,8 +79,13 @@ test('a posted invoice blocks order cancellation even when Invoicing is off; cre
  try{await assert.rejects(orders.transition(f.order.id,{action:'cancel',version:2,reason:'Try hidden invoice'}),status(409))}finally{await root.tenantModule.update({where:{tenantId_key:{tenantId:tenant,key:'invoicing'}},data:{enabled:true}})}
  await credit(p);await assert.rejects(orders.transition(f.order.id,{action:'cancel',version:2,reason:'Payment unresolved'}),status(409));const state=await finance.get(f.order.id);await finance.reverse(f.order.id,f.payment.id,{requestKey:randomUUID(),version:state.account.version,kind:'REFUND',reason:'QA refund',reference:'QA-'+randomUUID(),effectiveOn:'2026-01-01'});assert.equal((await orders.transition(f.order.id,{action:'cancel',version:2,reason:'QA resolved'})).status,'CANCELLED')
 })
-test('concurrent applications cannot over-apply and later payment reversal reopens invoice balance without erasing applications',async()=>{
- const f=await fixture('100'),p=await posted(f),s=invoices(),results=await Promise.allSettled([s.apply(p.id,{requestKey:randomUUID(),paymentId:f.payment.id,amount:'60'}),s.apply(p.id,{requestKey:randomUUID(),paymentId:f.payment.id,amount:'60'})]);assert.equal(results.filter(r=>r.status==='fulfilled').length,1);assert.equal((await s.get(p.id)).payments.paid,'60');const state=await finance.get(f.order.id);await finance.reverse(f.order.id,f.payment.id,{requestKey:randomUUID(),version:state.account.version,kind:'CORRECTION',reason:'QA correction',reference:'',effectiveOn:'2026-01-01'});const detail=await s.get(p.id);assert.equal(detail.payments.paid,'0');assert.equal(detail.payments.outstanding,'100');assert.equal(detail.payments.items[0].payment.status,'REVERSED');assert.equal((await s.choices(p.id,{page:1,q:''})).total,0)
+test('concurrent applications cannot over-apply and reversal requires prior invoice release without erasing applications',async()=>{
+ const f=await fixture('100'),p=await posted(f),s=invoices(),results=await Promise.allSettled([s.apply(p.id,{requestKey:randomUUID(),paymentId:f.payment.id,amount:'60'}),s.apply(p.id,{requestKey:randomUUID(),paymentId:f.payment.id,amount:'60'})]);assert.equal(results.filter(r=>r.status==='fulfilled').length,1);assert.equal((await s.get(p.id)).payments.paid,'60');const state=await finance.get(f.order.id)
+ const reversal={requestKey:randomUUID(),version:state.account.version,kind:'CORRECTION',reason:'QA correction',reference:'',effectiveOn:'2026-01-01'}
+ await assert.rejects(finance.reverse(f.order.id,f.payment.id,reversal),status(409))
+ assert.equal((await s.get(p.id)).payments.paid,'60')
+ await s.release(p.id,results.find(r=>r.status==='fulfilled').value.id,{requestKey:randomUUID(),reason:'Release before reversal'})
+ await finance.reverse(f.order.id,f.payment.id,reversal);const detail=await s.get(p.id);assert.equal(detail.payments.paid,'0');assert.equal(detail.payments.outstanding,'100');assert.equal(detail.payments.items[0].payment.status,'REVERSED');assert.equal((await s.choices(p.id,{page:1,q:''})).total,0)
 })
 test('tenant, parent Read, action scopes, Restricted ancestry and office access remain mandatory for invoices and PDFs',async()=>{
  const f=await fixture(),p=await posted(f),s=invoices();await assert.rejects(invoices(outsider).get(p.id),status(404));await assert.rejects(invoices(foreign,foreignDb).get(p.id),status(404));await s.get(p.id);await invoices(manager).get(p.id)
@@ -192,4 +197,23 @@ test('order date correction respects invoice dates and requires a posted invoice
  await reviewer.correctDate(id,decision)
  assert.equal((await orders.get(id)).orderedOn.toISOString().slice(0,10),input.newDate)
  assert.equal((await invoices().get(inv.id)).status,'POSTED')
+})
+
+test('correcting an applied payment is blocked without changing invoice settlement',async()=>{
+ const f=await fixture(),p=await posted(f),s=invoices(),id=f.order.id
+ await s.apply(p.id,{requestKey:randomUUID(),paymentId:f.payment.id,amount:'30'})
+ const state=await finance.get(id)
+ await assert.rejects(finance.correct(id,f.payment.id,{requestKey:randomUUID(),action:'SUBMIT',reason:'Bank correction',version:state.account.version,
+   details:{receivedOn:state.today,method:'BANK_TRANSFER',bankName:'Bank',reference:f.payment.reference,transferType:'NEFT',closedPeriod:false}}),
+   e=>e.status===409 && /invoice application/.test(e.message))
+ assert.equal((await s.get(p.id)).payments.paid,'30')
+ assert.equal((await finance.get(id)).account.version,state.account.version)
+})
+
+test('financial lock blocks backdated posting and credit while retaining prior invoices',async()=>{
+ const a=await fixture(),b=await fixture(),d=await draft(a),p=await posted(b)
+ await finance.closePeriod({version:0,through:'2026-01-01',requestKey:randomUUID(),reason:'Reviewed close',confirmed:true})
+ await assert.rejects(invoices().transition(d.id,{action:'post',version:d.version,requestKey:randomUUID()}),e=>e.status===409 && /locked/.test(e.message))
+ await assert.rejects(credit(p),e=>e.status===409 && /locked/.test(e.message))
+ assert.equal((await invoices().get(p.id)).status,'POSTED')
 })

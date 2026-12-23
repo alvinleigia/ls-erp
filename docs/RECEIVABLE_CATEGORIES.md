@@ -53,6 +53,46 @@ Enter a reason for each change. Date history shows the previous and new dates, u
 
 For example, if the developer confirms four historical payments against the sale price, enter each payment once under **Sale consideration**. Payment count can differ from instalment count. Check that the consideration balance reaches zero and other charges are unaffected.
 
+## Correcting a posted payment
+
+Open **Payments > Payment history > Actions** on the affected row. Check the bank evidence first.
+
+- **Correct payment details** changes the payment date, method, bank, instrument or reference. Choose the actual date received, even if earlier than the mistaken entry. Enter a reason. Payment read, create and cancel access are required. The amount, allocation lines, category and note stay fixed.
+- **Reverse payment** removes a mistaken payment in full. **Record refund** records a full refund already made externally. Both dates must fall between the original payment date and today.
+
+A change of payment method or a correction involving an issued receipt, either date outside the tenant's current calendar month, or a declared closed period requires another manager or administrator with payment access and receivables approval on the order. Check any external period closures with accounts. A configured ERP lock is binding even for administrators. Approval cannot override it or reopen an external ledger.
+
+The original stays posted during review. Use **Review correction** to approve or reject, or to withdraw your own request. Resolve active invoice applications before correcting. If the receipt changes during review, reject or withdraw and review a new request.
+
+On completion, one transaction reverses the original and posts a linked replacement with identical allocations. Do not enter the payment again. The old PDF remains available as a historical document. Issue a new receipt on the replacement only when required.
+
+### Notes and bank matching
+
+**Edit internal note** requires payment read and create access. It retains the prior note and the reason in history, even for a matched or locked payment. The change has no effect on the ledger or issued PDFs.
+
+**Match bank statement** and **Remove bank match** require a manager or administrator with receivables approval and payment read and create access on this order. Match only a verified non-cash payment. Record a statement reference and reason. Resolve any pending correction first. A bank match blocks corrections, reversals and refunds. Matching is manual. It does not import or validate a bank feed. Resolve active invoice applications through the invoice before reversing, refunding or correcting a payment.
+
+### Closing financial periods
+
+An administrator with receivables enabled can open **Settings > Financial periods > Review period lock**. Check all companies and offices, outstanding corrections, unresolved matches and historical imports first. Set the last closed date, enter the closing reference and reason, and confirm. Only past dates are allowed. This workspace-wide lock is permanent and can only move forward. No date is set automatically.
+
+The lock covers dated sales order payments, both dates on corrections and reversals, bank matching, customer invoice posting and dated commercial credits. A genuine refund on a locked original needs accounts review outside this workflow. A pending correction can still be rejected or withdrawn. The lock does not close an external ledger or prevent entering drafts, recording a note or collecting a new payment today on an old invoice.
+
+### Cash checks
+
+The application checks active cash totals on each INR sales order. It blocks a proposed total at or above INR 20,000 for a saved property unit and INR 2,00,000 for other orders. It applies the check to new payments, correction requests and approvals. The replaced payment is counted once. Orders without a saved unit use the general limit. These are operational limits, not a determination of legal eligibility. Check payer and related transactions across orders, other systems, historical balances, day and event totals, exemptions and payment evidence separately. Never reclassify a cash payment to get past a control.
+
+### Checking retained payment history
+
+Run the following commands in a protected environment using a consistent, independently restored backup. Set FINANCE_RESTORE_URL explicitly to the restored database and FINANCE_TENANT_ID to one tenant. The verifier requires read access across that tenant without row filtering. It runs in a read-only transaction and refuses filtered access. Store the baseline separately with restricted, tamper-resistant permissions. Never commit it.
+
+```sh
+node scripts/verify-financial-history.cjs baseline /secure/path/initial.json
+node scripts/verify-financial-history.cjs compare /secure/path/initial.json
+```
+
+Compare a later restore against the earlier baseline. The verifier checks payment allocations and reversal state, checks control events against their audit entries and detects deleted or changed baseline evidence. A later reversal is allowed. The baseline holds hashes and counts for the selected tenant. A first baseline cannot detect evidence already absent at capture. Test PDF recovery and verify archived file hashes separately. Keep dated backup and restore evidence for the retention period agreed with accounts. The script does not configure backup retention.
+
 ## Reports and documents
 
 **Sales Orders → Receivables** defaults to all categories. With a category filter, settlement, due dates, ageing, totals and counts cover that category only. To see fully paid instalments next to unpaid extras, select the order. Use **All categories** for unconfirmed charges. Previously opened lines remain unclassified and are included in combined balances. Their original allocation options continue to work.

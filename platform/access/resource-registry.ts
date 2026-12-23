@@ -51,7 +51,7 @@ export const resourceRegistry = {
     projects: { kind: "source", roots: ["RealEstateQuotationTemplate"], sources: ["projects"] },
   } } },
   receivables: { policy: "sales", ownership: { kind: "source", roots: ["OrderReceivable"], children: ["OrderReceivableLine", "OrderReceivableCharge", "OrderReceivableDateChange", "OrderReceivableEstimate", "OrderScheduleRevision"], sources: ["salesOrders"] }, sharing: "salesOrders" },
-  orderPayments: { policy: "sales", ownership: { kind: "source", roots: ["OrderReceipt"], children: ["OrderReceiptAllocation", "OrderReceiptReversal"], sources: ["salesOrders"] }, sharing: "salesOrders" },
+  orderPayments: { policy: "sales", ownership: { kind: "source", roots: ["OrderReceipt"], children: ["OrderReceiptAllocation", "OrderReceiptReversal", "OrderPaymentCorrection", "PaymentControlEvent"], sources: ["salesOrders"] }, sharing: "salesOrders" },
   unitReservations: { policy: "sales", ownership: { kind: "source", roots: ["UnitReservation"], children: ["UnitReservationEvent"], sources: ["salesOrders", "catalogItems"] }, sharing: "salesOrders" },
   salesOrders: { policy: "sales", record: "SalesOrder", ownership: { kind: "source", roots: ["SalesOrder"], children: ["SalesOrderEvent", "SalesOrderDateCorrection", "SalesOrderAmendment", "SalesOrderTaxAcceptance", "OrderVerificationAcceptance"], sources: ["quotations"] }, sharing: "salesOrders" },
   catalogItems: { policy: "projects", ownership: { kind: "split", description: "General catalog items are shared. Industry units inherit their project; reservation availability never grants access to private orders.", parts: {
@@ -68,7 +68,7 @@ export const resourceRegistry = {
   teamMembers: { policy: "teams", ownership: { kind: "source", roots: ["BusinessTeamMember"], sources: ["teams"] } },
   projectMembers: { policy: "projects", ownership: { kind: "source", roots: ["RealEstateProjectMember"], sources: ["projects"] }, sharing: "projects" },
   participantSettings: { policy: "shared", ownership: { kind: "shared", roots: ["ParticipantFormConfiguration"] } },
-  businessSettings: { policy: "shared", ownership: { kind: "shared", roots: ["AppSetting", "TenantTerminology", "TenantTerminologyRevision"], children: ["AppSettingDay", "AppSettingPeriod", "AppSettingOverride", "AppSettingOverridePeriod"] } },
+  businessSettings: { policy: "shared", ownership: { kind: "shared", roots: ["FinancialPeriodLock", "AppSetting", "TenantTerminology", "TenantTerminologyRevision"], children: ["AppSettingDay", "AppSettingPeriod", "AppSettingOverride", "AppSettingOverridePeriod"] } },
   taxRates: { policy: "shared", ownership: { kind: "shared", roots: ["Tax"] } },
   leaveRequests: { policy: "personal", ownership: { kind: "personal", roots: ["LeaveRequest"] } },
   leaveApprovals: { policy: "reportingManager", ownership: { kind: "source", roots: ["LeaveRequest"], sources: ["leaveRequests"] } },

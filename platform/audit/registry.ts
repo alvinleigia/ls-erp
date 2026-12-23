@@ -46,6 +46,7 @@ export const auditFamilies: readonly AuditFamily[] = [
   { prefix:"salesOrder.document.",boundary:"source",read:["orderDocuments.read","salesOrders.read"],modules:["salesOrders"],adminOnly:true },
   { prefix:"payment.document.",boundary:"source",read:["paymentDocuments.read","orderPayments.read","receivables.read","salesOrders.read"],modules:["receivables","salesOrders"],adminOnly:true },
   resourceFamily("businessSettings", "core.businessSettings."),
+  { ...resourceFamily("businessSettings", "finance.period."), adminOnly: true },
   resourceFamily("taxRates", "core.taxRates."),
   resourceFamily("branding", "branding."),
   resourceFamily("businessSettings", "terminology."),

@@ -13,12 +13,12 @@ const storage={async read(archive){assert(objects.has(archive.path));return Buff
 let admin,staff,manager,outsider,foreign,crm,orders,finance,company,contact,pipeline,stage
 const docs=(user=admin,options={},connection=db)=>applicationPaymentDocuments(connection,identity(user),{storage,render:async()=>Buffer.from('%PDF-synthetic'),...options})
 const request=(p,extra={})=>({providerKey:'payment-receipt',supersedesId:p.supersedesId,reason:'',previewHash:p.fingerprint,requestKey:randomUUID(),...extra})
-async function fixture(amount='30',officeId,extra={},schedule={dueDates:[null,null]}){
+async function fixture(amount='30',officeId,extra={},schedule={dueDates:[null,null]},receivedOn='2026-01-01'){
  const create=data=>officeId?root.crmOpportunity.create({data:{...data,tenantId:tenant,officeId,probability:10,expectedCloseOn:new Date(data.expectedCloseOn)}}):crm.createOpportunity(data)
  const d=await create({title:'QA generic sale',contactId:contact.id,assignedUserId:staff.id,pipelineId:pipeline.id,stageId:stage.id,amount:'100',currency:'INR',expectedCloseOn:'2027-01-01'})
  const q=await crm.saveQuotation(d.id,{content:{...structuredClone(emptyQuotationContent),title:'QA service quotation',supplierName:'QA Industries',currency:'INR',lines:[{description:'Shared service',quantity:'1',unit:'each',rate:'100'}],instalments:[{label:'Initial',percent:'20',days:0,note:''},{label:'Balance',percent:'80',days:30,note:''}],...extra}}),o=await orders.create({quotationId:q.id,revision:1,orderedOn:'2026-01-01'})
  await orders.transition(o.id,{action:'confirm',version:1});await finance.open(o.id,schedule)
- const payment=await finance.record(o.id,{requestKey:randomUUID(),version:1,amount,receivedOn:'2026-01-01',method:'BANK_TRANSFER',reference:'QA-'+randomUUID(),note:'Internal note not for customer PDF'})
+ const payment=await finance.record(o.id,{requestKey:randomUUID(),version:1,amount,receivedOn:receivedOn ?? (await finance.get(o.id)).today,method:'BANK_TRANSFER',reference:'QA-'+randomUUID(),note:'Internal note not for customer PDF'})
  return {deal:d,order:await orders.get(o.id),payment}
 }
 before(async()=>{
@@ -190,4 +190,20 @@ test('instalment revision invalidates pending receipt previews and preserves iss
  const bytes=Buffer.from(objects.get(issued.archive.path))
  await finance.record(src,{requestKey:randomUUID(),version:3,amount:'25',receivedOn:'2026-01-02',method:'CASH'})
  assert.deepEqual(Buffer.from(objects.get(issued.archive.path)),bytes)
+})
+
+test('an issued receipt requires independent review even this month and stays archived on the original',async()=>{
+ const f=await fixture('30',undefined,{},undefined,null),id=f.order.id,s=docs(),p=f.payment
+ const prepared=await s.prepare(p.id,{providerKey:'payment-receipt'})
+ const issued=await s.issue(p.id,request(prepared)),bytes=Buffer.from(objects.get(issued.archive.path))
+ const state=await finance.get(id)
+ const proposal=await finance.correct(id,p.id,{action:'SUBMIT',reason:'Correct bank',version:state.account.version,requestKey:randomUUID(),
+   details:{method:'BANK_TRANSFER',bankName:'New bank',transferType:'NEFT',reference:p.reference,receivedOn:state.today,closedPeriod:false}})
+ assert.equal(proposal.kind,'REQUEST');assert.equal((await s.list(p.id)).historical,false)
+ const other=applicationReceivables(db,identity(manager))
+ const result=await other.correct(id,p.id,{action:'APPROVE',proposalId:proposal.id,version:state.account.version+1,requestKey:randomUUID()})
+ assert.equal((await s.list(p.id)).historical,true);await s.download(p.id,issued.id,'payment-receipt',true)
+ assert.deepEqual(objects.get(issued.archive.path),bytes)
+ const replacement=await s.prepare(result.replacementId,{providerKey:'payment-receipt'})
+ assert.equal(replacement.evidence.financial.outstanding,'70')
 })

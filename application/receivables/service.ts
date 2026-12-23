@@ -1,3 +1,4 @@
+import type { QuotationSnapshot } from "@/modules/sales-documents/quotation-service"
 import { responsibleUserSql, introductionSql } from "@/platform/collaborators/report-scope"
 import { hasIntroductionFilter } from "@/platform/collaborators/report-validation"
 import { requirePermission } from "@/platform/access/policy"
@@ -35,6 +36,7 @@ const source: ReceivableSource = {
       JOIN "CrmOpportunity" p ON p."tenantId"=q."tenantId" AND p.id=q."opportunityId"
       WHERE o."tenantId"=${actor.tenantId} AND o.id IN (${orderIds}) AND ${ownedRecordSql(actor,"opportunities","p","read")}`
   },
+  isProperty: snapshot => !!(snapshot as unknown as QuotationSnapshot).items?.some(item => item.kind === "UNIT"),
   plan: quotationReceivablePlan,
 }
 export const applicationReceivables = (db: PrismaClient, identity: Pick<BusinessActor, "tenantId" | "userId" | "requestId">) => createReceivableService(db, identity, source)
