@@ -26,7 +26,7 @@ export const accessResources = {
   orderDocuments: { name: "Issued order documents", module: "salesOrders", actions: ["read", "create", "export"], createOnRecord: true },
   documentTemplates: { name: "Company document templates", module: "core", actions: ["read", "edit"] },
   receivables: { name: "Order receivables", module: "receivables", actions: ["read", "create", "approve"], createOnRecord: true },
-  orderPayments: { name: "Order payments (cancel records a correction or full refund)", module: "receivables", actions: ["read", "create", "cancel"], createOnRecord: true },
+  orderPayments: { name: "Order payments (Request proposes corrections, Cancel allows reversals and refunds)", module: "receivables", actions: ["read", "create", "request", "cancel"], createOnRecord: true },
   unitReservations: { name: "Unit reservations (confirm allocates; cancel releases)", module: "catalog", actions: ["read", "create", "confirm", "cancel"], createOnRecord: true },
   salesOrders: { name: "Sales orders (Request for amendments only, Edit also allows date corrections)", module: "salesOrders", actions: ["read", "create", "confirm", "cancel", "edit", "approve", "request"] },
   catalogItems: { name: "Sales catalog items", module: "catalog", actions: records },

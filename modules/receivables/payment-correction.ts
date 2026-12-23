@@ -39,7 +39,7 @@ export function correctionSummary(events: OrderPaymentCorrection[], actorId: str
 }
 
 export async function correctPayment(tx: Tx, where: { tenantId: string; orderId: string; paymentId: string },
-  actor: { actorId: string; actorName: string; reviewer: boolean }, today: string, input: Input, currency: string, property: boolean,
+  actor: { actorId: string; actorName: string; reviewer: boolean; canReverse: boolean }, today: string, input: Input, currency: string, property: boolean,
   checkVersion: () => Promise<void>) {
   const { tenantId, orderId, paymentId } = where
   const { requestKey, version } = input
@@ -70,7 +70,7 @@ export async function correctPayment(tx: Tx, where: { tenantId: string; orderId:
     if (proposal) throw new BusinessError(409, "A correction is already awaiting review.")
     correction = input.details
     explanation = input.reason
-    kind = needsPaymentReview(originalDate, correction.receivedOn, today, documentCount, correction.closedPeriod, payment.method, correction.method) ? "REQUEST" : "APPLY"
+    kind = !actor.canReverse || needsPaymentReview(originalDate, correction.receivedOn, today, documentCount, correction.closedPeriod, payment.method, correction.method) ? "REQUEST" : "APPLY"
   } else {
     if (!proposal || proposal.id !== input.proposalId) throw new BusinessError(409, "This correction is no longer pending.")
     if (input.action === "WITHDRAW" ? proposal.actorId !== actor.actorId : !actor.reviewer || proposal.actorId === actor.actorId)

@@ -56,7 +56,7 @@ export function PaymentHistory({ payments, canReverse, canCorrect, canAnnotate, 
             onSelect:()=>onControl(payment.reconciled ? "UNRECONCILE" : "RECONCILE",payment),
           }] : []),
           ...(canCorrect && payment.status === "POSTED" && (payment.pending || (!locked(payment) && !payment.reconciled)) ? [{
-            label: payment.pending ? "Review correction" : "Correct payment details", onSelect: () => onAction("correct", payment),
+            label: payment.pending ? "Review correction" : canReverse ? "Correct payment details" : "Request payment correction", onSelect: () => onAction("correct", payment),
           }] : []),
           ...(canReverse && payment.status === "POSTED" && !payment.pending && !payment.reconciled && !locked(payment) ? [
             { label: "Reverse payment", onSelect: () => onAction("reverse", payment) },

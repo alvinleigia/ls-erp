@@ -49,6 +49,12 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
     if (lock) await tx.$queryRaw`SELECT id FROM "SalesOrder" WHERE "tenantId"=${actor.tenantId} AND id=${id} FOR UPDATE`
     return tx.salesOrder.findFirstOrThrow({ where })
   }
+  function orderAccess(tx: Tx, actor: BusinessActor, id: string, resource: "receivables" | "orderPayments") {
+    return recordActionAccess(actor, resource, id, tx, async action => tx.salesOrder.findFirst({
+      where: { AND: [{ tenantId: actor.tenantId, id }, source.scope({ ...actor, operation: { resource, action } })] },
+      select: { id: true },
+    }))
+  }
   async function requireReceivablesApproval(tx: Tx, actor: BusinessActor, id: string) {
     requirePermission(actor, "receivables.approve")
     await find(tx, {...actor,operation:{resource:"receivables",action:"approve"}}, id)
@@ -147,13 +153,14 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
         const order = await find(tx, actor, id), tenantId = actor.tenantId, plan = source.plan(order.snapshot), currentDay = await today(tx, tenantId)
         const account = await tx.orderReceivable.findUnique({ where: { tenantId_orderId: { tenantId, orderId: id } } })
         const lines = account ? (await balances(tx, tenantId, id)).map(line=>({...line,condition:line.condition ?? (line.category==="CONSIDERATION" ? plan.lines[line.position]?.conditions : null)})) : []
-        const rights = (resource: "receivables" | "orderPayments") => recordActionAccess(actor, resource, id, tx, async action => tx.salesOrder.findFirst({ where: { AND: [{ tenantId, id }, source.scope({ ...actor, operation: { resource, action } })] }, select: { id: true } }))
-        const [receivableAccess, paymentAccess] = await Promise.all([rights("receivables"), rights("orderPayments")])
+        const [receivableAccess, paymentAccess] = await Promise.all([orderAccess(tx, actor, id, "receivables"), orderAccess(tx, actor, id, "orderPayments")])
         const recordAccess = { resource: "receivables" as const, id, permissions: { ...receivableAccess.permissions, ...paymentAccess.permissions } }
         const canReadPayments = !!paymentAccess.permissions["orderPayments.read"], active = order.status === "CONFIRMED"
         const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, 1000000) : 1, pageSize = 10
         const where = { tenantId, orderId: id }
-        const canCorrect = active && !!account && canReadPayments && !!paymentAccess.permissions["orderPayments.create"] && !!paymentAccess.permissions["orderPayments.cancel"]
+        const canReverse = active && !!account && canReadPayments && !!paymentAccess.permissions["orderPayments.cancel"]
+        const canCorrect = active && !!account && canReadPayments && !!paymentAccess.permissions["orderPayments.create"] &&
+          (canReverse || !!paymentAccess.permissions["orderPayments.request"])
         const payments = account && canReadPayments ? await tx.orderReceipt.findMany({ where, include: {
           reversal: true, _count: { select: { documents: true } },
           controls: { orderBy: { accountVersion: "desc" } },
@@ -164,7 +171,7 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
           ...payment, ...currentControls(controls,payment.note), originalNote:payment.note,
           controls:controls.map(({kind,value,reason,actorName,createdAt,accountVersion})=>({kind,value,reason,actorName,createdAt,accountVersion})),
           documentCount: _count.documents, replaces: replaces[0] ?? null,
-          ...correctionSummary(corrections, actor.userId, canCorrect && financialManager(actor) && !!receivableAccess.permissions["receivables.approve"]),
+          ...correctionSummary(corrections, actor.userId, canCorrect && canReverse && financialManager(actor) && !!receivableAccess.permissions["receivables.approve"]),
         }))
         const total = account && canReadPayments ? await tx.orderReceipt.count({ where }) : 0
         const paid = lines.reduce((n, l) => n.plus(l.paid), new D(0)), outstanding = active && account ? account.total.minus(paid) : new D(0)
@@ -188,7 +195,7 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
           lockedThrough: await lockedThrough(tx,tenantId), property:source.isProperty(order.snapshot),
           canAnnotate: active && !!account && canReadPayments && !!paymentAccess.permissions["orderPayments.create"],
           canReconcile: active && !!account && canReadPayments && financialManager(actor) && !!paymentAccess.permissions["orderPayments.create"] && !!receivableAccess.permissions["receivables.approve"],
-          canCorrect, canReverse: active && !!account && canReadPayments && !!paymentAccess.permissions["orderPayments.cancel"] }
+          canCorrect, canReverse }
       })
     },
     open(id: string, input: unknown) {
@@ -393,14 +400,19 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
     },
     correct(id: string, paymentId: string, input: unknown) {
       const data = correctionSchema.parse(input)
-      return run(["orderPayments.read", "orderPayments.create", "orderPayments.cancel"], true, async (tx, actor) => {
+      const reviewing = data.action === "APPROVE" || data.action === "REJECT"
+      return run(["orderPayments.read", "orderPayments.create", reviewing ? "orderPayments.cancel" :
+        { any: ["orderPayments.request", "orderPayments.cancel"] }], true, async (tx, actor) => {
         const tenantId = actor.tenantId
         const order = await find(tx, actor, id, true)
-        for (const action of ["read", "create", "cancel"] as const)
-          await find(tx, { ...actor, operation: { resource: "orderPayments", action } }, id)
-        if (data.action === "APPROVE" || data.action === "REJECT") await requireReceivablesApproval(tx, actor, id)
+        const { permissions } = await orderAccess(tx, actor, id, "orderPayments")
+        const canReverse = !!permissions["orderPayments.cancel"]
+        if (!permissions["orderPayments.read"] || !permissions["orderPayments.create"] ||
+          (!canReverse && (reviewing || !permissions["orderPayments.request"])))
+          throw new BusinessError(404, "Sales order not found.")
+        if (reviewing) await requireReceivablesApproval(tx, actor, id)
         const { event, replay } = await correctPayment(tx, { tenantId, orderId: id, paymentId }, {
-          actorId: actor.userId, actorName: await actorName(tx, actor), reviewer: financialManager(actor),
+          actorId: actor.userId, actorName: await actorName(tx, actor), reviewer: canReverse && financialManager(actor), canReverse,
         }, await today(tx, tenantId), data, order.currency, source.isProperty(order.snapshot), async () => {
           await accountForWrite(tx, tenantId, id, order.status, data.version)
         })

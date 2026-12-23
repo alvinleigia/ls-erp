@@ -76,7 +76,8 @@ export function OrderReceivables({ orderId, renderFollowUps }: { orderId: string
   const payment = action?.payment
   const pending = correcting ? payment?.pending : null
   const original = payment?.receivedOn.slice(0,10) ?? ""
-  const review = correcting && needsPaymentReview(original, effective, data?.today ?? "", payment?.documentCount ?? 0, closedPeriod, payment?.method, method)
+  const requestOnly = correcting && !data?.canReverse
+  const review = requestOnly || correcting && needsPaymentReview(original, effective, data?.today ?? "", payment?.documentCount ?? 0, closedPeriod, payment?.method, method)
   const editing = correcting || action?.kind === "record"
   const changed = payment && (effective !== original || method !== payment.method || bankName.trim() !== payment.bankName ||
     transferType !== payment.transferType || reference.trim() !== payment.reference)
@@ -177,7 +178,7 @@ export function OrderReceivables({ orderId, renderFollowUps }: { orderId: string
         </div>
       </>}
     </>}
-    <Dialog open={!!action} onOpenChange={value => { if (!value && !busy) { setAction(null); setError("") } }}><DialogContent className="max-h-[90dvh] overflow-y-auto"><DialogHeader><DialogTitle>{action?.kind === "open" ? "Open receivables" : action?.kind === "record" ? "Record payment" : correcting ? pending ? "Review correction" : "Correct payment details" : action?.kind === "refund" ? "Record refund" : "Reverse payment"}</DialogTitle><DialogDescription>{action?.kind === "open" ? "Amounts include approved order amendments and known extra charges. Review categories and dates before confirming. Categories are fixed. Authorised managers can revise outstanding due dates with a reason. Leave unknown dates blank." : action?.kind === "record" ? "Enter a payment already received in the order currency. Partial payments are supported." : correcting ? "The amount and allocations stay the same. The original entry remains in history." : action?.kind === "refund" ? "Record a full refund already paid externally." : "Remove the full payment from the balance. To change just the date, choose Correct payment details instead."}</DialogDescription></DialogHeader>
+    <Dialog open={!!action} onOpenChange={value => { if (!value && !busy) { setAction(null); setError("") } }}><DialogContent className="max-h-[90dvh] overflow-y-auto"><DialogHeader><DialogTitle>{action?.kind === "open" ? "Open receivables" : action?.kind === "record" ? "Record payment" : correcting ? pending ? "Review correction" : requestOnly ? "Request payment correction" : "Correct payment details" : action?.kind === "refund" ? "Record refund" : "Reverse payment"}</DialogTitle><DialogDescription>{action?.kind === "open" ? "Amounts include approved order amendments and known extra charges. Review categories and dates before confirming. Categories are fixed. Authorised managers can revise outstanding due dates with a reason. Leave unknown dates blank." : action?.kind === "record" ? "Enter a payment already received in the order currency. Partial payments are supported." : correcting ? "The amount and allocations stay the same. The original entry remains in history." : action?.kind === "refund" ? "Record a full refund already paid externally." : "Remove the full payment from the balance. To change just the date, choose Correct payment details instead."}</DialogDescription></DialogHeader>
       {action?.kind === "open" ? <div className="space-y-4">{data?.canApproveSchedule && sale.length>0 && <label className="flex gap-2 text-sm"><input type="checkbox" disabled={busy} checked={!!historical} onChange={e=>{setHistorical(e.target.checked?blankPlan(data.today):undefined);setDates(data.plan.lines.map(l=>l.dueOn||""))}}/>Use verified historical schedule</label>}
       {historical && data && <fieldset className="space-y-3" disabled={busy}>
         <p className="text-sm font-medium">Accepted schedule · retained for comparison</p>
@@ -242,7 +243,7 @@ export function OrderReceivables({ orderId, renderFollowUps }: { orderId: string
         {editing && method==="CASH" && data?.currency==="INR" && <p className="text-sm text-muted-foreground">Cash recorded on this order must stay below INR {data.property ? "20,000" : "2,00,000"}. Ask accounts to check other payments from this payer before saving.</p>}
         {correcting && !pending && <>
           <label className="flex gap-2 text-sm"><input type="checkbox" disabled={busy} checked={closedPeriod} onChange={e=>setClosedPeriod(e.target.checked)} />Either date falls in a closed accounting period</label>
-          {review && <p className="text-sm text-muted-foreground">Payment method changes, issued receipts, flagged periods and dates outside this month need approval from a different manager. The original payment remains active during review.</p>}
+          {review && <p className="text-sm text-muted-foreground">{requestOnly ? "All your corrections need approval from a different manager." : "Payment method changes, issued receipts, flagged periods and dates outside this month need approval from a different manager."} The original payment remains active during review.</p>}
         </>}
         {(!pending || pending.canReview) && <FormField id="payment-note" label={pending ? "Reason if rejecting" : action?.kind === "record" ? "Note (optional)" : "Reason"}><Textarea id="payment-note" maxLength={2000} value={note} disabled={busy} onChange={e => setNote(e.target.value)} /></FormField>}
       </>}

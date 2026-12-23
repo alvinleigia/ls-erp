@@ -33,7 +33,7 @@ async function fixture(page: Page, options: { limited?: boolean; draft?: boolean
   return { reads, writes, unexpected, record }
 }
 
-async function paymentsView(page: Page, mode: "manager" | "read-only" | "cancelled" = "manager", review = false) {
+async function paymentsView(page: Page, mode: "manager" | "requester" | "read-only" | "cancelled" = "manager", review = false) {
   const state = await fixture(page)
   const endpoint = "/api/sales-orders/test/receivables"
   const manager = mode === "manager", cancelled = mode === "cancelled"
@@ -52,13 +52,14 @@ async function paymentsView(page: Page, mode: "manager" | "read-only" | "cancell
     reversal: { kind: "REFUND", reason: "Returned to payer", reference: "REF-001", actorName: "Sample admin", effectiveOn: "2026-11-05" } }
   const correctionRequest = review ? { id: "proposal", actorName: "Sample requester", reason: "Verified statement", own: false, canReview: true,
     details: { receivedOn: "2026-02-10", bankName: "Sample Bank", reference: payment.reference, method: payment.method, transferType: "NEFT", closedPeriod: true } } : null
-  const items = manager ? [{ ...payment, pending: correctionRequest }, { ...payment, id: "deposit", reference: "DEMO-001", amount: "100000", note: "" }, refund] : []
+  const operator = manager || mode === "requester"
+  const items = operator ? [{ ...payment, pending: correctionRequest }, { ...payment, id: "deposit", reference: "DEMO-001", amount: "100000", note: "" }, refund] : []
   await page.route("**" + endpoint + "/follow-ups", route => route.fulfill({ json: { canCreate: false } }))
   await page.route("**/api/crm/work?collectionOrderId=test&*", route => route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 5, totalPages: 1 } }))
   await page.route("**" + endpoint + "?*", route => route.fulfill({ json: {
     account: { total: "2250000", version: 3 }, currency: "INR", today: "2026-11-05", status: cancelled ? "CANCELLED" : "CONFIRMED",
-    plan: { lines, pending }, lines, items, canReadPayments: manager, canRecord: manager, canChangeDates: manager,
-    canConfirmCharge: manager, canManageEstimates: manager, canCorrect: manager, canReverse: manager, canAnnotate: manager, canReconcile: manager, total: items.length, page: 1, pageSize: 10,
+    plan: { lines, pending }, lines, items, canReadPayments: operator, canRecord: operator, canChangeDates: manager,
+    canConfirmCharge: manager, canManageEstimates: manager, canCorrect: operator, canReverse: manager, canAnnotate: operator, canReconcile: manager, total: items.length, page: 1, pageSize: 10,
     paid: cancelled ? "0" : "250000", outstanding: cancelled ? "0" : "2000000", overdue: cancelled ? "0" : "250000",
     categoryBalances: cancelled ? [] : [
       { category: "CONSIDERATION", amount: "2000000", paid: "250000", outstanding: "1750000" },
@@ -320,6 +321,28 @@ test("incomplete confirmation requirements remain visible when switching section
   await expect(page.getByRole("button", { name: "Confirm sales order", exact: true })).toHaveCount(0)
   await page.getByRole("tab", { name: "History", exact: true }).press("Home")
   await expect(page.getByRole("tab", { name: "Overview", exact: true })).toBeFocused()
+})
+
+test("a request-only operator can propose a bank change without reversal or approval actions", async ({page})=>{
+  const { section, writes } = await paymentsView(page, "requester")
+  const submitted: { action: string }[] = []
+  await page.route("**/receivables/payments/posted/corrections", route => {
+    submitted.push(route.request().postDataJSON())
+    return route.fulfill({ json: { kind: "REQUEST" } })
+  })
+  await section.getByRole("tab", { name: "Payment history" }).click()
+  await section.getByRole("button", { name: /Actions for Payment DEMO-002/ }).click()
+  await expect(page.getByRole("menuitem", { name: /Reverse payment|Record refund|Match bank statement/ })).toHaveCount(0)
+  await page.getByRole("menuitem", { name: "Request payment correction" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("All your corrections need approval")
+  await dialog.locator("#payment-bank").fill("Correct bank")
+  await dialog.getByLabel("Reason", {exact:true}).fill("Verified bank name")
+  await expect(dialog.getByRole("button", { name: /Save correction|Approve correction/ })).toHaveCount(0)
+  await dialog.getByRole("button", { name: "Request correction" }).click()
+  await expect(section).toContainText("Correction requested")
+  expect(submitted.map(s=>s.action)).toEqual(["SUBMIT"])
+  expect(writes).toEqual([])
 })
 
 test("a mobile payment correction can predate the original without reversing the payment manually", async ({ page }) => {
