@@ -65,7 +65,10 @@ export function ContactRelated({ contactId }: { contactId: string }) {
     ...(data?.mode === "sources" ? [{ id: "documents", header: "Documents", cell: ({ row }: { row: { original: ContactRelatedRow } }) => <Button type="button" variant="outline" size="sm" onClick={() => { setSourceId(row.original.id); setPagination({ pageIndex: 0, pageSize: 10 }) }}>View documents<ArrowUpRight className="size-4" aria-hidden="true" /></Button> }] : []),
   ]
   const table = useDataTable({ getRowId: row => row.id, data: data?.items ?? [], columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data?.total ?? 0,
-    state: { pagination }, onPaginationChange: updater => setPagination(previous => { const next = typeof updater === "function" ? updater(previous) : updater; return previous.pageSize !== next.pageSize ? { ...next, pageIndex: 0 } : next }),
+    state: { pagination, columnVisibility: {
+      responsible: kind === "enquiries" || kind === "opportunities",
+      relationship: data?.mode === "sources" || (kind !== "documents" && kind !== "receipts"),
+    } }, onPaginationChange: updater => setPagination(previous => { const next = typeof updater === "function" ? updater(previous) : updater; return previous.pageSize !== next.pageSize ? { ...next, pageIndex: 0 } : next }),
   })
   return <Section title="Related records" icon={Files} description="Only records you can access are shown. Saved commercial documents use their saved customer identities. Viewing a contact does not grant access to its sales or financial records." actions={<Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => setRevision(value => value + 1)}><RefreshCw className="size-4" aria-hidden="true" />Refresh</Button>}>
     <div className="flex flex-wrap items-center gap-3">

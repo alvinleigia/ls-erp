@@ -95,7 +95,7 @@ export default function LeavesPage() {
     allowedUsers: true,
     status: true,
     sortOrder: true,
-    updatedAt: true,
+    updatedAt: false,
   }, { kind: "visibility" })
   const [pagination, setPagination] = useListState<PaginationState>("leaves", "pagination", {
     pageIndex: 0,

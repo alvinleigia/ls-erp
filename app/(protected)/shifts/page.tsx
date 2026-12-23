@@ -92,7 +92,7 @@ export default function ShiftsPage() {
     status: true,
     shift: true,
     breaks: true,
-    updatedAt: true,
+    updatedAt: false,
   }, { kind: "visibility" })
   const [pagination, setPagination] = useListState("shifts", "pagination", { pageIndex: 0, pageSize: 10 })
 

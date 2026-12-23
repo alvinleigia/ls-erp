@@ -38,7 +38,6 @@ export function SalesOrderList() {
     { accessorKey: "customerName", header: "Customer" },
     { id: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status}>{orderStatus(row.original.status)}</StatusBadge> },
     { id: "amount", header: "Consideration", cell: ({ row }) => formatDecimalCurrency(row.original.consideration, row.original.currency) },
-    { accessorKey: "revision", header: "Source revision" },
     { id: "orderedOn", header: term("salesOrders.order.singular", "Order date", "{label} date"), cell: ({ row }) => <span className="whitespace-nowrap">{formatDateOnly(row.original.orderedOn)}</span> },
   ], [term, formatDateOnly])
   const table = useDataTable({ getRowId: row => row.id, data: data.items, columns, state: { pagination }, onPaginationChange: setPagination, manualPagination: true, pageCount: Math.max(1, Math.ceil(data.total / pagination.pageSize)), getCoreRowModel: getCoreRowModel() })
@@ -52,7 +51,7 @@ export function SalesOrderList() {
         widths: { compact: 700, full: 1040 }, stackedFields: "rows",
         columns: {
           title: { placement: "title" }, customerName: { placement: "subtitle" }, status: { placement: "badge" },
-          amount: { numeric: true }, revision: { placement: "detail", numeric: true },
+          amount: { numeric: true },
         },
       }} />
     <TablePagination table={table} totalRows={data.total} loading={loading} />

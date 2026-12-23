@@ -89,7 +89,7 @@ export function WorkList({ outcome: initialOutcome, callDirection: initialDirect
     ...(showCompleted ? [{ accessorKey: "completedAt", header: "Completed", cell: ({ row }: { row: { original: CrmWorkRow } }) => row.original.completedAt ? formatDate(row.original.completedAt) : "—" }] : []),
     ...(showOutcome ? [{ accessorKey: "outcome", header: "Outcome", cell: ({ row }: { row: { original: CrmWorkRow } }) => callOutcomeLabels[row.original.outcome as keyof typeof callOutcomeLabels] || "Unclassified" }] : []),
   ], [formatDate, data?.timeZone, term, showCompleted, showOutcome])
-  const table = useDataTable({ getRowId: row => row.id, data: data?.items ?? [], columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, manualFiltering: true, rowCount: data?.total ?? 0, state: { pagination, globalFilter: q, columnVisibility: { contact: !contactId } },
+  const table = useDataTable({ getRowId: row => row.id, data: data?.items ?? [], columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, manualFiltering: true, rowCount: data?.total ?? 0, state: { pagination, globalFilter: q, columnVisibility: { contact: !contactId, owner: scope !== "mine" && due !== "reminders" } },
     onPaginationChange: updater => setPagination(previous => { const next = typeof updater === "function" ? updater(previous) : updater; return previous.pageSize !== next.pageSize ? { ...next, pageIndex: 0 } : next }),
     onGlobalFilterChange: value => { setQ(String(value)); setPagination(previous => ({ ...previous, pageIndex: 0 })) },
   })

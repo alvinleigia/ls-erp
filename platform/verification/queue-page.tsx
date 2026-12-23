@@ -19,7 +19,6 @@ type Queue = {
   policyVersion: number
   rows: {
     id: string
-    number: number
     policyVersion: number
     role: string
     submittedAt: string
@@ -152,7 +151,6 @@ export function VerificationQueuePage() {
                     <tr className="border-b text-muted-foreground">
                       <th>Customer</th>
                       <th>Participant role</th>
-                      <th>Revision</th>
                       <th>Submitted</th>
                       <th>Requirements</th>
                       <th>
@@ -165,7 +163,6 @@ export function VerificationQueuePage() {
                       <tr key={row.id} className="border-b">
                         <td className="font-medium">{row.name}</td>
                         <td>{verificationLabel(row.role)}</td>
-                        <td>{row.number}</td>
                         <td className="whitespace-nowrap">{row.submittedAt.slice(0, 10)}</td>
                         <td>
                           {row.policyVersion === data.policyVersion

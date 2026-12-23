@@ -137,7 +137,7 @@ export default function ShiftRecurringPlansPage() {
     validity: true,
     status: true,
     effectiveNow: true,
-    updatedAt: true,
+    updatedAt: false,
     actions: true,
   }, { kind: "visibility" })
   const [pagination, setPagination] = useListState<PaginationState>("shift-recurring-plans", "pagination", {

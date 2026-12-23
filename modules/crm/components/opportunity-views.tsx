@@ -106,7 +106,9 @@ function OpportunityTable({ params, revision, formatMoney, selection, pagination
     { id: "overdue", header: term("crm.activity.plural", "Overdue activities", "Overdue {label}"), cell: ({ row }) => row.original.overdueActivityCount || "—" },
     { id: "stage", header: "Stage", cell: ({ row }) => <div className="max-w-44"><StageSelect record={row.original} stages={stages} busy={busy} move={move} /></div> },
   ], [formatDate, formatMoney, stages, busy, move, term])
-  const table = useDataTable({ getRowId: row => row.id, data: data?.items ?? [], columns: mayAssign && selection.enabled ? [assignmentSelectionColumn<CrmOpportunityRow>(selection, row => ({ id: row.id, version: row.version, label: row.title }), loading || busy || !current), ...columns] : columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data?.total ?? 0, state: { pagination },
+  const table = useDataTable({ getRowId: row => row.id, data: data?.items ?? [], columns: mayAssign && selection.enabled ? [assignmentSelectionColumn<CrmOpportunityRow>(selection, row => ({ id: row.id, version: row.version, label: row.title }), loading || busy || !current), ...columns] : columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data?.total ?? 0, state: { pagination, columnVisibility: {
+      lostReasonName: data?.items.some(row => row.stage.kind === "LOST" || !!row.lostReasonName) ?? false,
+    } },
     onPaginationChange: updater => setPagination(previous => { const next = typeof updater === "function" ? updater(previous) : updater; return next.pageSize !== previous.pageSize ? { ...next, pageIndex: 0 } : next }),
   })
   return <div className="space-y-4">

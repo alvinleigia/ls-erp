@@ -33,7 +33,6 @@ export function ActivityPlanList() {
   const columns = React.useMemo<ColumnDef<ActivityPlanRow>[]>(() => [
     { accessorKey: "name", header: "Plan", cell: ({ row }) => <Link className="underline" href={`/crm/activity-plans/${row.original.id}`}>{row.original.name}</Link> },
     { id: "steps", header: term("crm.activity.plural", "Activities"), cell: ({ row }) => row.original.steps.length },
-    { accessorKey: "version", header: "Version" },
     { id: "apply", header: "Action", cell: ({ row }) => !row.original.archived && <Link className="underline" href={`/crm/activity-plans/apply?planId=${row.original.id}`}>Apply plan</Link> },
   ], [term])
   const table = useDataTable({ data: items, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, manualFiltering: true, rowCount: total, state: { pagination, globalFilter: q }, onPaginationChange: updater => setPagination(previous => { const next = typeof updater === "function" ? updater(previous) : updater; return next.pageSize !== previous.pageSize ? { ...next, pageIndex: 0 } : next }), onGlobalFilterChange: value => { setQ(String(value)); setPagination(previous => ({ ...previous, pageIndex: 0 })) } })

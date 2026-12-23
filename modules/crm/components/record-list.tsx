@@ -132,7 +132,9 @@ export function RecordList({ kind, enquiryId, accountId, extensionReferences, he
   const table = useDataTable({
     getRowId: row => row.id,
     data: items, columns: mayAssign && selection.enabled ? [assignmentSelectionColumn<Row>(selection, row => row.version ? { id: row.id, version: row.version, label: row.title || "Enquiry" } : null, loading), ...columns] : columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, manualFiltering: true,
-    rowCount: total, state: { pagination, globalFilter: search },
+    rowCount: total, state: { pagination, globalFilter: search, columnVisibility: {
+      lostReasonName: items.some(row => row.status === "CLOSED" || !!row.lostReasonName),
+    } },
     onPaginationChange: updater => setPagination(previous => {
       const next = typeof updater === "function" ? updater(previous) : updater
       return next.pageSize !== previous.pageSize ? { ...next, pageIndex: 0 } : next

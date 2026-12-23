@@ -146,11 +146,6 @@ export default function AuditLogsReportPage() {
         ),
       },
       {
-        id: "requestId",
-        header: "Request ID",
-        accessorFn: (row) => row.requestId ?? "-",
-      },
-      {
         id: "actions",
         header: "",
         cell: ({ row }) => (

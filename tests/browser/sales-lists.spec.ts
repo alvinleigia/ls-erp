@@ -71,7 +71,7 @@ test("order references and status words stay together in full, compact and stack
   for (const width of [1108, 1040, 700, 390, 280]) {
     await panel.evaluate((el, px) => { el.style.boxSizing = "content-box"; el.style.width = px + "px" }, width)
     await expect(panel.getByRole(width < 700 ? "list" : "table")).toBeVisible()
-    await expect(panel.getByRole("columnheader", { name: "Source revision" })).toHaveCount(width >= 1040 ? 1 : 0)
+    await expect(panel.getByRole("columnheader", { name: "Source revision" })).toHaveCount(0)
     await expect(panel.getByText("Created", { exact: true })).toHaveCount(0)
     await expect(panel.getByText(/11-12-2026/)).toHaveCount(0)
     await expect(panel.getByText("10-12-2026", { exact: true })).toBeVisible()
@@ -89,23 +89,23 @@ test("order references and status words stay together in full, compact and stack
   }
 })
 
-test("orders preserve amounts, status, customer and revision across layouts", async ({ page }) => {
+test("orders preserve amounts, status, customer and order date across layouts", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 850 })
   const { queries, writes } = await preview(page, "/sales-orders")
   const table = page.getByRole("table", { name: /Sales orders/i })
   await expect(table.getByText("INR 1,250,000.00")).toBeVisible()
   await expect(table.getByText("JPY 74,000", { exact: true })).toBeVisible()
-  await expect(table.getByRole("columnheader", { name: "Source revision" })).toBeVisible()
+  await expect(table.getByRole("columnheader", { name: "Source revision" })).toHaveCount(0)
   await capture(page, "orders-desktop")
   await page.setViewportSize({ width: 840, height: 900 })
-  await table.getByRole("button", { name: /Show details for SO-000021/ }).click()
-  await expect(table.getByText("Source revision")).toBeVisible()
+  await expect(table.getByRole("button", { name: /Show details for SO-000021/ })).toHaveCount(0)
+  await expect(table.getByText("Source revision")).toHaveCount(0)
   await expect(table.getByText("10-12-2026", { exact: true })).toHaveCSS("white-space", "nowrap")
   await capture(page, "orders-tablet")
   await page.setViewportSize({ width: 360, height: 850 })
   const cards = page.getByRole("list", { name: /Sales orders/i })
-  await expect(cards.getByText("Source revision")).toBeVisible()
-  await expect(cards.getByText("9", { exact: true })).toBeVisible()
+  await expect(cards.getByText("Source revision")).toHaveCount(0)
+  await expect(cards.getByText("9", { exact: true })).toHaveCount(0)
   await expect(cards.getByText("10-12-2026", { exact: true })).toBeVisible()
   await expect(cards.getByText("Alex Taylor")).toBeVisible()
   await expect(cards.getByText("Not recorded", { exact: true }).first()).toBeVisible()
@@ -123,10 +123,10 @@ test("orders preserve amounts, status, customer and revision across layouts", as
   expect(writes).toEqual([])
 })
 
-test("order details do not transfer between pages and search starts on page one", async ({ page }) => {
+test("order pagination works without revision details and search starts on page one", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 })
   const { queries, writes } = await preview(page, "/sales-orders", "pages")
-  await page.getByRole("button", { name: /Show details for SO-1 ·/ }).click()
+  await expect(page.getByRole("button", { name: /Show details for SO-1 ·/ })).toHaveCount(0)
   await page.getByRole("button", { name: "Next page" }).click()
   await expect(page.getByRole("link", { name: "Order 21" })).toBeVisible()
   await expect(page.getByText("Source revision")).toHaveCount(0)
@@ -136,16 +136,17 @@ test("order details do not transfer between pages and search starts on page one"
   expect(writes).toEqual([])
 })
 
-test("quotation versions and amounts stay visible on phones", async ({ page }) => {
+test("quotation lists show amounts without version metadata", async ({ page }) => {
   await page.setViewportSize({ width: 1360, height: 840 })
   const { writes } = await preview(page, "/crm/quotations")
   const table = page.getByRole("table", { name: "Quotations" })
   await expect(table.getByText("INR 1,250,000.00")).toBeVisible()
   await expect(table.getByRole("columnheader", { name: "Consideration" })).toHaveCSS("text-align", "right")
+  await expect(table.getByRole("columnheader", { name: "Version" })).toHaveCount(0)
   await capture(page, "quotations-desktop")
   await page.setViewportSize({ width: 320, height: 800 })
   const cards = page.getByRole("list", { name: "Quotations" })
-  await expect(cards.getByText("9", { exact: true })).toBeVisible()
+  await expect(cards.getByText("9", { exact: true })).toHaveCount(0)
   await expect(cards.getByText("INR 1,250,000.00")).toBeVisible()
   await expect(cards.getByRole("link", { name: quotes[0].title })).toHaveAttribute("href", "/crm/quotations/garden")
   await capture(page, "quotations-mobile")

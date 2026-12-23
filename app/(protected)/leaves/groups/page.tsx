@@ -80,7 +80,7 @@ export default function LeaveGroupsPage() {
     status: true,
     leaves: true,
     staff: true,
-    updatedAt: true,
+    updatedAt: false,
   }, { kind: "visibility" })
   const [pagination, setPagination] = useListState<PaginationState>("leave-groups", "pagination", { pageIndex: 0, pageSize: 10 })
 

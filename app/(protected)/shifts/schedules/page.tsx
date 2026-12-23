@@ -135,7 +135,7 @@ export default function ShiftSchedulesPage() {
     startDate: true,
     weekOff: true,
     blocks: true,
-    updatedAt: true,
+    updatedAt: false,
   }, { kind: "visibility" })
   const [pagination, setPagination] = useListState<PaginationState>("shift-schedules", "pagination", {
     pageIndex: 0,

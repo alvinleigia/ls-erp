@@ -105,7 +105,9 @@ for (const [kind, name] of [["enquiries", "Enquiries"], ["opportunities", "Oppor
   })
 
   test(name + " remove old row links as soon as the page changes", async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
     await openList(page, kind, "pages")
+    await expect(page.getByRole("columnheader", { name: "Lost reason" })).toHaveCount(0)
     // Inspect immediately after React commits the page change. A normal
     // retrying locator could miss the stale links during the request debounce.
     const previousLinkVisible = await page.getByRole("button", { name: "Next page" }).evaluate(async button => {

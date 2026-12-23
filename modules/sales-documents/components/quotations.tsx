@@ -74,7 +74,7 @@ export function QuotationList({ opportunityId, all = false }: { opportunityId?: 
       { accessorKey: "instalmentLabel", header: "Instalment" },
       { id: "plannedOn", header: "Planned date", cell: ({ row }: { row: { original: Item } }) => <span className="whitespace-nowrap">{row.original.plannedOn ? formatDateOnly(row.original.plannedOn) : "Undated"}</span> },
       { id: "plannedAmount", header: "Planned amount", cell: ({ row }: { row: { original: Item } }) => formatDecimalCurrency(row.original.plannedAmount || "0", row.original.currency || "USD", settings) },
-    ] : [{ accessorKey: "version", header: "Version" }]),
+    ] : []),
     ...(!template && !instalments ? [{ id: "amount", header: "Consideration", cell: ({ row }: { row: { original: Item } }) => formatDecimalCurrency(row.original.consideration || "0", row.original.currency || "USD", settings) }] : []),
   ], [template, settings, term, instalments, formatDateOnly])
   const table = useDataTable({ getRowId: row => row.id, data: data.items, columns, state: { pagination: query }, onPaginationChange: update => setQuery(previous => { const next = typeof update === "function" ? update(previous) : update; return next.pageSize !== previous.pageSize ? { ...next, pageIndex: 0 } : next }), manualPagination: true, pageCount: Math.max(1, Math.ceil(data.total / query.pageSize)), getCoreRowModel: getCoreRowModel() })
@@ -90,7 +90,7 @@ export function QuotationList({ opportunityId, all = false }: { opportunityId?: 
         label: title, rowLabel: row => row.name || row.title || row.id, stackedFields: "rows",
         columns: {
           title: { placement: "title" }, instalmentLabel: { placement: "subtitle" },
-          version: { numeric: true }, amount: { numeric: true }, plannedAmount: { numeric: true },
+          amount: { numeric: true }, plannedAmount: { numeric: true },
         },
       }} />
     <TablePagination table={table} totalRows={data.total} loading={loading} />
