@@ -32,7 +32,8 @@ export function SalesOrderList() {
     return () => clearTimeout(timer)
   }), [pagination, q, status, refresh])
   const columns = useMemo<ColumnDef<OrderRow>[]>(() => [
-    { id: "reference", header: "Reference", cell: ({ row }) => row.original.reference || "Not recorded" },
+    { id: "reference", header: "Reference", cell: ({ row }) => row.original.reference
+      ? <span className="whitespace-nowrap">{row.original.reference}</span> : "Not recorded" },
     { id: "title", header: term("salesOrders.order.singular", "Sales order"), cell: ({ row }) => <Link className="font-medium underline" href={`/sales-orders/${row.original.id}`}>{row.original.title}</Link> },
     { accessorKey: "customerName", header: "Customer" },
     { id: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status}>{orderStatus(row.original.status)}</StatusBadge> },

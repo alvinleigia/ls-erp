@@ -58,6 +58,16 @@ async function capture(page: Page, name: string) {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
     [...document.querySelectorAll("main table, main ul")].every(el => el.parentElement!.scrollWidth <= el.parentElement!.clientWidth + 1)
   )).toBe(true)
+  // Multi-word statuses may wrap between words, including when two badges share a cell.
+  const splitWords = await page.locator("main [data-tone]").evaluateAll(badges => {
+    const range = document.createRange()
+    return badges.flatMap(badge => Array.from(badge.textContent.matchAll(/\S+/g), word => {
+      range.setStart(badge.firstChild!, word.index)
+      range.setEnd(badge.firstChild!, word.index + word[0].length)
+      return range.getClientRects().length > 1 ? word[0] : ""
+    }).filter(Boolean))
+  })
+  expect(splitWords).toEqual([])
   await page.locator("main").screenshot({ path: test.info().outputPath(name + ".png"), animations: "disabled" })
 }
 

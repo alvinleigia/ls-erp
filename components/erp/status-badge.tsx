@@ -43,7 +43,8 @@ export function statusColor(status: string, surface: "chart" | "calendar" = "cha
 export function StatusBadge({ status, tone = statusTones.get(status ?? "") ?? "neutral", children }: {
   status?: string | null; tone?: Tone; children: ReactNode
 }) {
-  return <span data-tone={tone} className={cn("inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-xs font-medium [overflow-wrap:anywhere]", tones[tone])}>
+  // Size table columns to whole words. Only split a token if the container itself is narrower.
+  return <span data-tone={tone} className={cn("inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-xs font-medium wrap-break-word", tones[tone])}>
     {children}
   </span>
 }

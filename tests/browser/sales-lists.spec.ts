@@ -58,6 +58,34 @@ async function capture(page: Page, name: string) {
   await page.locator("main").screenshot({ path: test.info().outputPath(name + ".png"), animations: "disabled" })
 }
 
+test("order references and status words stay together in full, compact and stacked layouts", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 850 })
+  await preview(page, "/sales-orders")
+  const panel = page.locator("main .erp-card[aria-busy]")
+  const badge = panel.getByText("Confirmed", { exact: true })
+  await expect(badge).toBeVisible()
+  await page.getByLabel("Search orders").fill("Garden")
+  await expect(panel.getByText("Draft", { exact: true })).toHaveCount(0)
+  // Exercise the minimum column widths even with the preview host's narrower font.
+  await page.addStyleTag({ content: "html { font-size: 18px } body { font-family: system-ui, sans-serif }" })
+  for (const width of [1108, 1040, 700, 390, 280]) {
+    await panel.evaluate((el, px) => { el.style.boxSizing = "content-box"; el.style.width = px + "px" }, width)
+    await expect(panel.getByRole(width < 700 ? "list" : "table")).toBeVisible()
+    await expect(panel.getByRole("columnheader", { name: "Source revision" })).toHaveCount(width >= 1040 ? 1 : 0)
+    for (const label of [badge, panel.getByText("SO-000021", { exact: true })]) {
+      const lines = await label.evaluate(el => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        return new Set(Array.from(range.getClientRects(), r => Math.round(r.top))).size
+      })
+      expect(lines, `single line at ${width}px`).toBe(1)
+    }
+    expect(await panel.evaluate(el => [...el.querySelectorAll("table, td, li, [data-tone]")].every(child =>
+      child.scrollWidth <= child.clientWidth + 1 && child.getBoundingClientRect().right <= el.getBoundingClientRect().right + 1
+    ))).toBe(true)
+  }
+})
+
 test("orders preserve amounts, status, customer and revision across layouts", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 850 })
   const { queries, writes } = await preview(page, "/sales-orders")
