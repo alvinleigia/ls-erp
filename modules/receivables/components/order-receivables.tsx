@@ -8,7 +8,7 @@ import { categoryLabels, type CategoryBalance, type ReceivableCategory } from "@
 import { CategorySummary, ChargeCategory } from "./categories"
 import { SectionTabs } from "@/components/erp/section-tabs"
 import { useListState } from "@/components/erp/list-navigation"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { CheckCircle2, Wallet, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -25,7 +25,7 @@ import { formatDecimalCurrency } from "@/lib/formatting"
 import { needsPaymentReview,paymentMethodLabels as methods,transferTypeLabels,paymentMethodLabel } from '../payment-details'
 import { PaymentSchedule, type ScheduleLine as Line, type DateChange } from "./schedule"
 type ActionKind = "open" | "record" | "reverse" | "refund" | "correct"
-type Result = { lockedThrough?: string | null; property?: boolean; canAnnotate?: boolean; canReconcile?: boolean; canCorrect?: boolean; canApproveSchedule:boolean; revisions: RevisionContext | null; estimates: Estimate[]; canManageEstimates: boolean; dateHistory: DateChange[]; canChangeDates: boolean; account: { total: string; version: number } | null; currency: string; status: string; today: string; chargeConfirmations?: ChargeConfirmation[]; canConfirmCharge?: boolean; plan: ReceivablePlan; categoryBalances: CategoryBalance[]; lines: Line[]; paid: string; outstanding: string; overdue: string; items: Payment[]; total: number; page: number; pageSize: number; canOpen: boolean; canRecord: boolean; canReverse: boolean; canReadPayments: boolean }
+type Result = { paymentView: "active" | "all"; historicalCount: number; lockedThrough?: string | null; property?: boolean; canAnnotate?: boolean; canReconcile?: boolean; canCorrect?: boolean; canApproveSchedule:boolean; revisions: RevisionContext | null; estimates: Estimate[]; canManageEstimates: boolean; dateHistory: DateChange[]; canChangeDates: boolean; account: { total: string; version: number } | null; currency: string; status: string; today: string; chargeConfirmations?: ChargeConfirmation[]; canConfirmCharge?: boolean; plan: ReceivablePlan; categoryBalances: CategoryBalance[]; lines: Line[]; paid: string; outstanding: string; overdue: string; items: Payment[]; total: number; page: number; pageSize: number; canOpen: boolean; canRecord: boolean; canReverse: boolean; canReadPayments: boolean }
 // Quotation amounts are positive decimal strings with at most four fractional digits.
 function scheduleSum(lines: ReceivablePlan["lines"]) {
   const scaled = lines.reduce((sum, { amount }) => {
@@ -42,6 +42,8 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 export function OrderReceivables({ orderId, renderFollowUps }: { orderId: string; renderFollowUps?: (version: number, expectedOn?: string) => React.ReactNode }) {
   const endpoint = `/api/sales-orders/${orderId}/receivables`, { formatDateOnly } = useDateFormatter()
   const [data, setData] = useState<Result>(), [page, setPage] = useListState("order-receivables", "page", 1), [error, setError] = useState(""), [busy, setBusy] = useState(false)
+  const [showHistory, setShowHistory] = useListState("order-receivables", "showHistory", false, { resetPages: true })
+  const paymentView = showHistory ? "all" : "active"
   const [control,setControl] = useState<ControlAction>()
   const [action, setAction] = useState<{ kind: ActionKind; payment?: Payment; key: string; version: number } | null>(null)
   const [dates, setDates] = useState<string[]>([]), [amount, setAmount] = useState(""), [effective, setEffective] = useState(""), [method, setMethod] = useState("BANK_TRANSFER"), [reference, setReference] = useState(""), [note, setNote] = useState(""), [closedPeriod, setClosedPeriod] = useState(false)
@@ -52,7 +54,14 @@ export function OrderReceivables({ orderId, renderFollowUps }: { orderId: string
   const [notice, setNotice] = useState("")
   const sale = data?.plan.lines.filter(l=>l.category==="CONSIDERATION") ?? []
   const availableCategories = (data?.categoryBalances ?? []).filter(row => row.category !== "UNCLASSIFIED" && row.outstanding !== "0")
-  const load = useCallback(async (signal?: AbortSignal) => { const result = await request<Result>(`${endpoint}?page=${page}`, { signal }); if (!signal?.aborted) setData(result) }, [endpoint, page])
+  const latestRead = useRef(0)
+  const load = useCallback(async (signal?: AbortSignal) => {
+    const read = ++latestRead.current
+    const result = await request<Result>(`${endpoint}?page=${page}&payments=${paymentView}`, { signal })
+    if (signal?.aborted || read !== latestRead.current) return
+    setData(result)
+    if (result.page !== page) setPage(result.page)
+  }, [endpoint, page, paymentView, setPage])
   useEffect(() => startRequest(signal => {
     load(signal).catch(e => { if (!signal.aborted) { setData(undefined); setError(e.message) } });
   }), [load])
@@ -167,9 +176,19 @@ export function OrderReceivables({ orderId, renderFollowUps }: { orderId: string
                 today={data.today} cancelled={data.status === "CANCELLED"} onSaved={load} />
             </> },
             ...(data.canReadPayments ? [{ value: "payments", label: "Payment history", content: <div className="space-y-3">
-              <PaymentHistory payments={data.items} canAnnotate={data.canAnnotate} canReconcile={data.canReconcile} lockedThrough={data.lockedThrough}
+              {(data.historicalCount > 0 || showHistory) && <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
+                {showHistory && <p className="mr-auto text-sm text-muted-foreground">Corrected originals and refunds are excluded from net received.</p>}
+                <label className="inline-flex cursor-pointer items-center gap-2 py-1 text-sm font-medium">
+                  <input type="checkbox" className="size-4 accent-primary" checked={showHistory} disabled={busy}
+                    onChange={event => setShowHistory(event.target.checked)} />
+                  Show historical entries ({data.historicalCount})
+                </label>
+              </div>}
+              {data.paymentView !== paymentView ? <p role="status" className="text-sm text-muted-foreground">Loading payments...</p> : <>
+              <PaymentHistory payments={data.items} hasHistory={data.historicalCount > 0} canAnnotate={data.canAnnotate} canReconcile={data.canReconcile} lockedThrough={data.lockedThrough}
                 onControl={(kind,payment)=>{setError("");setNotice("");setControl({kind,payment,key:crypto.randomUUID(),version:data.account!.version})}} canCorrect={data.canCorrect} canReverse={data.canReverse} onAction={open} money={money} />
               <Pagination {...data} onPageChange={setPage} label="Payments pagination" />
+              </>}
             </div> }] : []),
             ...(renderFollowUps ? [{ value: "followups", label: "Collection follow-ups", content: <>
               {renderFollowUps(data.account.version, data.lines.flatMap(line => line.expectedOn && line.outstanding !== "0" ? [line.expectedOn.slice(0, 10)] : []).sort()[0])}

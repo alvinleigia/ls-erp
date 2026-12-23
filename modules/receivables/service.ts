@@ -148,7 +148,7 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
         return readAttributionChoices(tx,actor.tenantId,source.attributionSources(actor,orderIds),selection,query.page,query.pageSize)
       })
     },
-    get(id: string, requestedPage = 1) {
+    get(id: string, requestedPage = 1, paymentView: "active" | "all" = "all") {
       return run("receivables.read", false, async (tx, actor) => {
         const order = await find(tx, actor, id), tenantId = actor.tenantId, plan = source.plan(order.snapshot), currentDay = await today(tx, tenantId)
         const account = await tx.orderReceivable.findUnique({ where: { tenantId_orderId: { tenantId, orderId: id } } })
@@ -156,12 +156,21 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
         const [receivableAccess, paymentAccess] = await Promise.all([orderAccess(tx, actor, id, "receivables"), orderAccess(tx, actor, id, "orderPayments")])
         const recordAccess = { resource: "receivables" as const, id, permissions: { ...receivableAccess.permissions, ...paymentAccess.permissions } }
         const canReadPayments = !!paymentAccess.permissions["orderPayments.read"], active = order.status === "CONFIRMED"
-        const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, 1000000) : 1, pageSize = 10
+        const requested = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, 1000000) : 1, pageSize = 10
         const where = { tenantId, orderId: id }
         const canReverse = active && !!account && canReadPayments && !!paymentAccess.permissions["orderPayments.cancel"]
         const canCorrect = active && !!account && canReadPayments && !!paymentAccess.permissions["orderPayments.create"] &&
           (canReverse || !!paymentAccess.permissions["orderPayments.request"])
-        const payments = account && canReadPayments ? await tx.orderReceipt.findMany({ where, include: {
+        // Count and page the same view. Balance calculations always use the full ledger.
+        const counts = account && canReadPayments ? await tx.orderReceipt.groupBy({
+          by: ["status"], where, _count: true,
+        }) : []
+        const posted = counts.find(row => row.status === "POSTED")?._count ?? 0
+        const historicalCount = counts.reduce((sum, row) => sum + row._count, 0) - posted
+        const total = paymentView === "active" ? posted : posted + historicalCount
+        const page = Math.min(requested, Math.max(1, Math.ceil(total / pageSize)))
+        const paymentWhere = paymentView === "active" ? { ...where, status: "POSTED" as const } : where
+        const payments = total ? await tx.orderReceipt.findMany({ where: paymentWhere, include: {
           reversal: true, _count: { select: { documents: true } },
           controls: { orderBy: { accountVersion: "desc" } },
           corrections: { orderBy: { accountVersion: "desc" } },
@@ -173,7 +182,6 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
           documentCount: _count.documents, replaces: replaces[0] ?? null,
           ...correctionSummary(corrections, actor.userId, canCorrect && canReverse && financialManager(actor) && !!receivableAccess.permissions["receivables.approve"]),
         }))
-        const total = account && canReadPayments ? await tx.orderReceipt.count({ where }) : 0
         const paid = lines.reduce((n, l) => n.plus(l.paid), new D(0)), outstanding = active && account ? account.total.minus(paid) : new D(0)
         const overdue = active ? lines.filter(l => l.dueOn && iso(l.dueOn)! < currentDay).reduce((n, l) => n.plus(l.outstanding), new D(0)) : new D(0)
         plan.pending = pendingExtras(plan, account?.provisional)
@@ -188,7 +196,7 @@ export function createReceivableService(db: PrismaClient, identity: Pick<Busines
           select: { lineId: true, kind: true, previousOn: true, newOn: true, actorName: true, createdAt: true, reason: true, accountVersion: true },
         }) : []
         const revisions = mayManageDates && account ? await revisionContext(tx, actor, id, account.version) : null
-        return { account, revisions, canApproveSchedule: active && mayManageDates && !!receivableAccess.permissions["receivables.approve"], estimates, canManageEstimates: active && mayManageDates, dateHistory, canChangeDates: active && !!account && mayManageDates, categoryBalances: active ? categoryBalances(lines) : [], currency: order.currency, status: order.status, today: currentDay, plan, chargeConfirmations, lines, paid, outstanding, overdue, items, total, page, pageSize, canReadPayments, recordAccess,
+        return { account, revisions, canApproveSchedule: active && mayManageDates && !!receivableAccess.permissions["receivables.approve"], estimates, canManageEstimates: active && mayManageDates, dateHistory, canChangeDates: active && !!account && mayManageDates, categoryBalances: active ? categoryBalances(lines) : [], currency: order.currency, status: order.status, today: currentDay, plan, chargeConfirmations, lines, paid, outstanding, overdue, items, total, historicalCount, paymentView, page, pageSize, canReadPayments, recordAccess,
           canConfirmCharge: active && !!account && !!receivableAccess.permissions["receivables.create"],
           canOpen: active && !account && !plan.blocked && !!receivableAccess.permissions["receivables.create"],
           canRecord: active && !!account && outstanding.gt(0) && canReadPayments && !!paymentAccess.permissions["orderPayments.create"],

@@ -3,6 +3,7 @@ import { controlLabels, type Control } from "./payment-controls"
 
 
 import { useState } from "react"
+import { History } from "lucide-react"
 import { RecordPanel } from "@/components/erp/record-detail"
 import { StatusBadge } from "@/components/erp/status-badge"
 import { useDateFormatter } from "@/hooks/use-date-formatter"
@@ -22,8 +23,9 @@ export type Payment = {
   history?: { kind: string; actorName: string; createdAt: string; reason: string }[]
    id: string; amount: string; receivedOn: string; method: string; reference: string; bankName:string;transferType:string;note: string; status: string; actorName: string; createdAt: string; reversal: { kind: string; reason: string; reference: string; effectiveOn: string; actorName: string } | null }
 
-export function PaymentHistory({ payments, canReverse, canCorrect, canAnnotate, canReconcile, lockedThrough, onControl, onAction, money }: {
+export function PaymentHistory({ payments, hasHistory, canReverse, canCorrect, canAnnotate, canReconcile, lockedThrough, onControl, onAction, money }: {
   payments: Payment[]
+  hasHistory: boolean
   canReverse: boolean
   canCorrect?: boolean
   canAnnotate?: boolean
@@ -41,7 +43,7 @@ export function PaymentHistory({ payments, canReverse, canCorrect, canAnnotate, 
   const label = (payment: Payment) => `Payment ${payment.reference || payment.id} · ${date(payment)} · ${money(payment.amount)}`
   const locked = (payment: Payment) => !!lockedThrough && payment.receivedOn.slice(0,10) <= lockedThrough
   return <>
-    <PaymentTable rows={payments} rowId={payment => payment.id} emptyMessage="No payments recorded."
+    <PaymentTable rows={payments} rowId={payment => payment.id} emptyMessage={hasHistory ? "No active payments. Select Show historical entries to see earlier payments." : "No payments recorded."}
       responsive={{
         label: "Payment history", rowLabel: label,
         columns: {
@@ -84,7 +86,12 @@ export function PaymentHistory({ payments, canReverse, canCorrect, canAnnotate, 
       }}
       columns={[
         { id: "receivedOn", header: "Payment date", cell: ({ row }) => date(row.original) },
-        { id: "reference", header: "Reference", cell: ({ row }) => <span className="font-medium">{row.original.reference || "No reference"}</span> },
+        { id: "reference", header: "Reference", cell: ({ row: { original: payment } }) => <span className="flex min-w-0 flex-col gap-1">
+          <span className="font-medium">{payment.reference || "No reference"}</span>
+          {payment.replaces && <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground">
+            <History className="size-3.5 shrink-0" aria-hidden="true" />Correction history
+          </span>}
+        </span> },
         { id: "method", header: "Method", cell: ({ row }) => paymentMethodLabel(row.original.method, row.original.transferType) },
         { id: "bank", header: "Payer bank", cell: ({ row }) => row.original.bankName || "—" },
         { id: "amount", header: "Amount", cell: ({ row }) => <strong>{money(row.original.amount)}</strong> },

@@ -53,10 +53,17 @@ async function paymentsView(page: Page, mode: "manager" | "requester" | "read-on
   const correctionRequest = review ? { id: "proposal", actorName: "Sample requester", reason: "Verified statement", own: false, canReview: true,
     details: { receivedOn: "2026-02-10", bankName: "Sample Bank", reference: payment.reference, method: payment.method, transferType: "NEFT", closedPeriod: true } } : null
   const operator = manager || mode === "requester"
-  const items = operator ? [{ ...payment, pending: correctionRequest }, { ...payment, id: "deposit", reference: "DEMO-001", amount: "100000", note: "" }, refund] : []
+  const original = { ...payment, id: "previous", receivedOn: "2026-11-01", status: "REVERSED",
+    reversal: { ...refund.reversal, kind: "CORRECTION", reason: "Date corrected" } }
+  const active = operator ? [{ ...payment, pending: correctionRequest, replaces: { original, reason: "Date corrected" } },
+    { ...payment, id: "deposit", reference: "DEMO-001", amount: "100000", note: "" }] : []
   await page.route("**" + endpoint + "/follow-ups", route => route.fulfill({ json: { canCreate: false } }))
   await page.route("**/api/crm/work?collectionOrderId=test&*", route => route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 5, totalPages: 1 } }))
-  await page.route("**" + endpoint + "?*", route => route.fulfill({ json: {
+  await page.route("**" + endpoint + "?*", route => {
+    const paymentView = new URL(route.request().url()).searchParams.get("payments")
+    const items = operator && paymentView === "all" ? [...active, original, refund] : active
+    return route.fulfill({ json: {
+    paymentView, historicalCount: operator ? 2 : 0,
     account: { total: "2250000", version: 3 }, currency: "INR", today: "2026-11-05", status: cancelled ? "CANCELLED" : "CONFIRMED",
     plan: { lines, pending }, lines, items, canReadPayments: operator, canRecord: operator, canChangeDates: manager,
     canConfirmCharge: manager, canManageEstimates: manager, canCorrect: operator, canReverse: manager, canAnnotate: operator, canReconcile: manager, total: items.length, page: 1, pageSize: 10,
@@ -65,7 +72,8 @@ async function paymentsView(page: Page, mode: "manager" | "requester" | "read-on
       { category: "CONSIDERATION", amount: "2000000", paid: "250000", outstanding: "1750000" },
       { category: "ADDITIONAL", amount: "250000", paid: "0", outstanding: "250000" },
     ],
-  } }))
+    } })
+  })
   await page.goto("/sales-orders/test")
   await page.getByRole("tab", { name: "Payments", exact: true }).click()
   const section = page.getByRole("region", { name: "Receivables", exact: true })
@@ -132,10 +140,21 @@ test("responsive payment schedule, charge review and history retain permitted ac
   await expect(section.getByRole("list", { name: "Payment history" })).toBeVisible()
   await expect(section.getByText("Partial payment against allotment")).toBeVisible()
   await section.screenshot({ path: test.info().outputPath("history-mobile.png"), animations: "disabled" })
+  const history = section.getByRole("checkbox", { name: /Show historical entries/ })
+  await expect(history).not.toBeChecked()
+  await expect(section.getByText("DEMO-000", { exact: true })).toHaveCount(0)
+  await expect(section.getByText("DEMO-002", { exact: true })).toHaveCount(1)
+  await expect(section.getByText("Correction history", { exact: true })).toBeVisible()
+  await history.check()
+  await expect(section.getByText("DEMO-002", { exact: true })).toHaveCount(2)
+  await expect(section.getByText("Corrected", { exact: true })).toBeVisible()
   await section.getByRole("button", { name: /Actions for Payment DEMO-000/ }).click()
   await expect(page.getByRole("menuitem", { name: "Receipt documents" })).toBeVisible()
   await expect(page.getByRole("menuitem", { name: "Reverse payment" })).toHaveCount(0)
   await page.keyboard.press("Escape")
+  await history.uncheck()
+  await expect(section.getByText("DEMO-002", { exact: true })).toHaveCount(1)
+  await expect(section.getByText("DEMO-000", { exact: true })).toHaveCount(0)
   const actions = section.getByRole("button", { name: /Actions for Payment DEMO-002/ })
   await actions.click()
   await page.getByRole("menuitem", { name: "Reverse payment" }).click()
@@ -186,7 +205,7 @@ async function paymentForm(page: Page, scenario: "success" | "rejected" | "refre
     }
     const paid = posted ? "100" : "0", outstanding = posted ? "900" : "1000"
     return route.fulfill({ json: {
-      account: { total: "1000", version: posted ? 2 : 1 }, currency: "INR", today: "2026-11-05", status: "CONFIRMED",
+      paymentView: "active", historicalCount: 0, account: { total: "1000", version: posted ? 2 : 1 }, currency: "INR", today: "2026-11-05", status: "CONFIRMED",
       plan: { lines: [line] }, lines: [{ ...line, paid, outstanding }], items: [], canRecord: true,
       paid, outstanding, overdue: outstanding, categoryBalances: [{ category: line.category, amount: line.amount, paid, outstanding }],
     } })

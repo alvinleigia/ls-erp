@@ -53,6 +53,10 @@ Enter a reason for each change. Date history shows the previous and new dates, u
 
 For example, if the developer confirms four historical payments against the sale price, enter each payment once under **Sale consideration**. Payment count can differ from instalment count. Check that the consideration balance reaches zero and other charges are unaffected.
 
+## Viewing payment history
+
+Payment history opens with posted payments, including any awaiting correction. Expand a row marked **Correction history** to see the previous details and reason. Select **Show historical entries** to include replaced, reversed and refunded entries and their original receipt documents. The count beside the checkbox is the number of historical entries across all pages. Switching views resets pagination to the first page and leaves all balances unchanged.
+
 ## Correcting a posted payment
 
 Open **Payments > Payment history > Actions** on the affected row. Check the bank evidence first.
