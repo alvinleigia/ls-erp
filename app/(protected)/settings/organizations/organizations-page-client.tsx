@@ -456,6 +456,7 @@ export default function OrganizationsPageClient({
   const table = useDataTable({
     data: items,
     columns,
+    initialState: { columnVisibility: { createdAt: false } },
     state: { pagination, globalFilter: search },
     onGlobalFilterChange: setSearch,
     onPaginationChange: (updater) => {
@@ -595,20 +596,19 @@ export default function OrganizationsPageClient({
                       <th>Email</th>
                       <th>Role</th>
                       <th>User status</th>
-                      <th>Created</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {membersLoading ? (
                       <tr>
-                        <td className="py-4 text-muted-foreground" colSpan={6}>
+                        <td className="py-4 text-muted-foreground" colSpan={5}>
                           Loading members...
                         </td>
                       </tr>
                     ) : memberItems.length === 0 ? (
                       <tr>
-                        <td className="py-4 text-muted-foreground" colSpan={6}>
+                        <td className="py-4 text-muted-foreground" colSpan={5}>
                           No members found.
                         </td>
                       </tr>
@@ -628,7 +628,6 @@ export default function OrganizationsPageClient({
                             <td>{member.email}</td>
                             <td>{member.role}</td>
                             <td>{member.userStatus}</td>
-                            <td>{formatDateTime(member.createdAt)}</td>
                             <td>
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>

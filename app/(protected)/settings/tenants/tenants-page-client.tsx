@@ -613,6 +613,7 @@ export default function TenantsPageClient({
   const table = useDataTable({
     data: items,
     columns,
+    initialState: { columnVisibility: { createdAt: false } },
     state: { pagination, globalFilter: search },
     onGlobalFilterChange: setSearch,
     onPaginationChange: (updater) => {

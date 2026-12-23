@@ -36,6 +36,7 @@ async function select(page: Page, id: string, option: string) {
 test("category viewing, draft discard, creation and server pagination use shared controls", async ({ page }) => {
   const { writes, queries } = await fixture(page)
   await page.goto("/services/categories")
+  await expect(page.getByRole("columnheader", { name: /Created/ })).toHaveCount(0)
   await page.getByRole("button", { name: "Consultations", exact: true }).click()
   await expect(page.getByRole("dialog").getByRole("textbox")).toHaveCount(0)
   await expect(page.getByRole("dialog").getByText("03/10/2026", { exact: true })).toBeVisible()

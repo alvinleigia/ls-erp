@@ -72,6 +72,9 @@ test("order references and status words stay together in full, compact and stack
     await panel.evaluate((el, px) => { el.style.boxSizing = "content-box"; el.style.width = px + "px" }, width)
     await expect(panel.getByRole(width < 700 ? "list" : "table")).toBeVisible()
     await expect(panel.getByRole("columnheader", { name: "Source revision" })).toHaveCount(width >= 1040 ? 1 : 0)
+    await expect(panel.getByText("Created", { exact: true })).toHaveCount(0)
+    await expect(panel.getByText(/11-12-2026/)).toHaveCount(0)
+    await expect(panel.getByText("10-12-2026", { exact: true })).toBeVisible()
     for (const label of [badge, panel.getByText("SO-000021", { exact: true })]) {
       const lines = await label.evaluate(el => {
         const range = document.createRange()

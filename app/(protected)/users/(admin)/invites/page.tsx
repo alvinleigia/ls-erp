@@ -74,7 +74,7 @@ export default function InvitesPage() {
   const [totalRows, setTotalRows] = React.useState(0)
 
   const [sorting, setSorting] = useListState<SortingState>("invites", "sorting", [], { kind: "sorting", resetPages: true })
-  const [columnVisibility, setColumnVisibility] = useListState<VisibilityState>("invites", "columnVisibility", {}, { kind: "visibility" })
+  const [columnVisibility, setColumnVisibility] = useListState<VisibilityState>("invites", "columnVisibility", { createdAt: false }, { kind: "visibility" })
   const [pagination, setPagination] = useListState("invites", "pagination", { pageIndex: 0, pageSize: 10 })
   const [search, setSearch] = useListState("invites", "search", "", { resetPages: true })
   const [statusFilter, setStatusFilter] = useListState<InviteStatusFilter>("invites", "statusFilter", "pending", { resetPages: true })

@@ -52,13 +52,16 @@ export function ContactRelated({ contactId }: { contactId: string }) {
     }).catch(e => { if (!signal.aborted) setError(e.message) }).finally(() => { if (!signal.aborted) setLoading(false) })
   }), [contactId, kind, sourceId, pagination, revision, setKind, setSourceId, setPagination])
   function choose(next: ContactRelatedKind) { setKind(next); setSourceId(""); setPagination({ pageIndex: 0, pageSize: 10 }) }
+  // A revision or issued document needs its own date to distinguish versions.
+  const versionDate = kind === "quotations" ? "Revision date" :
+    data?.mode === "records" && (kind === "documents" || kind === "receipts") ? "Issued" : null
   const columns: ColumnDef<ContactRelatedRow>[] = [
     { accessorKey: "title", header: "Record", cell: ({ row: { original: row } }) => <div><Link className="font-medium underline underline-offset-4" href={row.href}>{row.title}</Link>{row.reference && <p className="mt-1 text-sm text-muted-foreground">{row.reference}</p>}</div> },
     { accessorKey: "status", header: "Status", cell: ({ row }) => <StatusBadge status={row.original.status}>{statusLabel(row.original.status) || "—"}</StatusBadge> },
     { accessorKey: "relationship", header: "Contact role", cell: ({ row }) => row.original.relationship || "—" },
     { accessorKey: "responsible", header: "Responsible", cell: ({ row }) => row.original.responsible || "—" },
     { accessorKey: "context", header: "Context", cell: ({ row }) => row.original.context || "—" },
-    { accessorKey: "createdAt", header: "Created", cell: ({ row }) => formatDateTime(row.original.createdAt) },
+    ...(versionDate ? [{ id: "createdAt", header: versionDate, accessorFn: (row: ContactRelatedRow) => formatDateTime(row.createdAt) }] : []),
     ...(data?.mode === "sources" ? [{ id: "documents", header: "Documents", cell: ({ row }: { row: { original: ContactRelatedRow } }) => <Button type="button" variant="outline" size="sm" onClick={() => { setSourceId(row.original.id); setPagination({ pageIndex: 0, pageSize: 10 }) }}>View documents<ArrowUpRight className="size-4" aria-hidden="true" /></Button> }] : []),
   ]
   const table = useDataTable({ getRowId: row => row.id, data: data?.items ?? [], columns, getCoreRowModel: getCoreRowModel(), manualPagination: true, rowCount: data?.total ?? 0,

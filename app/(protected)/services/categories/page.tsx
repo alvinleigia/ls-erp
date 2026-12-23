@@ -317,21 +317,6 @@ export default function ServiceCategoriesPage() {
         ),
       },
       {
-        accessorKey: "createdAt",
-        meta: { label: "Created" },
-        header: ({ column }) => (
-          <button
-            type="button"
-            className="inline-flex items-center gap-2 text-sm font-medium"
-            onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-          >
-            Created
-            <SortIndicator value={column.getIsSorted()} />
-          </button>
-        ),
-        cell: ({ row }) => formatDate(row.original.createdAt),
-      },
-      {
         id: "actions",
         header: "",
         enableHiding: false,
@@ -357,7 +342,7 @@ export default function ServiceCategoriesPage() {
         ),
       },
     ],
-    [canEdit, canArchive, requestDelete, startEdit, formatDate]
+    [canEdit, canArchive, requestDelete, startEdit]
   )
 
   const table = useDataTable({

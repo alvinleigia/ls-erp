@@ -20,7 +20,7 @@ import { orderRequest } from "./request"
 export type OrderRow = { id: string; reference: string | null; orderedOn: string | null; title: string; customerName: string; currency: string; consideration: string; quotationId: string; revision: number; status: string; version: number; createdAt: string }
 export const orderStatus = (status: string) => ({ DRAFT: "Draft", CONFIRMED: "Confirmed", CANCELLED: "Cancelled" })[status] || status
 export function SalesOrderList() {
-  const term = useTerminology(), { formatDateTime, formatDateOnly } = useDateFormatter()
+  const term = useTerminology(), { formatDateOnly } = useDateFormatter()
   const [pagination, setPagination] = useListState("sales-order-list", "pagination", { pageIndex: 0, pageSize: 20 }), [q, setQ] = useListState("sales-order-list", "q", "", { resetPages: true }), [status, setStatus] = useListState("sales-order-list", "status", "", { resetPages: true })
   const [data, setData] = useState<{ items: OrderRow[]; total: number }>({ items: [], total: 0 }), [error, setError] = useState(""), [loading, setLoading] = useState(true), [refresh, setRefresh] = useState(0)
   useEffect(() => startRequest(signal => {
@@ -40,8 +40,7 @@ export function SalesOrderList() {
     { id: "amount", header: "Consideration", cell: ({ row }) => formatDecimalCurrency(row.original.consideration, row.original.currency) },
     { accessorKey: "revision", header: "Source revision" },
     { id: "orderedOn", header: term("salesOrders.order.singular", "Order date", "{label} date"), cell: ({ row }) => <span className="whitespace-nowrap">{formatDateOnly(row.original.orderedOn)}</span> },
-    { id: "createdAt", header: "Created", cell: ({ row }) => formatDateTime(row.original.createdAt) },
-  ], [term, formatDateTime, formatDateOnly])
+  ], [term, formatDateOnly])
   const table = useDataTable({ getRowId: row => row.id, data: data.items, columns, state: { pagination }, onPaginationChange: setPagination, manualPagination: true, pageCount: Math.max(1, Math.ceil(data.total / pagination.pageSize)), getCoreRowModel: getCoreRowModel() })
   const title = term("salesOrders.order.plural", "Sales Orders")
   return <div className={pageClass}><AccessPageHeader title={title} description="Create a draft from a saved quotation, review its terms, then confirm the agreement." actions={<Button asChild variant="outline"><Link href="/crm/quotations">Open quotations</Link></Button>} /><Surface>
@@ -53,7 +52,7 @@ export function SalesOrderList() {
         widths: { compact: 700, full: 1040 }, stackedFields: "rows",
         columns: {
           title: { placement: "title" }, customerName: { placement: "subtitle" }, status: { placement: "badge" },
-          amount: { numeric: true }, revision: { placement: "detail", numeric: true }, createdAt: { placement: "detail" },
+          amount: { numeric: true }, revision: { placement: "detail", numeric: true },
         },
       }} />
     <TablePagination table={table} totalRows={data.total} loading={loading} />
