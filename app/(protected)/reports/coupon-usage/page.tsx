@@ -162,7 +162,7 @@ function CouponUsageContent() {
     <div className={pageClass}>
       <PageHeader title="Coupon usage report" description="Customers with readable, non-canceled bookings in the selected period." actions={<Button variant="outline" disabled={loading} onClick={() => setRefresh(value => value + 1)}>Refresh</Button>} />
 
-      {context && !loading && !error && <p className="text-sm text-muted-foreground" role="status">{context.office ? `${context.office.companyName} / ${context.office.name}${context.office.active ? "" : " (Closed)"}` : "All readable booking offices"}. Booking creation dates in {context.timeZone}.</p>}
+      {context && !loading && !error && <p className="text-sm text-muted-foreground" role="status">{context.office ? `${context.office.companyName} / ${context.office.name}${context.office.active ? "" : " (Closed)"}` : "All readable booking offices"}. Dates reflect booking creation.</p>}
       {!loading && !error && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {([
           { label: "Customers in report", accent: "blue", value: summary.totalCustomers }, { label: "With matching coupon use", accent: "teal", value: summary.usedCustomers },

@@ -188,7 +188,7 @@ export function createSalesReportService({ run, readTerms }: Context, extensions
       return run(["reports.read", "reports.export", "enquiries.read", "opportunities.read", "activities.read", q.view === "leads" || q.view === "converted" ? "enquiries.export" : q.view === "overdue" ? "activities.export" : "opportunities.export"], async (tx, actor) => {
         const c = await context(tx, actor, q, split.extension), result = await records(tx, c, q, true)
         const term = createTermResolver(await readTerms(tx, actor))
-        return crmCsv(["ID", "Title", "Record type", term("crm.contact.singular", "Customer"), "Assigned user", "Source", "Introducing collaborator", "Partner code", "Supervisor at introduction", ...c.columns.map(column => reportLabel(term, column)), "Status / outcome", "Lost reason", term("crm.opportunity.singular", "Deal value", "{label} value"), "Currency", "Created (UTC)", "Closed (UTC)", "Due date"],
+        return crmCsv(["ID", "Title", "Record type", term("crm.contact.singular", "Customer"), "Assigned user", "Source", "Introducing collaborator", "Partner code", "Supervisor at introduction", ...c.columns.map(column => reportLabel(term, column)), "Status / outcome", "Lost reason", term("crm.opportunity.singular", "Deal value", "{label} value"), "Currency", "Created", "Closed", "Due date"],
           result.items.map(r => [r.id, r.title, r.recordKind, r.customer, r.owner, r.source, r.partnerName, r.partnerCode, r.introductionSupervisorName, ...c.columns.map(column => r.extensionValues[column.key]), r.status === "CLOSED" ? "Lost" : r.status, r.lostReasonName, r.amount, r.currency, r.createdAt, r.closedAt, r.dueOn]))
       })
     },

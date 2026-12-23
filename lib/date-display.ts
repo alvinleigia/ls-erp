@@ -20,5 +20,5 @@ export function formatInstantTime(instant: string | Date, settings: DateDisplayS
 
 export function formatInstant(instant: string | Date, settings: DateDisplaySettings) {
   const localDate = wallTime(instant, settings.timeZone).slice(0, 10)
-  return `${formatDateForDisplay(localDate, settings.dateFormat)} ${formatInstantTime(instant, settings)} (${settings.timeZone})`
+  return `${formatDateForDisplay(localDate, settings.dateFormat)} ${formatInstantTime(instant, settings)}`
 }

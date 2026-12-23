@@ -79,7 +79,7 @@ export function createWorkService({ run, audit, checkAssignee }: Context, extens
     await requireScopedWriteFields(actor, "activities", before, data, async action => { if (before && !await tx.crmTask.findFirst({ where: { AND: [workScope(actor, action), { id: before.id }] }, select: { id: true } })) throw new CrmError(403, "This action is outside your record access.") })
     await checkAssignee(tx, actor, data.assignedUserId, before?.assignedUserId)
     const timeZone = await zone(tx, actor)
-    if (data.startsAt && businessDate(new Date(data.startsAt), timeZone) !== data.dueOn) throw new CrmError(400, "The due date must match the start date in the business time zone.")
+    if (data.startsAt && businessDate(new Date(data.startsAt), timeZone) !== data.dueOn) throw new CrmError(400, "The due date must match the start date.")
     return { ...data, ...await resolveActivityType(tx, actor, data, before), dueOn: new Date(`${data.dueOn}T00:00:00Z`), startsAt: data.startsAt ? new Date(data.startsAt) : null, endsAt: data.endsAt ? new Date(data.endsAt) : null, reminderAt: data.reminderAt ? new Date(data.reminderAt) : null }
   }
   async function create(tx: Tx, actor: CrmActor, data: WorkCreateInput, previous?: Loaded, origin?: { planLaunchId: string; planPosition: number } | { followUpRuleId: string; followUpRuleName: string; followUpRuleVersion: number; automationDepth: number }) {
@@ -193,7 +193,7 @@ export function createWorkService({ run, audit, checkAssignee }: Context, extens
     },
     async exportWork(input: unknown): Promise<string> {
       const result = await service.listWork(input, true)
-      return crmCsv(["ID", "Activity", "Type", "Assigned user", "Customer", "Status", "Due date", "Completed (UTC)", "Time zone"], result.items.map(row => [row.id, row.title, row.activityTypeName || row.type, row.assignee.name, row.contact.name, row.status, row.dueOn.toISOString().slice(0, 10), row.completedAt?.toISOString(), result.timeZone]))
+      return crmCsv(["ID", "Activity", "Type", "Assigned user", "Customer", "Status", "Due date", "Completed"], result.items.map(row => [row.id, row.title, row.activityTypeName || row.type, row.assignee.name, row.contact.name, row.status, row.dueOn.toISOString().slice(0, 10), row.completedAt?.toISOString()]))
     },
     getWork(id: string) { return run("activities.read", async (tx, actor) => {
       const record = await find(tx, actor, id)

@@ -33,7 +33,7 @@ export function statutoryReadiness(source:StatutorySource,facts:StatutoryFacts,t
  const errors:string[]=[],{issuer,recipient}=source.accepted,credit=facts.kind==='CREDIT_NOTE'
  if(source.currency!=='INR'||source.tax.policy!=='REMAINING_BALANCE_V1')errors.push('A supported frozen INR tax allocation is required.')
  if(source.status!==(credit?'CREDITED':'POSTED'))errors.push(credit?'Use a fully credited invoice.':'Post the internal invoice before statutory preparation.')
- if(facts.issueOn!==today)errors.push('New statutory preparation uses today in the tenant time zone; backdating is not supported.')
+ if(facts.issueOn!==today)errors.push('New statutory preparation uses today; backdating is not supported.')
  if(facts.taxPointOn>facts.issueOn)errors.push('The reviewed supply/tax point cannot follow the document date.')
  if(credit&&(!source.original||source.original.status!=='ISSUED'||source.original.kind==='CREDIT_NOTE'))errors.push('Complete the signed original statutory invoice/bill of supply before preparing its credit note.')
  if(!validGstin(String(issuer.registrationNumber||''))||!gstStates[String(issuer.regionCode)])errors.push('The frozen issuer needs a valid GSTIN and supported state code.')

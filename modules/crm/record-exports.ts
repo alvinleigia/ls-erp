@@ -20,11 +20,11 @@ const sharedValues = (row: SalesRow) => [row.id, row.title, row.contact.name, ro
 // columns arrive as data from the same tenant transaction, never path traversal.
 export function enquiryCsv({ items, extensionExport: extension, customFieldExport: custom, exportTerms = {} }: ExportPage<EnquiryRow>) {
   const term = createTermResolver(exportTerms)
-  return crmCsv([...sharedHeaders(term), ...extensionHeaders(extension, term), "Status", "Target close", "Created (UTC)", "Lost reason", "Closing note", ...(custom?.headers || [])],
+  return crmCsv([...sharedHeaders(term), ...extensionHeaders(extension, term), "Status", "Target close", "Created", "Lost reason", "Closing note", ...(custom?.headers || [])],
     items.map(row => [...sharedValues(row), ...(extension?.values[row.id] || []), row.status === "CLOSED" ? "Lost" : row.status, row.targetCloseOn?.toISOString().slice(0, 10), row.createdAt, row.lostReasonName, row.outcome, ...(custom?.values[row.id] || [])]))
 }
 export function opportunityCsv({ items, extensionExport: extension, customFieldExport: custom, exportTerms = {} }: ExportPage<OpportunityRow>) {
   const term = createTermResolver(exportTerms)
-  return crmCsv([...sharedHeaders(term), ...extensionHeaders(extension, term), "Pipeline", "Stage", "Outcome", term("crm.opportunity.singular", "Deal value", "{label} value"), "Currency", "Expected close", "Closed (UTC)", "Created (UTC)", "Lost reason", "Closing note", ...(custom?.headers || [])],
+  return crmCsv([...sharedHeaders(term), ...extensionHeaders(extension, term), "Pipeline", "Stage", "Outcome", term("crm.opportunity.singular", "Deal value", "{label} value"), "Currency", "Expected close", "Closed", "Created", "Lost reason", "Closing note", ...(custom?.headers || [])],
     items.map(row => [...sharedValues(row), ...(extension?.values[row.id] || []), row.pipeline.name, row.stage.name, row.stage.kind, row.amount, row.currency, row.expectedCloseOn.toISOString().slice(0, 10), row.closedAt, row.createdAt, row.lostReasonName, row.lossReason, ...(custom?.values[row.id] || [])]))
 }

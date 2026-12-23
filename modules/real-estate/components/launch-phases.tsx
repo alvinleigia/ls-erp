@@ -56,7 +56,7 @@ export function LaunchPhases({ projectId }: { projectId: string }) {
         <FormField id="phase-name" label="Phase name"><Input id="phase-name" required maxLength={160} value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} /></FormField>
         <FormField id="phase-code" label="Phase code"><Input id="phase-code" required maxLength={40} value={draft.code} onChange={e => setDraft({ ...draft, code: e.target.value })} /></FormField>
         <FormField id="phase-status" label="Booking status"><Select id="phase-status" value={draft.status} onValueChange={status => setDraft({ ...draft, status })}>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></FormField>
-        <FormField id="phase-opens" label="Opening date and time (optional)" help="Uses this browser’s time zone. The phase must also be Open. No background job is needed."><Input id="phase-opens" type="datetime-local" value={opensAt} onChange={e => setOpensAt(e.target.value)} /></FormField>
+        <FormField id="phase-opens" label="Opening date and time (optional)" help="Use the time shown on this device. The phase must also be Open. No background job is needed."><Input id="phase-opens" type="datetime-local" value={opensAt} onChange={e => setOpensAt(e.target.value)} /></FormField>
       </div>}
     </EditPanel>
   </Section>

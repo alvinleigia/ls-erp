@@ -155,9 +155,9 @@ export function createTeamPerformanceService({ run, context, extensions, readTer
         const result = await results(tx, await prepare(tx, actor, q, extension), q, true)
         const term = createTermResolver(await readTerms(tx, actor))
         const values = (r: typeof result.totals) => [...teamMetricKeys.map(key => r[key]), r.conversionPercent, r.pipelineValues.map(v => `${v.currency} ${v.amount}`).join("; ")]
-        return crmCsv(["User", "Account status", "User type", "Current team member", "Sales team", "From", "Through", "Time zone", ...teamMetricKeys.map(key => teamMetricLabel(term, key)), "Conversion %", "Open pipeline values (by currency)"], [
-          ...result.items.map(r => [r.name,r.status,r.userType,r.isMember ? "Yes" : "No",result.team?.name || "All accessible teams",result.from,result.through,result.timeZone,...values(r)]),
-          ["Team total","","","",result.team?.name || "All accessible teams",result.from,result.through,result.timeZone,...values(result.totals)],
+        return crmCsv(["User", "Account status", "User type", "Current team member", "Sales team", "From", "Through", ...teamMetricKeys.map(key => teamMetricLabel(term, key)), "Conversion %", "Open pipeline values (by currency)"], [
+          ...result.items.map(r => [r.name,r.status,r.userType,r.isMember ? "Yes" : "No",result.team?.name || "All accessible teams",result.from,result.through,...values(r)]),
+          ["Team total","","","",result.team?.name || "All accessible teams",result.from,result.through,...values(result.totals)],
         ])
       })
     },

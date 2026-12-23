@@ -102,7 +102,7 @@ test("plan preview preserves selected records and scheduling request across a la
   await admin.page.goto(`/crm/activity-plans/apply?planId=${plan.id}&contactId=${contact.id}`)
   await expect(admin.page.getByRole("heading", { name: "Apply Touchpoint plan", exact: true })).toBeVisible()
   await expect(admin.page.getByLabel("Person", { exact: true })).toContainText("Original contact")
-  await admin.page.getByLabel("Start date (Asia/Kolkata)", { exact: true }).fill("2030-11-01")
+  await admin.page.getByLabel("Start date", { exact: true }).fill("2030-11-01")
   await admin.page.getByRole("button", { name: "Preview schedule", exact: true }).click()
   await expect(admin.page.getByRole("button", { name: "Schedule these Touchpoints", exact: true })).toBeVisible()
   await rename({ "crm.activity.plural": "Touches" })

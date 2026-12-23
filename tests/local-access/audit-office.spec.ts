@@ -23,7 +23,7 @@ test("audit report keeps source offices private and reloads denied details after
     manager = await login(browser, f.origin, f.users.manager.email, "America/Los_Angeles")
     const page = manager.page
     await page.goto("/reports/audit-logs")
-    await expect(page.getByRole("status").filter({ hasText: "Event dates in Asia/Kolkata" })).toBeVisible()
+    await expect(page.getByRole("status").filter({ hasText: "All readable source offices and permitted shared events." })).toBeVisible()
     await expect(page.getByRole("cell", { name: "inventory.stock.updated", exact: true })).toHaveCount(1)
     await expect(page.getByRole("cell", { name: "inventory.futureModule.updated", exact: true })).toHaveCount(0)
     await expect(page.getByRole("cell", { name: "04/02/2036 15:30", exact: true })).toHaveCount(2)

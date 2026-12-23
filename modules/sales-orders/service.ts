@@ -164,7 +164,7 @@ export function createSalesOrderService(db: PrismaClient, identity: Pick<Busines
           return existing
         }
         const currentDate = await today(tx, actor.tenantId), orderedOn = data.orderedOn ?? currentDate
-        if (orderedOn > currentDate || orderedOn < "0001-01-01") throw new BusinessError(400, "Choose an order date on or before today in the tenant time zone.")
+        if (orderedOn > currentDate || orderedOn < "0001-01-01") throw new BusinessError(400, "Choose an order date on or before today.")
         const row = await tx.salesOrder.create({ data: { ...selected, orderedOn: new Date(`${orderedOn}T00:00:00Z`), tenantId: actor.tenantId, createdBy: actor.userId }, select: listSelect })
         await event(tx, actor, row)
         return row

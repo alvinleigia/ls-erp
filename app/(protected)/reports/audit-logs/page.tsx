@@ -185,7 +185,7 @@ export default function AuditLogsReportPage() {
     <div className={pageClass}>
       <PageHeader title="Audit logs" description="Review who changed a record and what changed. Security events are administrator-only. CRM managers use the history on accessible records." actions={<Button variant="outline" disabled={loading} onClick={() => setRefresh(value => value + 1)}>Refresh</Button>} />
 
-      {context && !loading && !error && <p role="status" className="text-sm text-muted-foreground">All readable source offices and permitted shared events. Event dates in {context.timeZone}.</p>}
+      {context && !loading && !error && <p role="status" className="text-sm text-muted-foreground">All readable source offices and permitted shared events.</p>}
       <Surface>
       <TableToolbar table={table} searchPlaceholder="Search event, entity, actor, or request ID"><DropdownSelect label="Event category" value={category} options={[{ value: "all", label: "All permitted events" }, { value: "business", label: "Business events" }, { value: "security", label: "Security events", disabled: !canReviewSecurity }]} onValueChange={value => { setCategory(value); setPagination(prev => ({ ...prev, pageIndex: 0 })) }} /><Filters activeCount={[event, entityType, entityId, actorUserId, requestId, dateFrom, dateTo].filter(Boolean).length} onReset={() => {
               setCategory("all")

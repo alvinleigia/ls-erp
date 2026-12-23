@@ -600,7 +600,6 @@ export function AppointmentOrderEditor({ mode, appointmentId }: AppointmentOrder
           productsEnabled={productsAllowed}
           couponsEnabled={couponsAllowed}
           timeFormat={settings.timeFormat}
-          timeZone={timeZone}
           couponOptions={coupons.map((coupon) => ({
             value: coupon.code,
             label: `${coupon.code} (${formatCouponScopeLabel(coupon)})`,
