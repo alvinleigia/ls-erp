@@ -27,14 +27,14 @@ const starter: DocumentLayout = { type: 'doc', content: [
   ] },
   field('template.opening'),
   section('amount-due', { highlightSummary: true }),
-  section('due-items', { boldHeader: true }),
+  section('due-items'),
   { type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: 'Payment information' }] },
-  { type: 'paragraph', content: [{ type: 'documentField', attrs: { key: 'demand.notice' }, marks: [{ type: 'fontSize', attrs: { size: 9 } }] }] },
-  section('balance-summary', { tableColumns: 2, boldHeader: true }),
+  field('demand.notice'),
+  section('balance-summary', { tableColumns: 2 }),
   { type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: 'Terms and conditions' }] },
-  { type: 'paragraph', content: [{ type: 'documentField', attrs: { key: 'template.terms' }, marks: [{ type: 'fontSize', attrs: { size: 9 } }] }] },
+  field('template.terms'),
   { type: 'documentColumns', content: [
-    { type: 'documentColumn', content: [section('bank-details', { boldHeader: true })] },
+    { type: 'documentColumn', content: [section('bank-details')] },
     { type: 'documentColumn', content: [section('issuer-signature')] },
   ] },
 ] }
@@ -66,7 +66,7 @@ export const paymentDemandDefaults: DocumentContent = {
   terms: 'If you have already paid, please share the transaction reference with our accounts team for reconciliation.',
   address: '', contact: '', signatory: 'Authorised signatory', useTenantLogo: true, useCompanyDetails: true, useCompanyFooter: false, enabled: false,
   layout: starter,
-  appearance: { ...defaultDocumentAppearance, titleSize: 16, spacing: 'compact', margins: 'narrow', colour: 'charcoal-orange', headingRules: false, draftBanner: true, issuerLayout: 'stacked', boldSignatory: true, signatoryBlankLines: 4, tableStyle: 'banded', tablePadding: 4, headerLayout: 'beside-logo', referenceLayout: 'header', logoSize: 'small', companyHeading: false, repeatHeading: true, lineHeight: 1.1, spaceAfter: 4, headingSpacing: 8 },
+  appearance: { ...defaultDocumentAppearance, spacing: 'compact', margins: 'narrow', colour: 'charcoal-orange', headingRules: false, draftBanner: true, issuerLayout: 'stacked', boldSignatory: true, signatoryBlankLines: 4, tableStyle: 'banded', tablePadding: 4, headerLayout: 'beside-logo', referenceLayout: 'header', logoSize: 'small', companyHeading: false, repeatHeading: true, lineHeight: 1.1, spaceAfter: 4, headingSpacing: 8 },
 }
 // Use decimal amounts and the business-local date. Future/undated balances are
 // disclosed, never silently called due. The reader authorizes both financial resources.

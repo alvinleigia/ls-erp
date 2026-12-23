@@ -1,6 +1,7 @@
+import { defaultTypography, type DocumentTypography } from "@/platform/documents/typography"
 import { documentAppearanceSchema } from "@/platform/documents/appearance"
 import { listQuotationDataset } from "./quotation-dataset"
-import { officeDocumentDefaults } from "@/platform/companies/document-settings"
+import { officeDocumentDefaults, applyCompanyTypography, cleanTemplateFonts } from "@/platform/companies/document-settings"
 import { recordActionAccess } from "@/platform/access/record-actions"
 import { documentLayoutSchema } from "@/platform/documents/layout"
 import { z } from "zod"
@@ -29,6 +30,7 @@ import { readQuotationCompanyDesign, requireQuotationDesignVersion, type Quotati
 
 type Tx = Prisma.TransactionClient
 export type QuotationSnapshot = {
+  standardTypography?: DocumentTypography;
   companyDesign?: QuotationCompanyDesign;
   participants?: ParticipantSnapshot;
   branding?: DocumentBranding | null;
@@ -67,9 +69,13 @@ export function createQuotationService({ run: checkedRun, audit, opportunityScop
   }
   return {
     async previewQuotationLayout(input:unknown){
-      const {layout,appearance}=z.object({layout:documentLayoutSchema,appearance:documentAppearanceSchema.optional()}).strict().parse(input)
-      const paymentPlans=await run({any:["quotationTemplates.create","quotationTemplates.edit","quotations.create","quotations.edit"]},async(_tx,_actor,paymentPlans)=>paymentPlans)
-      const snapshot=quotationLayoutSample(layout,paymentPlans);if(appearance)snapshot.content.appearance=appearance
+      const {layout,appearance,opportunityId}=z.object({layout:documentLayoutSchema,appearance:documentAppearanceSchema.optional(),opportunityId:z.string().min(1).max(100).optional()}).strict().parse(input)
+      const snapshot=await run({any:opportunityId?["quotations.create","quotations.edit"]:["quotationTemplates.create","quotationTemplates.edit","quotations.create","quotations.edit"]},async(tx,actor,paymentPlans)=>{
+        const company=opportunityId ? await officeDocumentDefaults(tx,actor.tenantId,(await opportunity(tx,actor,opportunityId)).officeId) : undefined
+        const sample=quotationLayoutSample(layout,paymentPlans)
+        sample.content=applyCompanyTypography({...sample.content,appearance},company?.settings.typography)
+        return sample
+      })
       return buildQuotationPdf({id:"SAMPLE",revision:1,revisionCreatedAt:"2026-01-01",snapshot},true)
     },
     quotationDefaults(opportunityId: string) {
@@ -108,7 +114,7 @@ export function createQuotationService({ run: checkedRun, audit, opportunityScop
         requireWriteFields(actor, "quotationTemplates", before ?? undefined, data)
         if (id && !before) throw new BusinessError(404, "Template not found.")
         assertScheduleWrite(paymentPlans, data.content, before?.content as QuotationContent | undefined)
-        const values = { name: data.name, content: json(data.content), archived: data.archived }
+        const values = { name: data.name, content: json(cleanTemplateFonts(data.content)), archived: data.archived }
         if (before) {
           if (data.version !== before.version) throw new BusinessError(409, "This template changed. Refresh before saving.")
           await tx.crmQuotationTemplate.updateMany({ where: { tenantId: actor.tenantId, id, version: before.version }, data: { ...values, version: { increment: 1 } } })
@@ -182,15 +188,16 @@ export function createQuotationService({ run: checkedRun, audit, opportunityScop
         if (before && before.opportunityId !== opportunityId) throw new BusinessError(404, termText("salesDocuments.quotation.singular", "Quotation not found.", "{label} not found."))
         if (before && data.version !== before.version) throw new BusinessError(409, termText("salesDocuments.quotation.singular", "This quotation changed. Refresh before saving.", "This {label} changed. Refresh before saving."))
         const prior = before ? await tx.crmQuotationRevision.findUniqueOrThrow({ where: { tenantId_quotationId_number: { tenantId: actor.tenantId, quotationId: before.id, number: before.version } } }) : null
+        const company = await officeDocumentDefaults(tx, actor.tenantId, row.officeId)
         let companyDesign = prior ? (prior.snapshot as unknown as QuotationSnapshot).companyDesign : undefined
         if (data.companyDesignVersion === null) companyDesign = undefined
         else if (!prior || data.companyDesignVersion !== undefined) {
-          const company = await officeDocumentDefaults(tx, actor.tenantId, row.officeId)
           const current = await designOverride?.(tx,actor,row.id,company)??await readQuotationCompanyDesign(tx, actor.tenantId, company)
           requireQuotationDesignVersion(current, data.companyDesignVersion,data.companyDesignScope)
           companyDesign = !prior && data.companyDesignVersion === undefined && acceptedContent.layout ? undefined : current ?? undefined
           if (companyDesign && !acceptedContent.layout) acceptedContent = { ...acceptedContent, layout: companyDesign.content.layout, appearance: companyDesign.content.appearance }
         }
+        if (acceptedContent.layout) acceptedContent = applyCompanyTypography(acceptedContent, company.settings.typography)
         if (!resolveItems && data.content.lines.some(line => line.catalogItemId)) throw new BusinessError(400, "Catalog selection is not available.")
         const items = await resolveItems?.(tx, actor, data.content, prior ? (prior.snapshot as unknown as QuotationSnapshot).items || [] : []) || []
         assertScheduleWrite(paymentPlans, data.content, prior ? (prior.snapshot as unknown as QuotationSnapshot).content : undefined)
@@ -201,6 +208,7 @@ export function createQuotationService({ run: checkedRun, audit, opportunityScop
         const term = createTermResolver(await readTerms?.(tx, actor) || {})
         const context = await documentContext?.(tx, actor, row.id, term) || []
         const snapshot: QuotationSnapshot = { labels: quotationDocumentLabels(term), content: acceptedContent, calculation, context, customer: { name: row.contact.name, email: row.contact.email, phone: row.contact.phone }, opportunity: row.title, actor: author.name || "Staff", template, locale: settings?.locale || "en-US", dateFormat: settings?.dateFormat || "yyyy-MM-dd", numberFormat: settings?.numberFormat || "US_UK", currencySymbolPlacement: settings?.currencySymbolPlacement || "BEFORE" }
+        if(!acceptedContent.layout)snapshot.standardTypography=company.settings.typography ?? defaultTypography
         if(companyDesign)snapshot.companyDesign=companyDesign
         snapshot.items = items
         // Capture all customer facts from this one scoped source read. A second

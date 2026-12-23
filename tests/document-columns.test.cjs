@@ -9,6 +9,23 @@ const base=body=>({format:1,title:'Shared column document',reference:'QA-COLUMNS
 const textFlow=text=>({type:'paragraph',align:'left',runs:[{text}]})
 function capture(t){const calls=[],draw=PDFPage.prototype.drawText;t.mock.method(PDFPage.prototype,'drawText',function(text,options){calls.push({page:this,text,...options});return draw.call(this,text,options)});return calls}
 
+test('registration and the adjacent payment column move together only when the QR block needs room',async t=>{
+ const calls=capture(t),images=[],drawImage=PDFPage.prototype.drawImage
+ t.mock.method(PDFPage.prototype,'drawImage',function(...args){images.push(this);return drawImage.apply(this,args)})
+ const url='https://example.test/registration'
+ const row={type:'columns',columns:[[textFlow('BANK')],[{type:'section',panel:true,blocks:[{title:'Registration',paragraphs:['PROJECT',url],qrCode:url}]}]]}
+ for(const count of [2,38]){
+   calls.length=0
+   images.length=0
+   await renderBusinessDocument(base([...Array.from({length:count},()=>textFlow('SCHEDULE')),row]),true)
+   assert.equal(images.length,1)
+   const pageOf=text=>calls.find(c=>c.text===text).page
+   assert.equal(pageOf('PROJECT'),images[0])
+   assert.equal(pageOf('BANK'),images[0])
+   assert.equal(pageOf('SCHEDULE')===images[0],count===2)
+ }
+})
+
 test('columns validate all nested fields/required sections, preserve wording and reject nested/unbounded layouts',()=>{
  const layout={type:'doc',content:[columns([section('people'),field('customer.name')],[field('template.opening')])]}
  assert.doesNotThrow(()=>validateDocumentLayout(layout,catalog))

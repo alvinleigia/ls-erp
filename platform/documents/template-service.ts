@@ -11,7 +11,7 @@ import type { DocumentContent } from "./validation"
 import type { DocumentIdentity,DocumentPayload } from "./contracts"
 import { starterDocumentLayout, validateDocumentLayout, type TemplateCatalog } from "./layout"
 import { readDocumentBranding } from "../branding/read"
-import { companyDocumentSettingsSchema, resolveCompanyDocumentContent } from "../companies/document-settings"
+import { applyCompanyTypography, cleanTemplateFonts, companyDocumentSettingsSchema, resolveCompanyDocumentContent } from "../companies/document-settings"
 export type DocumentTypeInfo = { companyDetails?: boolean; key: string; name: string; modules: readonly BusinessModuleKey[]; defaults: DocumentContent; templateCatalog: TemplateCatalog; sample: (content:DocumentContent,catalog:TemplateCatalog,company:{id:string;name:string})=>DocumentPayload }
 import type { DocumentTemplateScope, TemplateScope } from "./template-scope"
 import { z } from "zod"
@@ -75,7 +75,7 @@ export function createDocumentTemplateService(db: PrismaClient, identity: Docume
         const content=(current?.content??(resolvedScope?{...((inherited?.content??provider.defaults) as DocumentContent),enabled:false}:provider.defaults)) as DocumentContent
         const settings=await tx.businessCompany.findFirst({where:{tenantId:identity.tenantId,id:companyId},select:{documentSettings:true}})
         const companySettings=companyDocumentSettingsSchema.parse(settings?.documentSettings??{})
-        return {company,...(resolvedScope?{scope:{key:scope!.key,...resolvedScope.record}}:{}),providerKey,version:current?.version??0,companyLetterhead:companySettings.letterhead,companyFooter:companySettings.footer,content:{...content,layout:content.layout??starterDocumentLayout(provider.templateCatalog)},templateCatalog:provider.templateCatalog,companyDetailsAvailable:provider.companyDetails!==false,letterheadAvailable:provider.companyDetails!==false&&!!resolveCompanyDocumentContent(content,settings?.documentSettings??{}).appearance?.letterhead}
+        return {company,...(resolvedScope?{scope:{key:scope!.key,...resolvedScope.record}}:{}),providerKey,version:current?.version??0,companyPalette:provider.companyDetails===false?undefined:companySettings.palette,companyLetterhead:companySettings.letterhead,companyFooter:companySettings.footer,content:cleanTemplateFonts({...content,layout:content.layout??starterDocumentLayout(provider.templateCatalog)}),templateCatalog:provider.templateCatalog,companyDetailsAvailable:provider.companyDetails!==false,letterheadAvailable:provider.companyDetails!==false&&!!resolveCompanyDocumentContent(content,settings?.documentSettings??{}).appearance?.letterhead}
       })
     },
     async preview(input:unknown) {
@@ -90,7 +90,9 @@ export function createDocumentTemplateService(db: PrismaClient, identity: Docume
         if(provider.companyDetails===false&&data.content.useCompanyDetails)throw new BusinessError(400,"This document uses its approved tax issuer details.")
         if(provider.companyDetails===false&&(data.content.letterhead!==undefined||data.content.useCompanyFooter!==undefined))throw new BusinessError(400,"Use the approved tax document issuer, print and signature controls.")
         if(provider.companyDetails===false&&data.variant==="letterhead")throw new BusinessError(400,"Use the approved tax document print and signature controls.")
-        const content=resolveCompanyDocumentContent(data.content,provider.companyDetails===false?{}:company.documentSettings)
+        const content=provider.companyDetails===false
+          ? applyCompanyTypography(data.content,companyDocumentSettingsSchema.parse(company.documentSettings??{}).typography)
+          : resolveCompanyDocumentContent(data.content,company.documentSettings)
         return {...provider.sample(content,provider.templateCatalog,company),branding:data.content.useTenantLogo?await readDocumentBranding(tx,identity.tenantId):null}
       })
       const {renderBusinessDocument}=await import("./pdf")
@@ -110,7 +112,7 @@ export function createDocumentTemplateService(db: PrismaClient, identity: Docume
         if(resolvedScope?.record.archived)throw new BusinessError(409,"Restore this project before publishing an override.")
         const before=await latest(tx,data.companyId,data.providerKey,data.scope)
         if((before?.version??0)!==data.version)throw new BusinessError(409,"This template changed. Reload before publishing; your draft is retained.")
-        const values={tenantId:identity.tenantId,companyId:data.companyId,providerKey:data.providerKey,version:data.version+1,content:data.content,createdBy:identity.userId}
+        const values={tenantId:identity.tenantId,companyId:data.companyId,providerKey:data.providerKey,version:data.version+1,content:cleanTemplateFonts(data.content),createdBy:identity.userId}
         const row=resolvedScope?await resolvedScope.owner.append(tx,{...values,scopeId:resolvedScope.record.id}):await tx.businessDocumentTemplate.create({data:values})
         await recordDomainAuditEvent(tx,{tenantId:identity.tenantId,actorUserId:identity.userId,actorRole:"ADMIN",requestId:identity.requestId,entityType:resolvedScope?.owner.auditEntityType??"BusinessCompany",entityId:resolvedScope?.record.id??company.id,event:resolvedScope?"documentTemplate.project.published":"documentTemplate.published",after:{companyId:company.id,...(data.scope?{scope:data.scope}:{}),providerKey:data.providerKey,version:row.version,title:data.content.title,enabled:data.content.enabled}})
         return {version:row.version}

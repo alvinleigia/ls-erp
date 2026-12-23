@@ -17,6 +17,9 @@ export async function buildQuotationPdf(record: { id: string; revision: number; 
   if(variant!=="digital")throw new BusinessError(409,"Letterhead printing is unavailable for this saved quotation version.")
   const pdf = await PDFDocument.create(); pdf.registerFontkit(fontkit)
   const font = await pdf.embedFont(await readFile(path.join(process.cwd(), "public/assets/fonts/NotoSans-Regular.ttf")), { subset: true })
+  // Standard quotations without an editable layout also freeze the company profile.
+  const sizes = record.snapshot.standardTypography
+  const bold = sizes ? await pdf.embedFont(await readFile(path.join(process.cwd(), "public/assets/fonts/NotoSans-Bold.ttf")), { subset: true }) : font
   const supportedCharacters = new Set(font.getCharacterSet())
   const { content: c, calculation: calc } = record.snapshot
   const customers = record.snapshot.participants ? [...participantDocumentBlocks(record.snapshot.participants), ...participantAddressBlocks(record.snapshot.participants)] : null
@@ -28,46 +31,50 @@ export async function buildQuotationPdf(record: { id: string; revision: number; 
   let page = pdf.addPage([595, 842]), y = 800
   const pages = [page]
   const clean = (value: string) => value.replace(/\r/g, "").replace(/\t/g, " ").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "")
-  function wrapped(value: string, maxWidth: number, size = 10) {
+  function wrapped(value: string, maxWidth: number, size = 10, face = font) {
     const rows: string[] = []
     for (const paragraph of clean(value).split("\n")) {
       if ([...paragraph].some(char => !supportedCharacters.has(char.codePointAt(0)!))) throw new BusinessError(400, "The PDF could not render some characters. Contact your administrator for language support.")
       let row = ""
       for (const word of paragraph.split(/\s+/)) {
         const candidate = row ? `${row} ${word}` : word
-        if (font.widthOfTextAtSize(candidate, size) <= maxWidth) { row = candidate; continue }
+        if (face.widthOfTextAtSize(candidate, size) <= maxWidth) { row = candidate; continue }
         if (row) rows.push(row)
         row = ""
         // Split only tokens too long to fit, such as URLs and account numbers.
-        for (const char of word) { if (font.widthOfTextAtSize(row + char, size) > maxWidth && row) { rows.push(row); row = "" }; row += char }
+        for (const char of word) { if (face.widthOfTextAtSize(row + char, size) > maxWidth && row) { rows.push(row); row = "" }; row += char }
       }
       rows.push(row)
     }
     return rows
   }
   function ensure(height: number) { if (y - height < 48) { page = pdf.addPage([595, 842]); pages.push(page); y = 800; page.drawText(`${c.supplierName.slice(0, 70)} · Continued`, { x: margin, y, size: 9, font, color: muted }); y -= 26 } }
-  function paragraph(value: string, size = 10, color = ink) { for (const row of wrapped(value, width, size)) { ensure(size + 6); page.drawText(row, { x: margin, y, size, font, color }); y -= size + 6 }; y -= 4 }
+  function paragraph(value: string, size = sizes?.body ?? 10, color = ink, face = font) { for (const row of wrapped(value, width, size, face)) { ensure(size + 6); page.drawText(row, { x: margin, y, size, font: face, color }); y -= size + 6 }; y -= 4 }
   function section(title: string) {
-    const lines = wrapped(title, width - 18, 11), extra = (lines.length - 1) * 16
+    const size = sizes?.heading ?? 11, leading = size + 5
+    const lines = wrapped(title, width - 18, size, bold), extra = (lines.length - 1) * leading
     ensure(65 + extra); y -= 8
     page.drawRectangle({ x: margin, y: y - 10 - extra, width, height: 27 + extra, color: pale })
-    lines.forEach((line, index) => page.drawText(line, { x: margin + 9, y: y - index * 16, size: 11, font, color: accent }))
+    lines.forEach((line, index) => page.drawText(line, { x: margin + 9, y: y - index * leading, size, font: bold, color: accent }))
     y -= 30 + extra
   }
   function table(headers: string[], rows: string[][], widths: number[]) {
+    const bodySize = sizes?.tableBody ?? 10, headerSize = sizes?.tableHeader ?? 9
     const draw = (cells: string[], header = false) => {
-      const lines = cells.map((cell, index) => wrapped(cell, widths[index] - 14, header ? 9 : 10))
-      const height = Math.max(...lines.map(item => item.length)) * 14 + 14
+      const size = header ? headerSize : bodySize, face = header ? bold : font
+      const leading = sizes ? size + 4 : 14
+      const lines = cells.map((cell, index) => wrapped(cell, widths[index] - 14, size, face))
+      const height = Math.max(...lines.map(item => item.length)) * leading + 14
       ensure(height)
       if (header) page.drawRectangle({ x: margin, y: y - height + 6, width, height, color: pale })
       let x = margin
-      for (const [index, linesOfCell] of lines.entries()) { linesOfCell.forEach((line, i) => page.drawText(line, { x: x + 7, y: y - 8 - i * 14, size: header ? 9 : 10, font, color: header ? accent : ink })); x += widths[index] }
+      for (const [index, linesOfCell] of lines.entries()) { linesOfCell.forEach((line, i) => page.drawText(line, { x: x + 7, y: y - 8 - i * leading, size, font: face, color: header ? accent : ink })); x += widths[index] }
       y -= height
       page.drawLine({ start: { x: margin, y: y + 6 }, end: { x: margin + width, y: y + 6 }, color: rgb(.85, .88, .90), thickness: .4 })
     }
     draw(headers, true)
     for (const row of rows) {
-      const h = Math.max(...row.map((cell, i) => wrapped(cell, widths[i] - 14).length)) * 14 + 14
+      const h = Math.max(...row.map((cell, i) => wrapped(cell, widths[i] - 14, bodySize).length)) * (bodySize + 4) + 14
       if (y - h < 48) { ensure(h + 28); draw(headers, true) }
       draw(row)
     }
@@ -78,7 +85,7 @@ export async function buildQuotationPdf(record: { id: string; revision: number; 
     const logo = await pdf.embedPng(logoBytes), scaled = logo.scale(Math.min(130 / logo.width, 50 / logo.height))
     page.drawImage(logo, { x: margin, y: y - scaled.height, width: scaled.width, height: scaled.height }); y -= 65
   }
-  paragraph(c.supplierName, 17, accent); paragraph(c.title, 21)
+  paragraph(c.supplierName, 17, accent); paragraph(c.title, sizes?.title ?? 21, ink, bold)
   paragraph(`Reference ${record.id}  |  Version ${record.revision}  |  ${date(new Date(record.revisionCreatedAt).toISOString().slice(0, 10))}`, 8, muted)
   if (!customers) {
     paragraph(`Prepared for ${record.snapshot.customer.name}`, 11)
@@ -90,7 +97,7 @@ export async function buildQuotationPdf(record: { id: string; revision: number; 
   if (c.validUntil) paragraph(`Valid until: ${date(c.validUntil)}`, 9)
   for (const customer of customers || []) {
     section(customer.title)
-    for (const value of customer.paragraphs || []) paragraph(value, 9)
+    for (const value of customer.paragraphs || []) paragraph(value, sizes?.body ?? 9)
   }
   if (record.snapshot.context.length || c.details.length) {
     section("Reference details")
@@ -107,20 +114,20 @@ export async function buildQuotationPdf(record: { id: string; revision: number; 
     ]), [165, 150, 196])
     for (const group of calc.groups) paragraph(`${group.label} subtotal (${group.included ? "included" : "extra"}${group.hasPending ? ", known amounts" : ""}): ${money(group.amount)}`, 10)
     paragraph(`Extra charges (known): ${money(calc.extras)}`)
-    paragraph(`Total known amount: ${money(calc.totalKnown)}`, 12, accent)
+    paragraph(`Total known amount: ${money(calc.totalKnown)}`, sizes?.total ?? 12, accent, bold)
     if (calc.hasPending) paragraph("Pending charges are additional and are not included in the total known amount.", 9, muted)
   }
   if (calc.instalments.length) {
   section(labels.paymentSchedule)
   paragraph("Instalments cover total consideration. Extra charges follow their separate payment conditions.", 9, muted)
   table(["Milestone", "%", "Amount", "Due / conditions"], calc.instalments.map(item => [item.label, item.percent || "–", money(item.amount), [item.days ? `${item.days} days from booking` : "On booking", item.dueDate ? date(item.dueDate) : "", item.note].filter(Boolean).join("\n")]), [144, 44, 123, 200])
-  paragraph(`Total instalments: ${money(calc.consideration)} (100%)`, 11, accent)
+  paragraph(`Total instalments: ${money(calc.consideration)} (100%)`, sizes?.total ?? 11, accent, bold)
   }
   if (Object.values(c.bank).some(Boolean)) {
     section("Bank details")
     table(["Detail", "Value"], Object.entries({ accountName: "Account name", accountNumber: "Account number", accountType: "Account type", bankName: "Bank", branch: "Branch", routingCode: "IFSC / routing code" }).filter(([key]) => c.bank[key as keyof typeof c.bank]).map(([key, label]) => [label, c.bank[key as keyof typeof c.bank]]), [160, 351])
   }
-  if (c.terms) { section("Terms and remarks"); paragraph(c.terms, 9) }
+  if (c.terms) { section("Terms and remarks"); paragraph(c.terms, sizes?.terms ?? 9) }
   if (c.registration || c.registrationUrl) {
     section("Registration")
     if (c.registration) paragraph(c.registration)
@@ -128,7 +135,7 @@ export async function buildQuotationPdf(record: { id: string; revision: number; 
   }
   if (c.website) paragraph(c.website, 9, accent)
   paragraph(labels.notice, 8, muted)
-  pages.forEach((p, index) => p.drawText(`Version ${record.revision} · Page ${index + 1} of ${pages.length}`, { x: margin, y: 24, size: 8, font, color: muted }))
+  pages.forEach((p, index) => p.drawText(`Version ${record.revision} · Page ${index + 1} of ${pages.length}`, { x: margin, y: 24, size: sizes?.footer ?? 8, font, color: muted }))
   if (preview) pages.forEach(p => p.drawText("DRAFT PREVIEW - NOT ISSUED", { x: margin, y: 12, size: 8, font, color: muted }))
   pdf.setTitle(c.title); pdf.setAuthor(c.supplierName)
   return pdf.save()

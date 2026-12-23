@@ -9,11 +9,11 @@ export const DocumentColumn = Node.create({
 })
 export const DocumentColumns = Node.create({
   name: "documentColumns", group: "block", content: "documentColumn{1,3}", isolating: true,
-  addAttributes: () => ({ balance: { default: null }, panel: { default: null } }),
+  addAttributes: () => ({ balance: { default: null }, panel: { default: null }, fitPanels: { default: null, rendered: false, parseHTML: element => element.dataset.fitPanels === "true" ? true : null } }),
   parseHTML: () => [{ tag: "div[data-document-columns]" }],
   renderHTML: ({ node, HTMLAttributes }) => {
     const weights=Array.from({length:node.childCount},(_,i)=>node.attrs.balance==="first-wide"&&i===0||node.attrs.balance==="last-wide"&&i===node.childCount-1?2:1)
-    return ["div", mergeAttributes(HTMLAttributes, { "data-document-columns": "", style:`--document-columns: ${weights.map(n=>`${n}fr`).join(" ")}`, class: `my-3 grid grid-cols-1 gap-3 sm:grid-cols-[var(--document-columns)] ${node.attrs.panel?"[&>[data-panel=inherit]]:bg-muted/40 [&>[data-document-column]]:rounded-lg":""}` }), 0]
+    return ["div", mergeAttributes(HTMLAttributes, { "data-document-columns": "", "data-fit-panels": node.attrs.fitPanels ? "true" : null, style:`--document-columns: ${weights.map(n=>`${n}fr`).join(" ")}`, class: `my-3 grid grid-cols-1 gap-3 sm:grid-cols-[var(--document-columns)] ${node.attrs.fitPanels?"items-start":""} ${node.attrs.panel?"[&>[data-panel=inherit]]:bg-muted/40 [&>[data-document-column]]:rounded-lg":""}` }), 0]
   },
 })
 

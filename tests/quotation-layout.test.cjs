@@ -17,6 +17,48 @@ function capturePdfText(t){
 }
 function standardSample(){const s=quotationLayoutSample(starterDocumentLayout(catalog));delete s.content.layout;return s}
 
+test('standard quotation uses the saved company sizes and preserves the legacy fallback',async t=>{
+ const sample=standardSample(), draws=[], draw=PDFPage.prototype.drawText
+ t.mock.method(PDFPage.prototype,'drawText',function(text,options,...args){draws.push([text,options.size]);return draw.call(this,text,options,...args)})
+ await buildQuotationPdf(record(sample))
+ assert.equal(draws.find(([text])=>text===sample.content.title)[1],21)
+ draws.length=0
+ sample.standardTypography={...require('../platform/documents/typography.ts').defaultTypography,title:18,heading:14,terms:8,tableHeader:11}
+ await buildQuotationPdf(record(sample))
+ for(const [value,size] of [[sample.content.title,18],['Price',14],['Description',11],[sample.content.terms,8]])assert.equal(draws.find(([text])=>text===value)?.[1],size,value)
+})
+
+test('quotation co-applicant visibility applies to nested correspondence and addresses without changing accepted roles',async t=>{
+ const layout=starterDocumentLayout(catalog)
+ const customer=layout.content.find(n=>n.attrs?.key==='customer-details')
+ customer.attrs.hideAdditionalCustomers=true
+ layout.content.splice(layout.content.indexOf(customer),1,{type:'documentColumns',content:[{type:'documentColumn',content:[customer]},{type:'documentColumn',content:[{type:'paragraph'}]}]})
+ layout.content.push(...['billing-addresses','delivery-addresses'].map(key=>({type:'documentSection',attrs:{key}})))
+ const s=quotationLayoutSample(layout),text=capturePdfText(t)
+ const [main,other]=s.participants.participants
+ main.addresses={billing:{...emptyCorrespondence,addressLine1:'Main billing road'}}
+ other.addresses={billing:{...emptyCorrespondence,addressLine1:'Other billing road'},delivery:{...emptyCorrespondence,addressLine1:'Other site'}}
+ s.participants.participants.push({role:'REPRESENTATIVE',party:{...main.party,id:'rep',name:'Saved Representative'}})
+ const before=JSON.stringify(s)
+ for(const preview of [true,false]){
+   text.length=0
+   await buildQuotationPdf(record(s),preview)
+   const rendered=text.join(' ')
+   assert.match(rendered,/Sample Customer/)
+   assert.match(rendered,/Main billing road/)
+   assert.match(rendered,/Saved Representative/)
+   assert.doesNotMatch(rendered,/Sample Additional Customer|Other billing road|Other site/)
+ }
+ assert.equal(JSON.stringify(s),before)
+ const invalid=structuredClone(s)
+ invalid.participants.participants[1].party.name=''
+ assert.throws(()=>quotationLayoutDocument(record(invalid)),error=>error.status===409)
+ customer.attrs.hideAdditionalCustomers=false
+ assert.match(JSON.stringify(quotationLayoutDocument(record(s)).body),/Sample Additional Customer/)
+ layout.content.find(n=>n.attrs?.key==='totals').attrs.hideAdditionalCustomers=true
+ assert.throws(()=>validateDocumentLayout(layout,catalog),/Only the quotation customer section/)
+})
+
 test('standard and custom PDFs use accepted billing and delivery copies without directory lookups',async t=>{
  const text=capturePdfText(t),snapshot=standardSample(),participant=snapshot.participants.participants[0]
  participant.addresses={billing:{...emptyCorrespondence,addressLine1:'Accepted billing road',city:'Billing town',country:'India'},delivery:{...emptyCorrespondence,addressLine1:'Accepted delivery site',city:'Site town',country:'India'}}
@@ -50,6 +92,24 @@ test('layout cannot change accepted calculations, repeated identities or pending
  const d=quotationLayoutDocument(record(s));assert.equal(d.company.id,undefined);assert.equal(d.showSignatory,false);assert.match(d.notice,/not a payment receipt/)
  assert.equal(d.blocks.filter(b=>b.key==='customer-details').length,2);assert.match(d.blocks.find(b=>b.key==='totals').paragraphs[0],/Pending charges/)
  assert.deepEqual(d.blocks.find(b=>b.key==='payment-schedule').table.rows.map(r=>r[1]),['10','90']);assert.equal(d.blocks.find(b=>b.key==='charges').table.rows[0][1],'To be confirmed')
+})
+test('quotation totals can move their conditional notice into terms even without other remarks',()=>{
+ const layout=starterDocumentLayout(catalog)
+ layout.content.find(n=>n.attrs?.key==='totals').attrs.pendingNoticeInTerms=true
+ const s=quotationLayoutSample(layout)
+ const notice='Charges yet to be finalised are excluded from the quoted total and will be communicated separately.'
+ for(const remarks of ['Payment by bank transfer.','']){
+   s.content.terms=remarks
+   for(const pending of [true,false]){
+     s.calculation.hasPending=pending
+     const d=quotationLayoutDocument(record(s))
+     assert.deepEqual(d.blocks.find(b=>b.key==='totals').paragraphs,[])
+     assert.deepEqual(d.blocks.find(b=>b.key==='terms')?.paragraphs??[],[remarks,pending?notice:''].filter(Boolean))
+     assert.equal(JSON.stringify(d.body).split(notice).length-1,Number(pending))
+   }
+ }
+ layout.content.find(n=>n.attrs?.key==='charges').attrs.pendingNoticeInTerms=true
+ assert.throws(()=>validateDocumentLayout(layout,catalog),/Only quotation totals/)
 })
 test('field values use only accepted snapshots and version metadata without resolving live relationships',()=>{
  const s=quotationLayoutSample(starterDocumentLayout(catalog));s.content.layout.content.unshift({type:'paragraph',content:catalog.fields.map(f=>({type:'documentField',attrs:{key:f.key}}))})

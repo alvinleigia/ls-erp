@@ -51,6 +51,43 @@ test('long repeated panel content continues safely and digital/letterhead copies
  assert(calls.filter(n=>/^ALLOCATION_/.test(n.text)).every(n=>n.x>=52&&n.y>100&&n.x+n.font.widthOfTextAtSize(n.text,n.size)<=543.1))
 })
 
+test('fitted backgrounds stop at each column end without moving text or extending short columns onto later pages',async t=>{
+ const calls=[],backgrounds=[],draw=PDFPage.prototype.drawText,add=panels.addPdfPanels
+ t.mock.method(PDFPage.prototype,'drawText',function(text,options){calls.push({text,x:options.x,y:options.y,page:this});return draw.call(this,text,options)})
+ t.mock.method(panels,'addPdfPanels',(pdf,items)=>{backgrounds.push(...items);return add(pdf,items)})
+ const cells=row([section('allocations')],[p('Reference'),p('Date')])
+ const layout={type:'doc',content:[{...cells,attrs:{panel:true}},p('AFTER')]}
+ const blocks=[{key:'allocations',title:'Details',paragraphs:Array.from({length:80},(_,i)=>'ITEM_'+i)}]
+ const render=async(headingSpacing=8)=>{
+   const doc=base(resolveDocumentLayout(layout,catalog,{},blocks))
+   if(headingSpacing!==null)doc.appearance.headingSpacing=headingSpacing
+   return renderBusinessDocument(doc,true)
+ }
+ await render()
+ const positions=()=>calls.map(({text,x,y})=>({text,x,y}))
+ const before=positions()
+ assert(backgrounds.length>2)
+ assert.equal(backgrounds.filter(b=>b.x===42).length,backgrounds.filter(b=>b.x>42).length)
+ calls.length=0
+ backgrounds.length=0
+ layout.content[0].attrs.fitPanels=true
+ await render()
+ assert.deepEqual(positions(),before)
+ const left=backgrounds.filter(b=>b.x===42),right=backgrounds.filter(b=>b.x>42)
+ assert(left.length>1)
+ assert.equal(right.length,1)
+ assert(right[0].height<left[0].height)
+ assert.equal(right[0].y+right[0].height,left[0].y+left[0].height)
+ assert(calls.find(c=>c.text==='Date').y>right[0].y)
+ const after=calls.find(c=>c.text==='AFTER')
+ assert.equal(after.page,left.at(-1).page)
+ assert(after.y<left.at(-1).y)
+ calls.length=0
+ backgrounds.length=0
+ await render(null)
+ assert(calls.find(c=>c.text==='AFTER').y+9<=backgrounds.filter(b=>b.x===42).at(-1).y)
+})
+
 test('individual column backgrounds inherit defaults and can be removed without moving text or changing source facts',async t=>{
  const layout={type:'doc',content:[{...row([field('payment.amount')],[section('allocations')]),attrs:{panel:true}}]},source=JSON.stringify(layout),values={'payment.amount':'500.00'},blocks=[{key:'allocations',title:'Allocation',paragraphs:['Booking']}];
  const inherited=resolveDocumentLayout(layout,catalog,values,blocks);assert.equal(inherited[0].columnPanels,undefined);

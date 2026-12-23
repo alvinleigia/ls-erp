@@ -31,13 +31,13 @@ function listSchema(depth: number): z.ZodType<ListNode> {
 }
 const block = z.union([
   paragraph, heading, listSchema(3),
-  z.object({ type: z.literal("documentSection"), attrs: z.object({ key, textAlign: alignment, compact: z.boolean().optional(), hideTitle: z.boolean().nullable().optional(), labelsAbove: z.boolean().nullable().optional(), labelValue: z.boolean().nullable().optional(), panel: z.boolean().nullable().optional(), tableColumns: z.literal(2).nullable().optional(), squareSeparators: z.boolean().nullable().optional(), highlightSummary: z.boolean().nullable().optional(), highlightLastRow: z.boolean().nullable().optional(), boldLabels: z.boolean().nullable().optional(), boldHeader: z.boolean().nullable().optional(), alignEnd: z.number().int().min(0).max(12).nullable().optional() }).strict() }).strict(),
+  z.object({ type: z.literal("documentSection"), attrs: z.object({ key, textAlign: alignment, compact: z.boolean().optional(), hideAdditionalCustomers: z.boolean().nullable().optional(), pendingNoticeInTerms: z.boolean().nullable().optional(), hideTitle: z.boolean().nullable().optional(), labelsAbove: z.boolean().nullable().optional(), labelValue: z.boolean().nullable().optional(), panel: z.boolean().nullable().optional(), tableColumns: z.literal(2).nullable().optional(), squareSeparators: z.boolean().nullable().optional(), highlightSummary: z.boolean().nullable().optional(), highlightLastRow: z.boolean().nullable().optional(), boldLabels: z.boolean().nullable().optional(), boldHeader: z.boolean().nullable().optional(), alignEnd: z.number().int().min(0).max(12).nullable().optional() }).strict() }).strict(),
   z.object({ type: z.literal("documentPageBreak") }).strict(),
   z.object({ type: z.literal("horizontalRule") }).strict(),
 ])
 // A row contains one to three columns with bounded width presets. No nested grids, arbitrary widths
 // or positioning: ordinary text and repeated source sections remain the content.
-const columns = z.object({ type: z.literal("documentColumns"), attrs: z.object({ balance: z.enum(["equal", "first-wide", "last-wide"]).nullable().optional(), panel: z.boolean().nullable().optional() }).strict().optional(), content: z.array(z.object({ type: z.literal("documentColumn"), attrs: z.object({ panel: z.boolean().nullable().optional() }).strict().optional(), content: z.array(block).min(1).max(120) }).strict()).min(1).max(3) }).strict()
+const columns = z.object({ type: z.literal("documentColumns"), attrs: z.object({ fitPanels: z.boolean().nullable().optional(), balance: z.enum(["equal", "first-wide", "last-wide"]).nullable().optional(), panel: z.boolean().nullable().optional() }).strict().optional(), content: z.array(z.object({ type: z.literal("documentColumn"), attrs: z.object({ panel: z.boolean().nullable().optional() }).strict().optional(), content: z.array(block).min(1).max(120) }).strict()).min(1).max(3) }).strict()
 // A single background can contain several ordinary rows and a divider. Panels
 // cannot nest or enter a column; the existing bounded row layout stays intact.
 const panel = z.object({ type: z.literal("documentPanel"), content: z.array(z.union([block, columns])).min(1).max(120) }).strict()
@@ -53,10 +53,10 @@ export const documentLayoutSchema = z.object({ type: z.literal("doc"), content: 
 })
 export type DocumentLayout = z.infer<typeof documentLayoutSchema>
 export type TemplateField = { key: string; label: string; group?: string; help?: string }
-export type TemplateCatalog = { fields: TemplateField[]; sections: { key: string; label: string; required: boolean; alternativeFields?: string[]; providedFields?: string[] }[]; starter?: DocumentLayout }
+export type TemplateCatalog = { fields: TemplateField[]; sections: { key: string; label: string; required: boolean; canHideAdditionalCustomers?: boolean; canMovePendingNotice?: boolean; alternativeFields?: string[]; providedFields?: string[] }[]; starter?: DocumentLayout }
 export const issuerSignatureSection = { key: "issuer-signature", label: "Issuer and signature", required: false }
 export type DocumentRun = { text: string; bold?: boolean; italic?: boolean; underline?: boolean; script?: "super" | "sub"; href?: string; fontSize?: number }
-export type DocumentFlow = ({ type: "paragraph" | "heading"; level?: number; align: "left" | "center" | "right"; runs: DocumentRun[]; documentTitle?: true; paragraphSpacing?: ParagraphSpacing; lineSpacing?: LineSpacing; indent?: number; marker?: string } | { type: "section"; blocks: DocumentBlock[]; textAlign?: "left" | "center" | "right"; compact?: boolean; hideTitle?: boolean; labelsAbove?: boolean; labelValue?: boolean; panel?: boolean; tableColumns?: 2; squareSeparators?: boolean; highlightSummary?: boolean; highlightLastRow?: boolean; boldLabels?: boolean; boldHeader?: boolean; alignEnd?: number } | { type: "columns"; panel?: boolean; columnPanels?: boolean[]; balance?: "equal" | "first-wide" | "last-wide"; columns: DocumentFlow[] } | { type: "panel"; content: DocumentFlow } | { type: "issuer" } | { type: "pageBreak" } | { type: "rule" })[]
+export type DocumentFlow = ({ type: "paragraph" | "heading"; level?: number; align: "left" | "center" | "right"; runs: DocumentRun[]; documentTitle?: true; paragraphSpacing?: ParagraphSpacing; lineSpacing?: LineSpacing; indent?: number; marker?: string } | { type: "section"; blocks: DocumentBlock[]; textAlign?: "left" | "center" | "right"; compact?: boolean; hideTitle?: boolean; labelsAbove?: boolean; labelValue?: boolean; panel?: boolean; tableColumns?: 2; squareSeparators?: boolean; highlightSummary?: boolean; highlightLastRow?: boolean; boldLabels?: boolean; boldHeader?: boolean; alignEnd?: number } | { type: "columns"; panel?: boolean; fitPanels?: boolean; columnPanels?: boolean[]; balance?: "equal" | "first-wide" | "last-wide"; columns: DocumentFlow[] } | { type: "panel"; content: DocumentFlow } | { type: "issuer" } | { type: "pageBreak" } | { type: "rule" })[]
 
 export function documentLayoutBlocks(nodes: DocumentLayout["content"]): z.infer<typeof block>[] {
   return nodes.flatMap(node => node.type === "documentPanel" ? documentLayoutBlocks(node.content) : node.type === "documentColumns" ? node.content.flatMap(column => column.content) : [node])
@@ -69,9 +69,21 @@ function textNodes(nodes: DocumentLayout["content"]): TextNode[] {
   return documentLayoutBlocks(nodes).flatMap((node): TextNode[] => node.type === "paragraph" || node.type === "heading" ? [node] : node.type === "bulletList" || node.type === "orderedList" ? node.content.flatMap(item => textNodes(item.content)) : [])
 }
 
+// Clean editing copies and new versions only. Preserve emphasis and structure.
+export function withoutFontOverrides(layout: DocumentLayout): DocumentLayout {
+  const copy = structuredClone(layout)
+  for (const node of textNodes(copy.content)) for (const item of node.content ?? []) {
+    if (!("marks" in item) || !item.marks) continue
+    item.marks = item.marks.filter(mark => mark.type !== "fontSize")
+    if (!item.marks.length) delete item.marks
+  }
+  for (const node of documentLayoutBlocks(copy.content)) if (node.type === "documentSection") delete node.attrs.boldHeader
+  return copy
+}
+
 // The editor fills omitted optional attributes with null. Ignore those defaults
 // and object key order, while preserving explicit formatting and array order.
-export const documentValueKey = (value: unknown) => JSON.stringify(value, (key, item) => ["textAlign", "paragraphSpacing", "lineSpacing", "documentTitle", "hideTitle", "balance", "panel", "labelsAbove", "labelValue", "tableColumns", "squareSeparators", "highlightSummary", "highlightLastRow", "boldLabels", "boldHeader", "alignEnd"].includes(key) && item == null ? undefined : item && typeof item === "object" && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item)
+export const documentValueKey = (value: unknown) => JSON.stringify(value, (key, item) => ["textAlign", "paragraphSpacing", "lineSpacing", "documentTitle", "hideTitle", "hideAdditionalCustomers", "pendingNoticeInTerms", "balance", "fitPanels", "panel", "labelsAbove", "labelValue", "tableColumns", "squareSeparators", "highlightSummary", "highlightLastRow", "boldLabels", "boldHeader", "alignEnd"].includes(key) && item == null ? undefined : item && typeof item === "object" && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item)
 
 // Open old wording tokens as ordinary editable text, retaining their marks,
 // alignment and newlines. This is an unsaved editing view, never a stored rewrite.
@@ -114,10 +126,13 @@ export function validateDocumentLayout(value: unknown, catalog: TemplateCatalog)
   for (const node of documentLayoutBlocks(layout.content)) {
     if (node.type === "documentSection") {
       if (!sections.has(node.attrs.key) || seen.has(node.attrs.key)) throw new BusinessError(400, "Choose each registered document section only once.")
+      const section = catalog.sections.find(section => section.key === node.attrs.key)
+      if (node.attrs.hideAdditionalCustomers && !section?.canHideAdditionalCustomers) throw new BusinessError(400, "Only the quotation customer section can hide co-applicants.")
+      if (node.attrs.pendingNoticeInTerms && !section?.canMovePendingNotice) throw new BusinessError(400, "Only quotation totals can move the pending-charge notice into terms.")
       seen.add(node.attrs.key)
       // Native sections may guarantee the same facts as individual field tags.
       // This declaration belongs to the provider, never to editable layout data.
-      for (const key of catalog.sections.find(section => section.key === node.attrs.key)?.providedFields ?? []) {
+      for (const key of section?.providedFields ?? []) {
         if (!fields.has(key)) throw new BusinessError(400, "This document section declares an unavailable field.")
         usedFields.add(key)
       }
@@ -145,7 +160,7 @@ export function resolveDocumentLayout(value: unknown, catalog: TemplateCatalog, 
   for (const section of catalog.sections) if (section.providedFields?.length && documentLayoutBlocks(layout.content).some(node => node.type === "documentSection" && node.attrs.key === section.key) && !blocks.some(block => block.key === section.key)) throw new BusinessError(409, `The selected section "${section.label}" has no accepted source facts. Review the source before issuing.`)
   function resolve(nodes: DocumentLayout["content"], depth = 0): DocumentFlow { return nodes.flatMap((node): DocumentFlow => {
     if (node.type === "documentPanel") return [{ type: "panel", content: resolve(node.content) }]
-    if (node.type === "documentColumns") return [{ type: "columns", ...(node.attrs?.balance ? { balance: node.attrs.balance } : {}), ...(node.attrs?.panel ? { panel: true } : {}), ...(node.content.some(column => column.attrs?.panel != null) ? { columnPanels: node.content.map(column => column.attrs?.panel ?? node.attrs?.panel ?? false) } : {}), columns: node.content.map(column => resolve(column.content)) }]
+    if (node.type === "documentColumns") return [{ type: "columns", ...(node.attrs?.fitPanels ? { fitPanels: true } : {}), ...(node.attrs?.balance ? { balance: node.attrs.balance } : {}), ...(node.attrs?.panel ? { panel: true } : {}), ...(node.content.some(column => column.attrs?.panel != null) ? { columnPanels: node.content.map(column => column.attrs?.panel ?? node.attrs?.panel ?? false) } : {}), columns: node.content.map(column => resolve(column.content)) }]
     if (node.type === "bulletList" || node.type === "orderedList") return node.content.flatMap((item, index) => {
       const rows = resolve(item.content, depth + 1)
       const first = rows[0]

@@ -170,7 +170,7 @@ function QuotationEditorBody({ id, opportunityId: initialOpportunityId, template
   async function previewLayout(){
     if(!value.layout)return
     setSaving(true);setError("")
-    try{const r=await fetch('/api/crm/quotation-layout/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({layout:value.layout,...(value.appearance?{appearance:value.appearance}:{})})});if(!r.ok)throw Error((await r.json()).error);const url=URL.createObjectURL(await r.blob()),link=window.document.createElement('a');link.href=url;link.download='quotation-layout-sample.pdf';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setError((e as Error).message)}finally{setSaving(false)}
+    try{const r=await fetch('/api/crm/quotation-layout/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({layout:value.layout,...(opportunityId&&!template?{opportunityId}:{}),...(value.appearance?{appearance:value.appearance}:{})})});if(!r.ok)throw Error((await r.json()).error);const url=URL.createObjectURL(await r.blob()),link=window.document.createElement('a');link.href=url;link.download='quotation-layout-sample.pdf';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setError((e as Error).message)}finally{setSaving(false)}
   }
   const editable = !failed && !unavailable && !scheduleLocked && !oldVersion && (!template || canManage)
   if (loading) return <p>Loading document…</p>

@@ -2,12 +2,12 @@ import { participantAddressSections } from "@/platform/participants/document-blo
 import { issuerSignatureSection, type TemplateCatalog } from "@/platform/documents/layout"
 
 const sections=[
-  {key:"customer-details",label:"Customers and correspondence",required:true},
+  {key:"customer-details",label:"Customers and correspondence",required:true,canHideAdditionalCustomers:true},
   ...participantAddressSections,
   {key:"reference-details",label:"Reference details",required:true},
   {key:"item-details",label:"Saved item specifications",required:false},
   {key:"commercial-lines",label:"Commercial lines",required:true},
-  {key:"totals",label:"Pricing totals and pending charges",required:true,alternativeFields:["quote.base","quote.included","quote.discount","quote.consideration","quote.extras","quote.total","quote.pending-notice"]},
+  {key:"totals",label:"Pricing totals and pending charges",required:true,canMovePendingNotice:true,alternativeFields:["quote.base","quote.included","quote.discount","quote.consideration","quote.extras","quote.total","quote.pending-notice"]},
   {key:"charges",label:"Charges and conditions",required:true},
   {key:"payment-schedule",label:"Payment schedule",required:true},
   {key:"bank-details",label:"Bank details",required:true},

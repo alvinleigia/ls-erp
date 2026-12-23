@@ -4,10 +4,11 @@ import { SpacingInput } from "./spacing-input"
 import { FormField } from "@/components/form-field"
 import { Select, Checkbox, Textarea } from "@/components/erp/controls"
 import { SectionTabs } from "@/components/erp/section-tabs"
-import { defaultDocumentAppearance, type DocumentAppearance } from "./appearance"
+import { defaultDocumentAppearance, type DocumentAppearance, type DocumentPalette } from "./appearance"
 
-export function DocumentAppearanceControls({ value, disabled, footerReadOnly = false, companyFooter, onCompanyFooterChange, onChange }: { companyFooter?: string; onCompanyFooterChange?: (value: boolean) => void; value?: DocumentAppearance; disabled: boolean; footerReadOnly?: boolean; onChange: (value: DocumentAppearance | undefined) => void }) {
+export function DocumentAppearanceControls({ value, disabled, companyPalette, footerReadOnly = false, companyFooter, onCompanyFooterChange, onChange }: { companyPalette?: DocumentPalette; companyFooter?: string; onCompanyFooterChange?: (value: boolean) => void; value?: DocumentAppearance; disabled: boolean; footerReadOnly?: boolean; onChange: (value: DocumentAppearance | undefined) => void }) {
   const style = value ?? defaultDocumentAppearance
+  const palette = companyPalette ?? style.palette
   const footerError = !footerReadOnly && style.footer.split("\n").length > 3 ? "Keep the footer to three text lines." : undefined
   function change<K extends keyof DocumentAppearance>(key: K, next: DocumentAppearance[K]) { onChange({ ...style, [key]: next }) }
   function spacing(key: "lineHeight" | "spaceAfter" | "headingSpacing", next: number | null) { const value={...style};if(next===null)delete value[key];else value[key]=next;onChange(value) }
@@ -15,18 +16,21 @@ export function DocumentAppearanceControls({ value, disabled, footerReadOnly = f
     return <FormField id={`pdf-style-${key}`} label={label}><Select id={`pdf-style-${key}`} value={String(style[key] ?? (key === "issuerLayout" ? "stacked" : 0))} onValueChange={next => change(key, (numeric ? Number(next) : next) as DocumentAppearance[K])}>{options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></FormField>
   }
   return <div className="min-w-0 space-y-5">
-    <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/30 px-4 py-3"><label className="flex items-center gap-2 text-sm font-medium"><Checkbox disabled={disabled} checked={!!value} onChange={event => onChange(event.target.checked ? { ...defaultDocumentAppearance } : undefined)} />Customise document styling</label><InfoHelp title="Custom document styling">Enable to adjust text, branding, tables and footer for this template. Leaving this off uses the default PDF appearance. Print-copy availability is configured separately.</InfoHelp></div>
+    <p className="text-sm text-muted-foreground">Manage font sizes in the Document typography tab under Companies and offices.</p>
+    <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/30 px-4 py-3"><label className="flex items-center gap-2 text-sm font-medium"><Checkbox disabled={disabled} checked={!!value} onChange={event => onChange(event.target.checked ? { ...defaultDocumentAppearance } : undefined)} />Customise document styling</label><InfoHelp title="Custom document styling">Enable to adjust spacing, branding, tables and footer for this template. Leaving this off uses the default PDF appearance. Print-copy availability is configured separately.</InfoHelp></div>
     {value && <>
       <SectionTabs scope="document-appearance" keepMounted validationErrors={footerError} tabs={[{ value: "text", label: "Text and spacing", content: <fieldset disabled={disabled} className="grid min-w-0 gap-4 sm:grid-cols-2">
-        {choice("fontSize", "Body text size", [9, 10, 11, 12].map(size => [String(size), `${size} pt`]), true)}
         <div className="sm:col-span-2"><div className="mb-2 flex items-center gap-2"><span className="text-sm font-medium">Document spacing</span><InfoHelp title="Document spacing">Line height is the distance between text lines (1-3 times the text size). Space after is the paragraph gap (0-48 pt). Heading spacing sets equal margins above and below body headings (0-24 pt), including generated section headings. It takes precedence around headings and accounts for neighbouring tables, panels and dividers, so no empty paragraphs are needed there. These settings apply throughout the PDF, including generated sections and table text. Enter starts a new paragraph; Shift + Enter starts a new line in the same paragraph. Empty values use the saved defaults. Table padding and protected footer spacing are separate.</InfoHelp></div><div className="grid gap-4 sm:grid-cols-2">
           <SpacingInput key={`line:${style.lineHeight??"default"}`} label="Line height" value={style.lineHeight} min={1} max={3} step={0.05} disabled={disabled} onChange={next=>spacing("lineHeight",next)} />
           <SpacingInput key={`after:${style.spaceAfter??"default"}`} label="Space after (pt)" value={style.spaceAfter} min={0} max={48} step={1} disabled={disabled} onChange={next=>spacing("spaceAfter",next)} />
           <SpacingInput key={`heading:${style.headingSpacing??"default"}`} label="Heading spacing (pt)" value={style.headingSpacing} min={0} max={24} step={0.5} disabled={disabled} onChange={next=>spacing("headingSpacing",next)} />
         </div></div>
         {choice("margins", "Page margins", [["standard", "Standard"], ["narrow", "Narrow"], ["wide", "Wide"]])}
-        {choice("colour", "Document colours", [["navy", "Navy"], ["black", "Black"], ["teal", "Teal"], ["charcoal-orange", "Charcoal and orange"]])}
-        <label className="flex items-center gap-2"><Checkbox checked={!!style.headingRules} onChange={event=>change("headingRules",event.target.checked)}/>Accent lines below section headings</label>
+        {choice("colour", "Document colours", [["navy", "Navy"], ["black", "Black"], ["teal", "Teal"], ["charcoal-orange", palette ? "Company colours" : "Charcoal and orange"]])}
+        {style.colour === "charcoal-orange" && palette && <div className="flex flex-wrap gap-4 text-sm sm:col-span-2">
+          <span className="flex items-center gap-2"><span className="size-4 rounded border" style={{ backgroundColor: palette.header }} />Table header {palette.header}</span>
+          <span className="flex items-center gap-2"><span className="size-4 rounded border" style={{ backgroundColor: palette.accent }} />Accent {palette.accent}</span>
+        </div>}
         <label className="flex items-center gap-2"><Checkbox checked={!!style.draftBanner} onChange={event=>change("draftBanner",event.target.checked)}/>Highlight the draft preview notice</label>
         <label className="flex items-center gap-2"><Checkbox checked={!!style.softEmphasis} onChange={event=>change("softEmphasis",event.target.checked)}/>Use softer charcoal for bold text and headings</label>
         {choice("referenceLayout", "Reference and date layout", [["line", "Together"], ["split", "Reference left, date right"], ["header", "Under heading beside logo"]])}

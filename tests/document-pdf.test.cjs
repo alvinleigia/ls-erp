@@ -76,6 +76,22 @@ test('compact detail sections place labels above values in ordinary columns with
  assert(drawn.find(r=>r.text==='LabelC').x>drawn.find(r=>r.text==='LabelA').x)
 })
 
+test('company header and accent colours render with contrasting header text',async t=>{
+ const {PDFPage,rgb}=require('pdf-lib'),{defaultDocumentAppearance}=require('../platform/documents/appearance.ts')
+ const text=PDFPage.prototype.drawText,rect=PDFPage.prototype.drawRectangle,headers=[],fills=[]
+ t.mock.method(PDFPage.prototype,'drawText',function(value,options){if(value==='Metric')headers.push(options.color);return text.call(this,value,options)})
+ t.mock.method(PDFPage.prototype,'drawRectangle',function(options){fills.push(options.color);return rect.call(this,options)})
+ for(const header of ['#ffff00','#000033']){
+   const appearance={...defaultDocumentAppearance,colour:'charcoal-orange',palette:{header,accent:'#0000ff'},tableStyle:'banded',draftBanner:true}
+   const body=[{type:'section',highlightLastRow:true,blocks:[{title:'Summary',table:{headings:['Metric','Amount'],widths:[1,1],rows:[['Total','10.00']]}}]}]
+   await renderBusinessDocument({...basic(),appearance,body},true)
+ }
+ assert.deepEqual(headers,[rgb(0,0,0),rgb(1,1,1)])
+ assert(fills.some(c=>c?.red===1&&c.green===1&&c.blue===0))
+ assert(fills.some(c=>c?.red===0&&c.green===0&&c.blue===.2))
+ assert(fills.some(c=>c?.red===.88&&c.green===.88&&c.blue===1))
+})
+
 test('reference styling keeps selectable facts, white table headings, an emphasized total and draft-only banner',async t=>{
  const {PDFPage}=require('pdf-lib'),{defaultDocumentAppearance}=require('../platform/documents/appearance.ts')
  const draw=PDFPage.prototype.drawText,rect=PDFPage.prototype.drawRectangle,drawn=[],rectangles=[]
@@ -182,15 +198,19 @@ test('structured square separators and a highlighted section total preserve the 
 })
 
 
-test('turning heading rules off preserves styled heading weight and geometry, leaving unstyled defaults unchanged',async t=>{
+test('legacy heading rules no longer draw underlines and retain heading weight and geometry',async t=>{
  const {PDFPage}=require('pdf-lib'),{defaultDocumentAppearance}=require('../platform/documents/appearance.ts'),draw=PDFPage.prototype.drawText,line=PDFPage.prototype.drawLine,calls=[],rules=[]
  t.mock.method(PDFPage.prototype,'drawText',function(text,options){calls.push({text,...options});return draw.call(this,text,options)})
  t.mock.method(PDFPage.prototype,'drawLine',function(options){rules.push(options);return line.call(this,options)})
  const value=basic();value.appearance={...defaultDocumentAppearance,headingRules:true};await renderBusinessDocument(value)
  const geometry=rows=>rows.map(({text,x,y,size,font})=>({text,x,y,size,font:font.name})),styled=geometry(calls)
- assert(rules.length);assert(calls.find(row=>row.text==='Accepted customers').font.name.includes('Bold'))
+ assert.equal(rules.length,0);assert(calls.find(row=>row.text==='Accepted customers').font.name.includes('Bold'))
  calls.length=0;rules.length=0;value.appearance.headingRules=false;await renderBusinessDocument(value)
  assert.deepEqual(geometry(calls),styled);assert.equal(rules.length,0);assert(!calls.find(row=>row.text==='QA Buyer').font.name.includes('Bold'))
  calls.length=0;delete value.appearance.headingRules;await renderBusinessDocument(value)
  assert(!calls.find(row=>row.text==='Accepted customers').font.name.includes('Bold'))
+ value.appearance.headingRules=true
+ value.body=[{type:'heading',level:2,align:'left',runs:[{text:'Pricing summary'}]},{type:'rule'}]
+ rules.length=0;await renderBusinessDocument(value,true)
+ assert.deepEqual(rules.map(r=>r.thickness),[.6])
 })

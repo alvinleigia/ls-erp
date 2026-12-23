@@ -1,3 +1,18 @@
+## Company document typography (2026-12-23)
+
+Settings > Companies and offices > Document typography defines the Noto Sans
+sizes shared by the company's new documents and project templates. The default
+sizes in points are 17 for titles, 12 for section headings, 10 for body text,
+9 for table headers and cells, 11 for highlighted totals, 9 for terms and 8
+for footers. Titles, headings, table headers and highlighted totals are bold.
+
+Template editing and publication discard legacy inline sizes and table header
+weight overrides. Direct emphasis, lists, alignment, spacing and colours remain
+editable. New documents capture the issuer's profile at preparation. New
+quotation revisions also capture it when using the standard layout. Old
+snapshots without a profile retain legacy rendering and issued files stay
+archived. This supersedes the November selected-text size controls below.
+
 ## Dependency and table compatibility (2026-12-19)
 
 Use the lockfile for reproducible installs. The authentication packages

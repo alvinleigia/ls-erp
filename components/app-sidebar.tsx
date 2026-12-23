@@ -107,7 +107,7 @@ export function AppSidebar({ brandingLogo, brandingName }: { brandingLogo?: stri
     role === "ADMIN" &&
     tenantSlug === platformTenantSlug &&
     platformAccessMode === "SUPER_ADMIN"
-  const [openSections, setOpenSections] = React.useState<Record<string, boolean>>({})
+  const [menuChoice, setMenuChoice] = React.useState<{ pathname: string; key: string | null }>()
   const [logoLoadFailed, setLogoLoadFailed] = React.useState(false)
   const term = useTerminology()
   const { flags, permissions, enabled, can } = useBusinessModules()
@@ -237,6 +237,10 @@ export function AppSidebar({ brandingLogo, brandingName }: { brandingLogo?: stri
     })
   }, [canManage, isPlatformConsoleUser, isPlatformSuperAdmin, role, flags, permissions, enabled, can, term])
 
+  // Follow the current page until the user opens a section or deliberately closes all.
+  if (menuChoice && menuChoice.pathname !== pathname) setMenuChoice(undefined)
+  const openKey = menuChoice ? menuChoice.key : sections.find(section => section.isActive(pathname))?.key
+
   const menuButtonClass = (active: boolean) =>
     cn("transition-colors", active && "bg-sidebar-primary/20 text-sidebar-primary font-semibold")
 
@@ -283,13 +287,13 @@ export function AppSidebar({ brandingLogo, brandingName }: { brandingLogo?: stri
 
               {sections.map((section) => {
                 const sectionActive = section.isActive(pathname)
-                const isOpen = sectionActive || openSections[section.key] === true
+                const isOpen = section.key === openKey
 
                 return (
                   <SidebarMenuItem key={section.key}>
                     <Collapsible
                       open={isOpen}
-                      onOpenChange={(open) => setOpenSections((prev) => ({ ...prev, [section.key]: open }))}
+                      onOpenChange={(open) => setMenuChoice({ pathname, key: open ? section.key : null })}
                     >
                       <CollapsibleTrigger asChild>
                         <SidebarMenuButton

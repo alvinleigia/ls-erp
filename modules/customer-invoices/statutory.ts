@@ -14,6 +14,7 @@ import { documentContentSchema } from '@/platform/documents/validation'
 import { readDocumentBranding } from '@/platform/branding/read'
 import type { ArchivedPdf } from '@/platform/storage/documents'
 import { statutorySeriesSchema,statutorySeriesQuery,statutoryReviewSchema,statutoryPrepareSchema,statutoryReserveSchema,statutoryCompleteSchema,statutoryVoidSchema,statutoryFactsSchema,statutoryReadiness,gstFinancialYear,type StatutoryAccepted,type StatutorySource } from '@/platform/tax/localizations/india-statutory'
+import { applyCompanyTypography, companyDocumentSettingsSchema } from '@/platform/companies/document-settings'
 import { statutoryKeys,statutoryPayload,type StatutorySnapshot } from '@/platform/tax/localizations/india-statutory-pdf'
 import { previewProfileSnapshotSchema } from '@/platform/tax/agreement-preview'
 import { recordDomainAuditEvent } from '@/lib/domain-audit'
@@ -65,7 +66,9 @@ export function createStatutoryInvoiceService(db:PrismaClient,identity:DocumentI
   if(!series)throw new BusinessError(409,'Select the current enabled registration/year series.')
   const template=await tx.businessDocumentTemplate.findFirst({where:{tenantId:a.tenantId,companyId:c.snapshot.company.id,providerKey:statutoryKeys[facts.kind]},orderBy:{version:'desc'}})
   if(!template)throw new BusinessError(409,'Publish the issuing company’s statutory document template first.')
-  const content=documentContentSchema.parse(template.content);if(!content.enabled)throw new BusinessError(409,'The company’s statutory template is disabled.')
+  const issuer=await tx.businessCompany.findFirst({where:{tenantId:a.tenantId,id:c.snapshot.company.id},select:{documentSettings:true}})
+  const content=applyCompanyTypography(documentContentSchema.parse(template.content),companyDocumentSettingsSchema.parse(issuer?.documentSettings??{}).typography)
+  if(!content.enabled)throw new BusinessError(409,'The company’s statutory template is disabled.')
   const credit=facts.kind==='CREDIT_NOTE'?await tx.customerCreditNote.findUnique({where:{tenantId_invoiceId:{tenantId:a.tenantId,invoiceId:id}}}):null
   const snapshot:StatutorySnapshot={format:1,reference:'',facts,invoiceId:id,invoiceReference:c.invoice.reference!,invoiceVersion:c.invoice.version,creditReason:credit?.reason||'',invoice:c.snapshot,tax:c.tax,original:facts.kind==='CREDIT_NOTE'?c.facts.original!:null,branding:content.useTenantLogo?await readDocumentBranding(tx,a.tenantId):null,templateContent:content,templateVersion:template.version}
   await currentIssuer(tx,a,id,snapshot);validateDocumentSize(statutoryPayload(snapshot))

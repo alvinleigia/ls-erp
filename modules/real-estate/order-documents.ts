@@ -15,22 +15,46 @@ import { orderTemplateCatalog } from "@/modules/sales-orders/document-template"
 import { sampleDocument } from "@/modules/sales-orders/document-template-sample"
 import type { TemplateCatalog } from "@/platform/documents/layout"
 import type { DocumentContent } from "@/platform/documents/validation"
+import { defaultDocumentAppearance, type DocumentAppearance } from "@/platform/documents/appearance"
 import { propertyDocumentFields, propertyUnitsSection, propertyDocumentValues } from "./document-fields"
 const roles={CUSTOMER:"Primary applicant",ADDITIONAL_CUSTOMER:"Co-applicant",REPRESENTATIVE:"Representative"}
 
 // A booking intimation identifies the accepted customers and reserved property.
 // Commercial schedules remain available to include, without forcing them into a welcome letter.
+const bookingAppearance: DocumentAppearance = {
+  ...defaultDocumentAppearance, colour: "charcoal-orange",
+  spacing: "compact", lineHeight: 1.25, spaceAfter: 4, headingSpacing: 8, headingRules: false,
+  headerLayout: "beside-logo", referenceLayout: "header", logoSize: "small", companyHeading: false,
+  draftBanner: true, repeatHeading: true, tableStyle: "banded", tablePadding: 6,
+  boldSignatory: true, signatoryBlankLines: 3,
+}
 const bookingTemplateCatalog:TemplateCatalog={...orderTemplateCatalog,fields:[...orderTemplateCatalog.fields,...propertyDocumentFields],sections:[...orderTemplateCatalog.sections.map(section=>({...section,required:section.key==="participants"})),propertyUnitsSection],starter:{type:"doc",content:[
-  {type:"documentSection",attrs:{key:"participants",compact:true}},
+  {type:"heading",attrs:{level:1,textAlign:"right"},content:[{type:"documentField",attrs:{key:"document.title",documentTitle:true}}]},
+  {type:"documentColumns",attrs:{panel:true,fitPanels:true},content:[
+    {type:"documentColumn",content:[
+      {type:"paragraph",content:[{type:"text",text:"To,"}]},
+      {type:"documentSection",attrs:{key:"participants",compact:true}},
+    ]},
+    {type:"documentColumn",content:[
+      {type:"paragraph",attrs:{textAlign:"right"},content:[{type:"text",text:"Booking / order reference: ",marks:[{type:"bold"}]},{type:"documentField",attrs:{key:"order.reference"}}]},
+      {type:"paragraph",attrs:{textAlign:"right"},content:[{type:"text",text:"Booking date: ",marks:[{type:"bold"}]},{type:"documentField",attrs:{key:"order.booking-date"}}]},
+    ]},
+  ]},
+  {type:"paragraph"},
+  {type:"paragraph",content:[{type:"text",text:"Dear Sir/Madam,",marks:[{type:"bold"}]}]},
   {type:"paragraph",content:[{type:"documentField",attrs:{key:"template.opening"}}]},
-  {type:"documentSection",attrs:{key:"property-units",compact:true}},
-  {type:"paragraph",content:[{type:"text",text:"Booking date: "},{type:"documentField",attrs:{key:"order.booking-date"}}]},
-  {type:"paragraph",content:[{type:"text",text:"Booking / order reference: "},{type:"documentField",attrs:{key:"order.reference"}}]},
+  {type:"documentSection",attrs:{key:"property-units",compact:false}},
+  {type:"heading",attrs:{level:2},content:[{type:"text",text:"Commercial terms and payment schedule"}]},
   {type:"paragraph",content:[{type:"documentField",attrs:{key:"template.terms"}}]},
+  {type:"paragraph",content:[{type:"text",text:"Yours faithfully,"}]},
 ]}}
 type FinancialReader=(tx:Prisma.TransactionClient,actor:BusinessActor,id:string)=>Promise<ReceivableDocumentEvidence>
-function samplePropertyDocument(content:DocumentContent,catalog:TemplateCatalog,company:{id:string;name:string}) {
-  return sampleDocument(content,catalog,company,[{key:'property-units',title:'Property details',table:{headings:['Detail','Value'],widths:[1,2],rows:[['Project','Example Gardens'],['Unit','SAMPLE-PLOT-106'],['Area','250 sq m'],['Location','Example City, Goa, India']]}}],propertyDocumentValues([{ref:{code:'SAMPLE-PLOT-106',name:'Example Plot 106'},property:{project:{name:'Example Gardens',location:'Example City, Goa, India',parent:null},area:'250',areaUnit:'SQ_M'}}]))
+const unitTableColumns = { headings: ["Unit", "Project / phase", "Area", "Location"], widths: [1.2, 2, 1.2, 2] }
+function samplePropertyDocument(content:DocumentContent,catalog:TemplateCatalog,company:{id:string;name:string}, booking = false) {
+  const property = booking
+    ? { key: "property-units", title: "Booked property units", table: { ...unitTableColumns, rows: [["SAMPLE-PLOT-106", "Example Gardens", "250 sq m", "Example City, Goa, India"]] } }
+    : { key: "property-units", title: "Property details", table: { headings: ["Detail","Value"], widths: [1,2], rows: [["Project","Example Gardens"],["Unit","SAMPLE-PLOT-106"],["Area","250 sq m"],["Location","Example City, Goa, India"]] } }
+  return sampleDocument(content,catalog,company,[property],propertyDocumentValues([{ref:{code:'SAMPLE-PLOT-106',name:'Example Plot 106'},property:{project:{name:'Example Gardens',location:'Example City, Goa, India',parent:null},area:'250',areaUnit:'SQ_M'}}]))
 }
 function savedUnits(context:OrderDocumentContext) {
   const refs=context.snapshot.items?.filter(row=>row.kind==="UNIT")??[]
@@ -61,13 +85,16 @@ async function propertyBlocks(tx:Prisma.TransactionClient,actor:BusinessActor,co
   for(const unit of source.units){const now=current.find(row=>row.itemId===unit.ref.itemId),item=source.items.find(row=>row.id===unit.ref.itemId)!;if(!now||documentHash(printedProperty(now,unit.property))!==documentHash(printedProperty(unit.property))||item.code!==unit.ref.code||item.name!==unit.ref.name)throw new BusinessError(409,"Property details changed. Refresh selected items in a new quotation and use a replacement order.")}
   const clock=await reservationClock(tx),allocations=await tx.unitReservation.findMany({where:{tenantId:actor.tenantId,orderId:context.order.id,itemId:{in:source.units.map(row=>row.ref.itemId)},...(allotment?{status:"ALLOCATED"}:{OR:[{status:"ALLOCATED"},{status:"HELD",expiresAt:{gt:clock}}]})},select:{id:true,itemId:true,status:true,version:true,expiresAt:true},orderBy:{itemId:"asc"}})
   if(allocations.length!==source.units.length)throw new BusinessError(409,allotment?"Allocate every saved property unit before issuing an allotment letter.":"Reserve or allocate every saved property unit before issuing a booking intimation letter. An expired hold cannot be used.")
-  const blocks:DocumentBlock[]=[{key:"property-units",title:allotment?"Allocated property units":"Booked property units",table:{headings:["Unit","Project / phase","Area","Location"],widths:[1.2,2,1.2,2],rows:source.units.map(({ref,property:p})=>[[p.companyCode || (p.unitNumber ? null : ref.code),p.unitNumber?`${p.category} ${p.unitNumber}`:ref.name,p.floor?`Floor: ${p.floor}`:null].filter(Boolean).join("\n"),(p.project.path?.map(node=>node.name)||[p.project.parent?.name,p.project.name]).filter(Boolean).join(" / "),p.area?`${p.area} ${p.areaUnit==="SQ_M"?"sq m":"sq ft"}`:"Not supplied",p.project.location||p.project.parent?.location||"Not supplied"])}}]
+  const blocks:DocumentBlock[]=[{key:"property-units",title:allotment?"Allocated property units":"Booked property units",table:{...unitTableColumns,rows:source.units.map(({ref,property:p})=>[[p.companyCode || (p.unitNumber ? null : ref.code),p.unitNumber?`${p.category} ${p.unitNumber}`:ref.name,p.floor?`Floor: ${p.floor}`:null].filter(Boolean).join("\n"),(p.project.path?.map(node=>node.name)||[p.project.parent?.name,p.project.name]).filter(Boolean).join(" / "),p.area?`${p.area} ${p.areaUnit==="SQ_M"?"sq m":"sq ft"}`:"Not supplied",p.project.location||p.project.parent?.location||"Not supplied"])}}]
   return {blocks,values:propertyDocumentValues(source.units),evidence:{items:source.items,projects:source.projects,allocations:allocations.map(row=>({...row,expiresAt:row.expiresAt.toISOString()}))}}
 }
 export function realEstateOrderDocuments(readFinancial:FinancialReader):DocumentProvider<OrderDocumentContext>[] {
   const base={address:"",contact:"",signatory:"Authorised signatory",terms:"",useTenantLogo:false,enabled:false}
   return [
-    {sample:samplePropertyDocument,templateCatalog:bookingTemplateCatalog,key:"real-estate.booking-intimation",name:"Booking intimation letter",code:"BI",modules:["realEstate","catalog"],requirements:["projects.read","catalogItems.read","unitReservations.read"],defaults:{...base,title:"Booking intimation letter",opening:"We confirm that the following booking has been recorded. Unit allocation is recorded separately."},
+    {sample:(content,catalog,company)=>samplePropertyDocument(content,catalog,company,true),templateCatalog:bookingTemplateCatalog,key:"real-estate.booking-intimation",name:"Booking intimation letter",code:"BI",modules:["realEstate","catalog"],requirements:["projects.read","catalogItems.read","unitReservations.read"],
+      defaults:{...base,title:"Booking intimation letter", appearance:bookingAppearance, useTenantLogo:true, useCompanyDetails:true,
+        opening:"We are pleased to confirm your booking. Please review the property details below.",
+        terms:"Please refer to your accepted quotation and sales order for the agreed commercial terms and payment schedule. Unit allocation and payments are recorded separately."},
       async authorizeDownload(tx,actor,context){await authorizeProperties(tx,actor,context)},
       async blocks(tx,actor,context){const property=await propertyBlocks(tx,actor,context,false);return {blocks:[...orderDocumentBlocks(context,roles),...property.blocks],values:property.values,evidence:property.evidence}},
     },
