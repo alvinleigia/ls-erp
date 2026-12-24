@@ -156,7 +156,7 @@ export function createSalesService<Fields extends object, Metadata extends objec
         }] }, _count: { _all: true } }) : []
         const counts = new Map(overdue.map(item => [item.opportunityId, item._count._all]))
         const decorated = await extensions.decorate(tx, actor, "opportunity", await maskReferrals(tx, actor, items), exporting)
-        return { ...page(decorated.items.map(item => ({ ...item, overdueActivityCount: counts.get(item.id) || 0 })), total, query.page, query.pageSize), ...decorated.metadata, exportTerms: exporting ? await readTerms(tx, actor) : undefined, extensionExport: decorated.exportFields, customFieldExport: exporting ? await customFieldExport(tx, actor, opportunityFields, items.map(item => item.id)) : undefined }
+        return { ...page(decorated.items.map(item => ({ ...item, overdueActivityCount: counts.get(item.id) || 0 })), total, query.page, query.pageSize), ...decorated.metadata, exportTimeZone: exporting ? timeZone : undefined, exportTerms: exporting ? await readTerms(tx, actor) : undefined, extensionExport: decorated.exportFields, customFieldExport: exporting ? await customFieldExport(tx, actor, opportunityFields, items.map(item => item.id)) : undefined }
       })
     },
     getOpportunity(id: string) { return run("opportunities.read", async (tx, actor) => {

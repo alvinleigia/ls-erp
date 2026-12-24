@@ -5,6 +5,7 @@ const { baseImportFields, suggestImportMapping } = require("../modules/crm/impor
 const { importTemplateHeader, importFieldLabel } = require("../modules/crm/import-labels.ts")
 const { createTermResolver } = require("../platform/terminology/resolver.ts")
 const { enquiryCsv, opportunityCsv } = require("../modules/crm/record-exports.ts")
+const { csvTimestampFormatter } = require("../modules/crm/csv.ts")
 const { parse } = require("csv-parse/sync")
 const { readTermReplacements } = require("../platform/terminology/read.ts")
 const { terminologyCatalog } = require("../application/terminology/catalog.ts")
@@ -24,6 +25,33 @@ test("renamed import headings round trip after reset, without changing canonical
   assert.equal(importTemplateHeader(baseImportFields[0], createTermResolver({})), "Contact name")
   assert.deepEqual(suggestImportMapping(["Contact name", "Email", "Enquiry title"], fields), { name: 0, email: 1, title: 2 })
   assert.deepEqual(suggestImportMapping(["Contact name [brandId]", "Whatever [name]", "Email [notAField]"], fields), { name: 1, brandId: 0 })
+})
+
+test("CRM exports keep the tenant calendar day and the original instant", () => {
+  const createdAt = new Date("2026-02-09T19:00:01.123Z")
+  const dateOnly = new Date("2026-02-10T00:00:00Z")
+  const row = { id: "one", title: "Example", contact: { name: "Customer" }, assignee: { name: "Owner" },
+    createdAt, status: "NEW", targetCloseOn: dateOnly, expectedCloseOn: dateOnly, pipeline: { name: "Sales" },
+    stage: { name: "Won", kind: "WON" }, closedAt: new Date("2026-02-10T18:30:00Z") }
+  const read = (csv, exportTimeZone) => parse(csv({ items: [row], exportTimeZone }), { bom: true, columns: true })[0]
+  for (const csv of [enquiryCsv, opportunityCsv]) {
+    const india = read(csv, "Asia/Kolkata")
+    assert.equal(india.Created, "2026-02-10T00:30:01.123+05:30")
+    assert.equal(Date.parse(india.Created), createdAt.getTime())
+    assert.equal(read(csv, "UTC").Created, createdAt.toISOString())
+    const west = read(csv, "America/New_York")
+    assert.equal(west["Target close"] ?? west["Expected close"], "2026-02-10")
+  }
+  assert.equal(read(opportunityCsv, "Asia/Kolkata").Closed, "2026-02-11T00:00:00.000+05:30")
+  assert.equal(read(enquiryCsv, "Asia/Kolkata").Status, "NEW")
+})
+
+test("CSV timestamps distinguish repeated local hours and leave missing dates blank", () => {
+  const timestamp = csvTimestampFormatter("America/New_York")
+  assert.equal(timestamp("2026-11-01T05:30:00Z"), "2026-11-01T01:30:00.000-04:00")
+  assert.equal(timestamp("2026-11-01T06:30:00Z"), "2026-11-01T01:30:00.000-05:00")
+  assert.equal(timestamp(null), "")
+  assert.equal(timestamp(undefined), "")
 })
 
 test("exports change only code-owned labels, leaving values and tenant custom headers intact", () => {

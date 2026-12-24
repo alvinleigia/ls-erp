@@ -33,6 +33,23 @@ async function select(page: Page, id: string, option: string) {
   await page.getByRole("option", { name: option, exact: true }).click()
 }
 
+test("legacy category sorting is removed before fetching and visible sorts still work", async ({ page }) => {
+  const { queries } = await fixture(page)
+  const key = "l.service-categories.sorting"
+  const query = new URLSearchParams({ [key]: JSON.stringify([{ id: "createdAt", desc: true }]), "l.service-categories.search": JSON.stringify("Consult") })
+  await page.goto("/services/categories?" + query)
+  await expect(page.getByRole("button", { name: "Consultations", exact: true })).toBeVisible()
+  const requests = () => queries.filter(url => url.pathname === "/api/service-categories")
+  expect(requests().map(url => url.searchParams.get("sort"))).toEqual([null])
+  expect(requests()[0].searchParams.get("q")).toBe("Consult")
+  expect(new URL(page.url()).searchParams.has(key)).toBe(false)
+  await page.getByRole("columnheader", { name: /Category/ }).getByRole("button").click()
+  await expect.poll(() => requests().at(-1)?.searchParams.get("sort")).toBe("name")
+  await page.reload()
+  await expect(page.getByRole("button", { name: "Consultations", exact: true })).toBeVisible()
+  expect(requests().at(-1)?.searchParams.get("sort")).toBe("name")
+})
+
 test("category viewing, draft discard, creation and server pagination use shared controls", async ({ page }) => {
   const { writes, queries } = await fixture(page)
   await page.goto("/services/categories")

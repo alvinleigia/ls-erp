@@ -2,7 +2,7 @@ import { workScope } from "./work-scope"
 import { activityDatasetWhere } from "./record-dataset"
 import { callOutcomeWhere } from "./call-outcomes"
 import { workAttributionWhere } from "./attribution-scope"
-import { checkExportLimit, CRM_EXPORT_LIMIT, crmCsv } from "./csv"
+import { checkExportLimit, CRM_EXPORT_LIMIT, crmCsv, csvTimestampFormatter } from "./csv"
 import { requirePermission } from "@/platform/access/policy"
 import { scopeAllowsOthers } from "@/platform/access/rules"
 import { opportunityScope } from "@/modules/crm/policy"
@@ -193,7 +193,8 @@ export function createWorkService({ run, audit, checkAssignee }: Context, extens
     },
     async exportWork(input: unknown): Promise<string> {
       const result = await service.listWork(input, true)
-      return crmCsv(["ID", "Activity", "Type", "Assigned user", "Customer", "Status", "Due date", "Completed"], result.items.map(row => [row.id, row.title, row.activityTypeName || row.type, row.assignee.name, row.contact.name, row.status, row.dueOn.toISOString().slice(0, 10), row.completedAt?.toISOString()]))
+      const timestamp = csvTimestampFormatter(result.timeZone)
+      return crmCsv(["ID", "Activity", "Type", "Assigned user", "Customer", "Status", "Due date", "Completed"], result.items.map(row => [row.id, row.title, row.activityTypeName || row.type, row.assignee.name, row.contact.name, row.status, row.dueOn.toISOString().slice(0, 10), timestamp(row.completedAt)]))
     },
     getWork(id: string) { return run("activities.read", async (tx, actor) => {
       const record = await find(tx, actor, id)

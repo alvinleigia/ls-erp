@@ -805,7 +805,7 @@ export default function LeaveApprovalsPage() {
                 onChange={(event) => setRescheduleDate(event.target.value)}
               />
             </FormField>
-            <FormField id="reschedule-time" label="Reschedule start time">
+            <FormField id="reschedule-time" label="Reschedule start time" help={`Enter the new appointment time in the business time zone (${timeZone}).`}>
               <Input
                 id="reschedule-time"
                 type="time"

@@ -102,6 +102,11 @@ export default function ServiceCategoriesPage() {
   const totalPages = Math.max(1, Math.ceil(totalRows / pagination.pageSize))
 
   const loadCategories = React.useCallback(async () => {
+    // A bookmarked list may still be sorted by the removed Created column.
+    if (sorting.some(column => column.id === "createdAt")) {
+      setSorting(current => current.filter(column => column.id !== "createdAt"))
+      return
+    }
     listRequest.current?.abort()
     const controller = new AbortController()
     listRequest.current = controller
@@ -138,6 +143,7 @@ export default function ServiceCategoriesPage() {
     pagination.pageSize,
     search,
     sorting,
+    setSorting,
     statusFilter,
   ])
 

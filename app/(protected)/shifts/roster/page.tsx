@@ -5,6 +5,7 @@ import { useCreationOfficeSnapshot } from "@/platform/companies/creation-snapsho
 import { useBusinessModules } from "@/platform/module-provider"
 
 import { ActionDialogContent } from "@/components/erp/action-dialog"
+import { InfoHelp } from "@/components/erp/info-help"
 
 import { PageHeader, pageClass } from "@/components/erp/page"
 
@@ -2496,7 +2497,10 @@ export default function RosterPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">New time</Label>
+                  <div className="flex items-center gap-2">
+                    <Label className="text-xs text-muted-foreground">New time</Label>
+                    <InfoHelp title="New time">Enter the new appointment time in the business time zone ({settings.timeZone ?? "UTC"}).</InfoHelp>
+                  </div>
                   <TimePicker
                     value={conflictRescheduleTime}
                     timeFormat={settings.timeFormat ?? "H24"}

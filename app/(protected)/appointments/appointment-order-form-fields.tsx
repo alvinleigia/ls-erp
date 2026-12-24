@@ -63,6 +63,7 @@ type AppointmentOrderFormFieldsProps = {
     }
   >
   timeFormat?: TimeFormat
+  timeZone: string
 }
 
 export function AppointmentOrderFormFields({
@@ -82,6 +83,7 @@ export function AppointmentOrderFormFields({
   linePricingById = {},
   lineScheduleMeta = {},
   timeFormat = "H24",
+  timeZone,
 }: AppointmentOrderFormFieldsProps) {
   const [priceInputs, setPriceInputs] = React.useState<Record<string, string>>({})
 
@@ -127,7 +129,7 @@ export function AppointmentOrderFormFields({
                 onChange={(event) => update("appointmentDate", event.target.value)}
               />
             </FormField>
-            <FormField id="order-start" label="Start time">
+            <FormField id="order-start" label="Start time" help={`Enter the appointment time in the business time zone (${timeZone}).`}>
               <TimePicker
                 id="order-start"
                 value={values.appointmentStartTime}

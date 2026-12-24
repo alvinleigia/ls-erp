@@ -90,6 +90,9 @@ test("sales totals, paginated drilldowns and CSVs reconcile with inclusive busin
     const csv = await service.exportSalesReport({ ...period, view, page: 99, pageSize: 1 })
     assert.equal(csv.split("\r\n").length - 2, expected)
     for (const id of ids) assert.ok(csv.includes(id))
+    const exported = parse(csv, { bom: true, columns: true })
+    if (view === "leads") assert.equal(exported.find(row => row.ID === leads[0].id).Created, "2026-09-27T00:00:00.000+05:30")
+    if (view === "lost") assert.equal(exported[0].Closed, "2026-09-27T23:59:59.999+05:30")
   }
   assert.equal((await service.salesReportRecords({ ...period, page: 99 })).total, 3)
   assert.equal((await service.salesReportRecords({ ...period, page: 99 })).items.length, 0)
@@ -233,6 +236,10 @@ test("list exports reuse filters and ordering, ignore current page, and never wi
     assert.equal(parse(await second[download]({ sourceId: source.id }), { bom: true }).length, 1)
   }
   assert.equal((await service.listEnquiries({ q: "Start boundary" }, true)).items[0].id, leads[0].id)
+  const enquiries = parse(await service.exportEnquiries({ q: "Start boundary" }), { bom: true, columns: true })
+  const opportunities = parse(await service.exportOpportunities({ q: "Lost INR" }), { bom: true, columns: true })
+  assert.equal(enquiries[0].Created, "2026-09-27T00:00:00.000+05:30")
+  assert.equal(opportunities[0].Closed, "2026-09-27T23:59:59.999+05:30")
   assert.equal((await service.listOpportunities({ kind: "WON", sourceId: source.id }, true)).items.length, 3)
 })
 

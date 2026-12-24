@@ -10,7 +10,7 @@ const appointment = { id: "appointment", customer, service, staffProfile: { user
 async function fixture(page: Page, status = "CONFIRMED") {
   const writes: { path: string; method: string; body: Record<string, unknown> }[] = []
   const queries: URL[] = []
-  const state = { conflict: false, missing: false, timeFormat: "H24" }
+  const state = { conflict: false, missing: false, timeFormat: "H24", timeZone: "UTC" }
   await page.route("**/api/**", async route => {
     if (new URL(route.request().url()).pathname === "/api/modules") return route.fulfill({ json: { modules: ["appointments", "services", "inventory"].map(key => ({ key, enabled: true, allowed: true })), permissions: null } })
     const url = new URL(route.request().url()), path = url.pathname, method = route.request().method()
@@ -29,7 +29,7 @@ async function fixture(page: Page, status = "CONFIRMED") {
     queries.push(url)
     if (path === "/api/appointments/orders/order") return route.fulfill({ status: state.missing ? 404 : 200, json: state.missing ? { error: "Not found" } : { order: { ...order, status } } })
     if (["/api/settings/taxes", "/api/lookups/taxes"].includes(path)) return route.fulfill({ json: { items: [{ id: "tax", name: "GST", percent: 18, isActive: true }], total: 1 } })
-    if (path.startsWith("/api/settings")) return route.fulfill({ json: { settings: { currency: "INR", locale: "en-IN", numberFormat: "US_UK", dateFormat: "dd/MM/yyyy", timeFormat: state.timeFormat, firstDayOfWeek: "MONDAY" } } })
+    if (path.startsWith("/api/settings")) return route.fulfill({ json: { settings: { currency: "INR", locale: "en-IN", numberFormat: "US_UK", dateFormat: "dd/MM/yyyy", timeFormat: state.timeFormat, timeZone: state.timeZone, firstDayOfWeek: "MONDAY" } } })
     const rows = ["/api/users", "/api/directory"].includes(path) ? [url.searchParams.get("role") === "STAFF" ? staff : customer] : path === "/api/services" ? [service] : path === "/api/appointments/coupons" ? [coupon] : path === "/api/appointments" ? [appointment] : path === "/api/service-categories" ? [service.category] : []
     const total = path === "/api/appointments" ? 31 : rows.length
     return route.fulfill({ json: { items: rows, total, page: Number(url.searchParams.get("page") || 1), pageSize: 10, totalPages: Math.ceil(total / 10) } })
@@ -150,7 +150,11 @@ test("coupon detail, draft controls and confirmed deletion preserve eligibility 
 test("new booking uses shared 12-hour time controls and saves the correct draft payload", async ({ page }) => {
   const { writes, state } = await fixture(page)
   state.timeFormat = "H12"
+  state.timeZone = "Asia/Kolkata"
   await page.goto("/appointments/new")
+  await page.getByRole("button", { name: "About Start time", exact: true }).click()
+  await expect(page.getByRole("region", { name: "Start time details" })).toContainText("Asia/Kolkata")
+  await page.keyboard.press("Escape")
   await page.getByLabel("Customer", { exact: true }).click()
   await page.getByRole("option", { name: "Alex Taylor (alex@example.test)", exact: true }).click()
   await page.getByLabel("Date", { exact: true }).fill("2030-10-03")

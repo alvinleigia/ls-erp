@@ -392,7 +392,10 @@ export function createCrmService<Fields extends object = object, Metadata extend
         if (exporting) checkExportLimit(total)
         const items = await tx.crmEnquiry.findMany({ where, include: enquiryInclude, orderBy: [{ [sort]: query.order }, { id: "asc" }], skip: exporting ? 0 : (query.page - 1) * query.pageSize, take: exporting ? CRM_EXPORT_LIMIT : query.pageSize })
         const decorated = await extensions.decorate(tx, actor, "enquiry", await maskReferrals(tx, actor, items), exporting)
-        return { ...pageResult(decorated.items, total, query.page, query.pageSize), ...decorated.metadata, exportTerms: exporting ? await readTerms(tx, actor) : undefined, extensionExport: decorated.exportFields, customFieldExport: exporting ? await customFieldExport(tx, actor, enquiryFields, items.map(item => item.id)) : undefined }
+        const exportTimeZone = exporting
+          ? (await tx.appSetting.findUnique({ where: { tenantId: actor.tenantId }, select: { timeZone: true } }))?.timeZone || "UTC"
+          : undefined
+        return { ...pageResult(decorated.items, total, query.page, query.pageSize), ...decorated.metadata, exportTimeZone, exportTerms: exporting ? await readTerms(tx, actor) : undefined, extensionExport: decorated.exportFields, customFieldExport: exporting ? await customFieldExport(tx, actor, enquiryFields, items.map(item => item.id)) : undefined }
       })
     },
     getEnquiry(id: string) {
